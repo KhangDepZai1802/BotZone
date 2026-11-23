@@ -22,7 +22,7 @@ internal sealed class InvoiceDetailForm : Form
     public InvoiceDetailForm(ApiClient api,Guid invoiceId)
     {
         this.api=api;this.invoiceId=invoiceId;Text="Hóa đơn";StartPosition=FormStartPosition.CenterParent;AutoScaleMode=AutoScaleMode.Dpi;Size=new Size(1100,720);MinimumSize=new Size(720,480);
-        export=Ui.Button("&Xuất hóa đơn",async(_,_)=>await ExportAsync(),true);export.Enabled=false;
+        export=Ui.Button("&Xuất PDF / Excel",async(_,_)=>await ExportAsync(),true);export.Enabled=false;
         actions=Ui.MenuButton("Thao tác",("Xem đơn nguồn",async()=>await OpenOrderAsync()),("Tải lại",async()=>await LoadAsync()));
         heading=Ui.PageHeader("Hóa đơn","",export,actions);
         var caption=Ui.Label("Giá trị hóa đơn");caption.ForeColor=Ui.Muted;caption.Anchor=AnchorStyles.Left;caption.Margin=Padding.Empty;
@@ -44,7 +44,9 @@ internal sealed class InvoiceDetailForm : Form
             var inv=data.Invoice;Text="Hóa đơn "+inv.InvoiceNo;issued.Text=Ui.Money(inv.GrandTotalVnd);
             var nextHeading=Ui.PageHeader(Text,$"{inv.CustomerName} · {Ui.VietDate(inv.IssuedAt)}",export,actions);layout.Controls.Remove(heading);heading.Dispose();heading=nextHeading;layout.Controls.Add(heading,0,0);
             var selected=tabs.SelectedIndex;foreach(var tab in tabs.TabPages.Cast<TabPage>().ToArray())tab.Dispose();tabs.TabPages.Clear();
-            Add("Mặt hàng",ItemPanel(data));
+            var receiptHeader=Ui.Label($"BOTZONE · HÓA ĐƠN BÁN LẺ\nSố hóa đơn: {inv.InvoiceNo} · Mã đơn: {inv.OrderNo}\nNgày phát hành: {Ui.VietDate(inv.IssuedAt)}\nKhách hàng: {inv.CustomerName} · {Ui.Text(inv.CustomerSnapshot,"email")}\nNgười nhận: {Ui.Text(inv.AddressSnapshot,"recipient")} · Điện thoại: {Ui.Text(inv.AddressSnapshot,"phone")}\nĐịa chỉ: {Ui.Text(inv.AddressSnapshot,"addressLine","address_line")}, {Ui.Text(inv.AddressSnapshot,"ward")}, {Ui.Text(inv.AddressSnapshot,"province")}");
+            receiptHeader.Padding=new Padding(12);receiptHeader.MaximumSize=new Size(1000,0);
+            Add("Hóa đơn bán lẻ",Ui.Vertical(receiptHeader,ItemPanel(data)));
             Add("Thanh toán",FinancePanels.Selector("Nội dung thanh toán",paymentSection,key=>paymentSection=key,
                 ("summary","Tổng quan",()=>FinancePanels.Fields(("Giá trị hóa đơn",Ui.Money(inv.GrandTotalVnd)),("Điều chỉnh giảm lũy kế",Ui.Money(inv.CreditNoteTotalVnd)),("Giá trị sau điều chỉnh",Ui.Money(inv.NetVnd)),("Đã thu",Ui.Money(inv.ReceivedVnd)),("Đã hoàn",Ui.Money(inv.RefundedVnd)))),
                 ("receipts","Khoản thu",()=>JsonPanel(data.Receipts,"receipts")),("notes","Chứng từ giảm",()=>JsonPanel(data.CreditNotes,"notes")),("refunds","Khoản hoàn",()=>JsonPanel(data.Refunds,"refunds")),("attempts","Lần thanh toán",()=>JsonPanel(data.Attempts,"attempts"))));

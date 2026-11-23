@@ -14,6 +14,7 @@ internal static class Program
 {
     internal static string Output=Path.GetFullPath("artifacts/winforms/ux-round5/first-review");
     internal static bool Targeted;
+    internal static bool OrdersOnly;
     internal static bool OverviewDialogsOnly;
     [DllImport("kernel32.dll")] private static extern uint SetErrorMode(uint mode);
     [STAThread] private static void Main(string[] args)
@@ -21,7 +22,7 @@ internal static class Program
         try
         {
             SetErrorMode(0x0002);
-            if(args.Length>0)Output=Path.GetFullPath(args[0]);Targeted=args.Contains("--targeted",StringComparer.OrdinalIgnoreCase);OverviewDialogsOnly=args.Contains("--overview-dialogs",StringComparer.OrdinalIgnoreCase);Directory.CreateDirectory(Output);
+            if(args.Length>0)Output=Path.GetFullPath(args[0]);OrdersOnly=args.Contains("--orders-only");Targeted=args.Contains("--targeted",StringComparer.OrdinalIgnoreCase);OverviewDialogsOnly=args.Contains("--overview-dialogs",StringComparer.OrdinalIgnoreCase);Directory.CreateDirectory(Output);
             AppDomain.CurrentDomain.UnhandledException+=(_,e)=>Fatal("unhandled",e.ExceptionObject as Exception??new Exception(e.ExceptionObject.ToString()));
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);Application.ThreadException+=(_,e)=>Fatal("ui-thread",e.Exception);
             TaskScheduler.UnobservedTaskException+=(_,e)=>{e.SetObserved();Fatal("unobserved-task",e.Exception);};
@@ -95,6 +96,7 @@ internal sealed partial class Harness:Form
             Check("sidebar-light-surface",navSurface.GetBrightness()>=.95f,new{color=Hex(navSurface)});
             api=new ApiClient(Environment.GetEnvironmentVariable("BOTZONE_API_URL")??"http://127.0.0.1:5080");var actor=await api.LoginAsync("owner@botzone.local",Environment.GetEnvironmentVariable("BOTZONE_SMOKE_PASSWORD")??"BotZoneDemo!2026");Check("real-owner-session",actor.Role=="owner");
             main=(Form)Create("MainForm",api,actor,false);main.Show();Fit(main,true);await Foreground(main);
+            if(Program.OrdersOnly){await OrderWorkspaceChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.OverviewDialogsOnly){await OverviewDialogs(main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             var modules=Nav(main,"buttons").Select(item=>item.Key).ToArray();
             var priorities=new[]{"overview","catalogue","settings","operational_reports","orders","reports","returns"};var ordered=(Program.Targeted?priorities:priorities.Concat(modules)).Distinct().ToArray();

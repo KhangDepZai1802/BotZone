@@ -177,7 +177,7 @@ public sealed class InvoiceExportService(InvoiceQueryService queries,IConfigurat
     }
     private static string Money(string value,bool en)=>BigInteger.Parse(value,CultureInfo.InvariantCulture).ToString("N0",en?En:Vi)+" VND";
     private static string Date(DateTimeOffset? value,bool en)=>value is null ? "—" : value.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm",en?En:Vi);
-    private static string Cell(JsonElement element,string property)=>element.TryGetProperty(property,out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? value.ValueKind==JsonValueKind.String ? value.GetString()! : value.GetRawText() : "";
+    private static string Cell(JsonElement element,string property)=>element.ValueKind==JsonValueKind.Object && element.TryGetProperty(property,out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? value.ValueKind==JsonValueKind.String ? value.GetString()! : value.GetRawText() : "";
     private static string JsonDate(JsonElement value,string property,bool en)=>Date(DateTimeOffset.TryParse(Cell(value,property),CultureInfo.InvariantCulture,DateTimeStyles.None,out var date)?date:null,en);
     private static string Sum(string first,string second)=>InvoiceQueryService.SumMoney([first,second]);
     private static string VariantText(JsonElement variant)=>variant.ValueKind switch
@@ -318,10 +318,10 @@ public sealed class InvoiceExportService(InvoiceQueryService queries,IConfigurat
         var width=data.Kind=="detail"?18.4:27.1;
         var footer=section.Footers.Primary.AddParagraph("BotZone · "+(en?"Page ":"Trang "));footer.AddPageField();footer.AddText("/");footer.AddNumPagesField();footer.Format.Alignment=ParagraphAlignment.Right;footer.Format.Font.Size=8;
         Paragraph(section,"BotZone",23,true,true);
-        Paragraph(section,data.Kind=="detail"?$"{(en?"SALES DOCUMENT":"PHIẾU BÁN HÀNG")} · {data.Detail!.Invoice.InvoiceNo??"DRAFT"}":data.Kind=="report"?(en?"INVOICE STATISTICS":"THỐNG KÊ HÓA ĐƠN"):(en?"INVOICE LIST":"DANH SÁCH HÓA ĐƠN"),14,true,true);
+        Paragraph(section,data.Kind=="detail"?$"{(en?"RETAIL INVOICE":"HÓA ĐƠN BÁN LẺ")} · {data.Detail!.Invoice.InvoiceNo??"DRAFT"}":data.Kind=="report"?(en?"INVOICE STATISTICS":"THỐNG KÊ HÓA ĐƠN"):(en?"INVOICE LIST":"DANH SÁCH HÓA ĐƠN"),14,true,true);
         Paragraph(section,en?"Local demonstration document — not a statutory electronic invoice.":"Chứng từ mô phỏng local — không phải hóa đơn điện tử hợp pháp.");
         Paragraph(section,$"{(en?"Data read":"Dữ liệu đọc")}: {Date(data.ReadAt,en)} (Asia/Ho_Chi_Minh)");
-        Paragraph(section,$"{(en?"Invoices":"Hóa đơn")}: {data.RowCount} · {(en?"Value":"Giá trị")}: {Money(data.TotalVnd,en)}");
+        if(data.Kind!="detail")Paragraph(section,$"{(en?"Invoices":"Hóa đơn")}: {data.RowCount} · {(en?"Value":"Giá trị")}: {Money(data.TotalVnd,en)}");
         if(data.Kind!="detail")
         {
             Paragraph(section,(en?"Filters: ":"Điều kiện lọc: ")+FilterDescription(data,en),8);
@@ -329,8 +329,12 @@ public sealed class InvoiceExportService(InvoiceQueryService queries,IConfigurat
         }
         if(data.Detail is {} detail)
         {
-            Paragraph(section,$"{(en?"Order":"Đơn hàng")}: {detail.Invoice.OrderNo}");Paragraph(section,$"{(en?"Customer":"Khách hàng")}: {detail.Invoice.CustomerName}");
-            Paragraph(section,$"{(en?"Address":"Địa chỉ")}: {string.Join(", ",detail.Invoice.AddressSnapshot.EnumerateObject().Select(property=>property.Value.ToString()))}");
+            Paragraph(section,en?"Seller: BotZone":"Đơn vị bán hàng: BotZone",11,true);
+            Paragraph(section,$"{(en?"Order number":"Mã đơn hàng")}: {detail.Invoice.OrderNo}");Paragraph(section,$"{(en?"Customer":"Khách hàng")}: {detail.Invoice.CustomerName}");
+            var address=detail.Invoice.AddressSnapshot;var email=Cell(detail.Invoice.CustomerSnapshot,"email");
+            Paragraph(section,$"Email: {(email.Length>0?email:"—")} · {(en?"Phone":"Điện thoại")}: {Cell(address,"phone")}");
+            Paragraph(section,$"{(en?"Recipient":"Người nhận")}: {Cell(address,"recipient")}");
+            Paragraph(section,$"{(en?"Address":"Địa chỉ")}: {string.Join(", ",new[]{Cell(address,"addressLine"),Cell(address,"ward"),Cell(address,"province"),Cell(address,"country")}.Where(value=>value.Length>0))}");
             Paragraph(section,$"{(en?"Responsible staff":"Nhân viên phụ trách")}: {detail.Invoice.StaffName} · {(en?"Issued":"Phát hành")}: {Date(detail.Invoice.IssuedAt,en)}");
             Paragraph(section,$"{(en?"Promotions":"Khuyến mãi")}: {(detail.Promotions.Count==0?"—":string.Join("; ",detail.Promotions.Select(p=>$"{Cell(p,"code_normalized")} v{Cell(p,"version_no")}: {Money(Cell(p,"amount_vnd"),en)}")))}");
             Table(section,en?"Purchased items":"Chi tiết hàng mua",en?["Product / SKU / serial","Qty","Unit VND","Discount VND","Net VND"]:["Sản phẩm / SKU / serial","SL","Đơn giá VND","Giảm VND","Thành tiền VND"],[.39,.07,.18,.17,.19],detail.Items.Select(item=>new[]{item.Name+"\n"+item.Sku+"\n"+VariantText(item.Variant)+(item.Serials.Count>0?"\n"+string.Join("\n",item.Serials):""),item.Quantity.ToString(CultureInfo.InvariantCulture),Money(item.UnitPriceVnd,en),Money(Sum(item.VoucherDiscountVnd,item.PointsDiscountVnd),en),Money(item.NetAmountVnd,en)}),width,[en?"ORIGINAL INVOICE TOTAL":"TỔNG HÓA ĐƠN GỐC","","","",Money(detail.Invoice.GrandTotalVnd,en)]);

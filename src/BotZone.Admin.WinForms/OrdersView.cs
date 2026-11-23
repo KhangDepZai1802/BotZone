@@ -12,23 +12,35 @@ internal sealed class OrdersView : PageView
     private readonly Panel listHost=new(){Dock=DockStyle.Fill};
     private readonly Label preview=new BusyLabel{Text="Chọn một đơn để xem thanh toán, giao nhận và việc tiếp theo.",AutoSize=true,Padding=new Padding(18,0,0,0),ForeColor=Ui.Muted};
     private readonly Panel previewPanel=new(){Dock=DockStyle.Fill,BackColor=Color.White,Padding=new Padding(20)};
-    private readonly TableLayoutPanel work=new(){Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};
+    private readonly TableLayoutPanel work=new(){Name="OrderWorkspace",Dock=DockStyle.Fill,ColumnCount=2,RowCount=2};
+    private readonly DataGridView itemGrid=Ui.Grid();
+    private readonly Label customer=Ui.Label("Chọn đơn để xem người nhận và mặt hàng.");
+    private readonly Panel itemPanel=new(){Dock=DockStyle.Fill,BackColor=Color.White,Padding=new Padding(16),Margin=new Padding(0,12,12,0)};
+    private readonly Label actionHint=Ui.Label("Duyệt nhanh nhận xử lý đơn; kho bàn giao và phát hành hóa đơn ở bước sau.");
     private CancellationTokenSource? previewCancellation;private long previewGeneration;private bool bindingRows,disposingView;
     private string? selectionId;
     internal OrderDetailForm? ActiveDetail{get;private set;}
     public OrdersView(ApiClient api):base(api)
     {
         Dock=DockStyle.Fill;grid.AutoGenerateColumns=true;grid.DataSource=binding;
-        var refresh=Ui.Button("Làm mới",async(_,_)=>await RefreshAsync());detail=Ui.Button("Mở đơn đã chọn",async(_,_)=>await Detail(),true);
-        work.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));work.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,330));work.RowStyles.Add(new RowStyle(SizeType.Percent,100));work.Controls.Add(grid,0,0);
-        preview.Dock=DockStyle.Top;preview.MaximumSize=new Size(300,0);var previewBody=Ui.Vertical(preview,Ui.Bar(Ui.Button("Xem chi tiết đơn",async(_,_)=>await Detail())),new Panel());previewBody.Padding=Padding.Empty;previewPanel.Controls.Add(previewBody);work.Controls.Add(previewPanel,1,0);
-        confirm=Ui.Button("Xác nhận đơn",async(_,_)=>await ConfirmSelectedAsync(),true);confirm.Visible=api.Actor?.Role is "owner" or "order_staff";confirm.Enabled=false;
-        var toolbar=Ui.Bar(Ui.Field("Tìm kiếm",search),Ui.Field("Chế độ xem",view),confirm,detail);
-        listHost.Controls.Add(Ui.Vertical(Ui.PageHeader(api.Actor?.Role=="warehouse_staff"?"Phiếu xuất hàng":"Hàng chờ xử lý đơn","Mở hồ sơ, kiểm tra thanh toán và thực hiện bước tiếp theo.",refresh),toolbar,Status,work));Controls.Add(listHost);
-        grid.CellDoubleClick+=async(_,e)=>{if(e.RowIndex>=0)await Detail();};grid.KeyDown+=async(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;await Detail();}};
+        var refresh=Ui.Button("Làm mới",async(_,_)=>await RefreshAsync());detail=Ui.Button("Xem chi tiết",async(_,_)=>await Detail());
+        work.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,62));work.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,38));
+        work.RowStyles.Add(new RowStyle(SizeType.Percent,48));work.RowStyles.Add(new RowStyle(SizeType.Percent,52));work.Controls.Add(grid,0,0);work.SetColumnSpan(grid,2);
+        itemGrid.AutoGenerateColumns=false;Ui.Column(itemGrid,"Product","Sản phẩm / phiên bản",220);Ui.Column(itemGrid,"Quantity","SL",50);
+        if(api.Actor?.Role!="warehouse_staff")Ui.Column(itemGrid,"Amount","Thành tiền",130);
+        itemGrid.Columns["Product"]!.AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill;
+        customer.MaximumSize=new Size(650,0);var itemBody=Ui.Vertical(customer,itemGrid);itemBody.Padding=Padding.Empty;itemBody.BackColor=Color.White;itemPanel.Controls.Add(itemBody);work.Controls.Add(itemPanel,0,1);
+        confirm=Ui.Button("Duyệt nhanh",async(_,_)=>await ConfirmSelectedAsync(),true);confirm.Visible=api.Actor?.Role is "owner" or "order_staff";confirm.Enabled=false;
+        preview.Padding=Padding.Empty;preview.MaximumSize=new Size(360,0);actionHint.MaximumSize=new Size(360,0);actionHint.ForeColor=Ui.Muted;
+        var previewBody=Ui.Vertical(preview,Ui.Bar(confirm,detail),actionHint,new Panel());previewBody.Padding=Padding.Empty;previewBody.BackColor=Color.White;previewPanel.Controls.Add(previewBody);previewPanel.Margin=new Padding(0,12,0,0);previewPanel.AutoScroll=true;work.Controls.Add(previewPanel,1,1);
+        view.AccessibleName="Lọc trạng thái đơn";var toolbar=Ui.Bar(Ui.FrameInput(search),view);Status.Padding=new Padding(0,4,0,6);
+        var layout=Ui.Vertical(Ui.PageHeader(api.Actor?.Role=="warehouse_staff"?"Phiếu xuất hàng":"Xử lý đơn hàng","",refresh),toolbar,Status,work);layout.Padding=new Padding(16);listHost.Controls.Add(layout);Controls.Add(listHost);
+        grid.CellContentClick+=async(_,e)=>{if(e.RowIndex<0||e.ColumnIndex<0||confirming)return;var column=grid.Columns[e.ColumnIndex].Name;if(column is "QuickApprove" or "OpenDetail"){grid.CurrentCell=grid.Rows[e.RowIndex].Cells[e.ColumnIndex];if(column=="QuickApprove"){if(grid.CurrentRow?.DataBoundItem is System.Data.DataRowView row&&Convert.ToString(row["order_status"])=="pending")await ConfirmSelectedAsync();}else await Detail();}};
+        grid.CellFormatting+=(_,e)=>{if(e.RowIndex<0||e.ColumnIndex<0)return;var column=grid.Columns[e.ColumnIndex].Name;if(column=="OpenDetail"){e.Value="Chi tiết";e.FormattingApplied=true;}else if(column=="QuickApprove"&&grid.Rows[e.RowIndex].DataBoundItem is System.Data.DataRowView row){e.Value=Convert.ToString(row["order_status"])=="pending"?"Duyệt nhanh":"—";e.FormattingApplied=true;}};
+        grid.CellDoubleClick+=async(_,e)=>{if(!confirming&&e.RowIndex>=0&&e.ColumnIndex>=0&&grid.Columns[e.ColumnIndex].Name is not ("QuickApprove" or "OpenDetail"))await Detail();};grid.KeyDown+=async(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;if(!confirming)await Detail();}};
         grid.CellFormatting+=(_,e)=>{if(e.ColumnIndex>=0&&grid.Columns[e.ColumnIndex].Name=="order_status"){e.Value=StateLabel(Convert.ToString(e.Value)??"");e.FormattingApplied=true;}else if(e.ColumnIndex>=0&&grid.Columns[e.ColumnIndex].Name=="payment_method"){e.Value=ModuleView.ValueLabel("payment_method",Convert.ToString(e.Value)??"");e.FormattingApplied=true;}};
         grid.SelectionChanged+=async(_,_)=>{if(!bindingRows&&!disposingView&&!Disposing&&!IsDisposed)await PreviewAsync();};search.TextChanged+=(_,_)=>BindRows();view.SelectedIndexChanged+=(_,_)=>{Ui.Pulse(work);BindRows();};
-        SizeChanged+=(_,_)=>{var wide=ClientSize.Width*96/Math.Max(96,DeviceDpi)>=1120;previewPanel.Visible=wide;work.ColumnStyles[1].Width=wide?330*DeviceDpi/96:0;};
+        SizeChanged+=(_,_)=>{var compact=ClientSize.Height*96/Math.Max(96,DeviceDpi)<600;work.RowStyles[0].Height=compact?34:48;work.RowStyles[1].Height=compact?66:52;actionHint.Visible=!compact;previewPanel.Padding=new Padding(compact?12:20);preview.MaximumSize=new Size(Math.Max(180,previewPanel.ClientSize.Width-previewPanel.Padding.Horizontal),0);actionHint.MaximumSize=preview.MaximumSize;customer.MaximumSize=new Size(Math.Max(220,itemPanel.ClientSize.Width-32),0);};
         VisibleChanged+=(_,_)=>{if(!Visible){previewCancellation?.Cancel();++previewGeneration;((BusyLabel)preview).IsBusy=false;}};
     }
     public override Task RefreshAsync()=>LoadLatestAsync(t=>Api.GetAsync<JsonElement>("api/orders",t),data=>{rows=Ui.Rows(data,"orders");BindRows();});
@@ -39,37 +51,65 @@ internal sealed class OrdersView : PageView
         binding.DataSource=Ui.Table(visible);
         foreach(DataGridViewColumn column in grid.Columns){column.MinimumWidth=column.Name=="order_no"?160:130;if(column.Name=="payment_method")column.HeaderText="Phương thức";}
         RecordPresentation.ApplyColumns(grid,RecordPresentation.Columns("orders",grid));
+        AddRowActions();
         if(sortColumn is not null&&grid.Columns[sortColumn] is {} sorted&&sortOrder!=SortOrder.None)grid.Sort(sorted,sortOrder==SortOrder.Ascending?System.ComponentModel.ListSortDirection.Ascending:System.ComponentModel.ListSortDirection.Descending);
         foreach(DataGridViewRow item in grid.Rows)if(item.DataBoundItem is System.Data.DataRowView row&&Convert.ToString(row["id"])==id){grid.CurrentCell=item.Cells.Cast<DataGridViewCell>().First(c=>c.Visible);item.Selected=true;break;}
         if(grid.CurrentCell is null&&grid.Rows.Count>0)grid.CurrentCell=grid.Rows[0].Cells.Cast<DataGridViewCell>().FirstOrDefault(c=>c.Visible);
         if(scroll>=0&&scroll<grid.Rows.Count)grid.FirstDisplayedScrollingRowIndex=scroll;bindingRows=false;detail.Enabled=visible.Count>0;
         Status.Text=$"{visible.Count} / {rows.Count} đơn đã tải · Phạm vi: tối đa 200 đơn mới nhất. Lọc trong danh sách này.";
-        if(visible.Count==0){preview.Text="Không có đơn phù hợp. Xóa từ khóa hoặc chọn Tất cả.";confirm.Enabled=false;}else _=PreviewAsync();
+        if(visible.Count==0){++previewGeneration;previewCancellation?.Cancel();preview.Text="Không có đơn phù hợp. Xóa từ khóa hoặc chọn Tất cả.";customer.Text="Chưa chọn đơn hàng.";itemGrid.DataSource=null;confirm.Enabled=false;}else _=PreviewAsync();
+    }
+    private void AddRowActions()
+    {
+        foreach(var (name,label) in new[]{("QuickApprove","Duyệt nhanh"),("OpenDetail","Chi tiết")})
+        {
+            if(!grid.Columns.Contains(name))grid.Columns.Add(new DataGridViewButtonColumn{Name=name,HeaderText=label,Text=label,UseColumnTextForButtonValue=false,FlatStyle=FlatStyle.Flat,MinimumWidth=120,Width=140,AutoSizeMode=DataGridViewAutoSizeColumnMode.None});
+            grid.Columns[name]!.Visible=name!="QuickApprove"||Api.Actor?.Role is "owner" or "order_staff";
+            grid.Columns[name]!.DisplayIndex=name=="QuickApprove"?0:1;
+        }
+        foreach(DataGridViewRow item in grid.Rows)if(item.DataBoundItem is System.Data.DataRowView row){item.Cells["QuickApprove"].Value=Convert.ToString(row["order_status"])=="pending"?"Duyệt nhanh":"—";item.Cells["OpenDetail"].Value="Chi tiết";}
     }
     private string? SelectedId(){if(disposingView||IsDisposed||Disposing)return null;var index=grid.CurrentRow?.Index??-1;return index>=0&&index<binding.Count&&binding[index] is System.Data.DataRowView row&&row.Row.Table.Columns.Contains("id")?Convert.ToString(row["id"]):null;}
     internal void SetState(string state){for(var i=0;i<view.Items.Count;i++)if(((Choice)view.Items[i]!).Value==state){view.SelectedIndex=i;return;}}
     private async Task PreviewAsync()
     {
         var id=SelectedId();selectionId=id;confirm.Enabled=false;previewCancellation?.Cancel();previewCancellation?.Dispose();previewCancellation=new();var token=previewCancellation.Token;var generation=++previewGeneration;if(id is null)return;
+        itemGrid.DataSource=null;customer.Text="Đang tải người nhận và mặt hàng…";
         preview.Text="Đang mở thông tin đơn…";preview.ForeColor=Ui.Muted;((BusyLabel)preview).IsBusy=true;
         try{var data=await Api.GetAsync<JsonElement>("api/orders/"+id,token);if(IsDisposed||generation!=previewGeneration)return;var order=data.GetProperty("order");var state=Ui.Text(order,"order_status");var shipment=Ui.Rows(data,"shipments").LastOrDefault();
-            confirm.Enabled=!confirming&&state=="pending"&&Api.Actor?.Role is "owner" or "order_staff";var lines=new List<string>{Ui.Text(order,"order_no"),StateLabel(state)};
+            var eligible=ApprovalIssue(data);confirm.Enabled=!confirming&&eligible is null&&Api.Actor?.Role is "owner" or "order_staff";var lines=new List<string>{Ui.Text(order,"order_no"),StateLabel(state)};
+            actionHint.Text=state=="pending"?(eligible??"Sẵn sàng duyệt. Kho sẽ chọn serial, bàn giao và phát hành hóa đơn ở bước sau."):"Xem chi tiết để xử lý giao nhận, thanh toán hoặc mở hóa đơn của đơn này.";
+            var address=order.TryGetProperty("address_snapshot",out var a)?a:default;
+            customer.Text=string.Join(" · ",new[]{Ui.Text(address,"recipient"),Ui.Text(address,"phone"),Ui.Text(address,"addressLine","address_line"),Ui.Text(address,"ward"),Ui.Text(address,"province")}.Where(x=>x.Length>0));
+            itemGrid.DataSource=Ui.Rows(data,"items").Select(item=>{var snapshot=item.TryGetProperty("snapshot",out var value)?value:default;return new{Product=Ui.Text(snapshot,"name") is {Length:>0} name?name+" · "+Ui.Text(snapshot,"sku"):Ui.Text(item,"product_name","sku"),Quantity=Ui.Text(item,"quantity"),Amount=Ui.Money(Ui.Text(item,"net_amount_vnd"))};}).ToList();
             if(Api.Actor?.Role!="warehouse_staff")lines.Add(Ui.Money(Ui.Text(order,"total_vnd"))+" · "+ModuleView.ValueLabel("payment_method",Ui.Text(order,"payment_method")));
             if(Ui.Text(shipment,"status").Length>0)lines.Add("Giao nhận: "+StateLabel(Ui.Text(shipment,"status")));
-            lines.AddRange(["",state=="pending"?"Tiếp theo: đối chiếu và nhận xử lý.":state=="confirmed"?"Tiếp theo: kiểm tra hàng để bàn giao.":state=="completed"?"Đơn đã hoàn tất. Mở hồ sơ khi cần đối chiếu.":"Mở hồ sơ để xem việc có thể thực hiện."]);preview.Text=string.Join(Environment.NewLine,lines);preview.ForeColor=Ui.Ink;
+            preview.Text=string.Join(Environment.NewLine,lines);preview.ForeColor=Ui.Ink;
         }catch(OperationCanceledException){}catch(Exception ex){if(!IsDisposed&&generation==previewGeneration){preview.Text=Ui.Error(ex)+"\nChọn lại đơn để thử lại.";preview.ForeColor=Ui.Danger;}}finally{if(!IsDisposed&&generation==previewGeneration)((BusyLabel)preview).IsBusy=false;}
+    }
+    internal static string? ApprovalIssue(JsonElement data)
+    {
+        var order=data.GetProperty("order");
+        if(Ui.Text(order,"order_status")!="pending")return "Đơn không còn chờ duyệt.";
+        if(DateTimeOffset.TryParse(Ui.Text(order,"expires_at"),out var expiry)&&expiry<=DateTimeOffset.UtcNow)return "Đã hết hạn giữ hàng. Làm mới danh sách để cập nhật.";
+        if(Ui.Text(order,"payment_method")=="cod")return null;
+        if(!data.TryGetProperty("units",out var units)||units.ValueKind!=JsonValueKind.Array||units.GetArrayLength()==0)return "Cần kiểm tra phân bổ thanh toán trong chi tiết đơn.";
+        static decimal Amount(JsonElement x,string key)=>decimal.TryParse(Ui.Text(x,key),System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out var n)?n:0;
+        var due=units.EnumerateArray().Sum(x=>Amount(x,"cash_planned_vnd"));var paid=Ui.Rows(data,"receipts").Where(x=>Ui.Text(x,"tender_kind")=="cash_demo").Sum(x=>Amount(x,"amount_vnd"));
+        return due==paid?null:"Chưa thu đủ tiền thanh toán trước. Mở chi tiết để đối soát.";
     }
     internal static string StateLabel(string state)=>state switch{"pending"=>"Chờ xử lý","confirmed"=>"Đã xác nhận","handed_off"=>"Đã bàn giao","in_transit"=>"Đang giao","delivered"=>"Đã giao","completed"=>"Hoàn tất","reconciliation"=>"Cần kiểm tra thanh toán","cancelled"=>"Đã hủy","failed"=>"Thất bại","returned"=>"Đã thu hồi","success"=>"Thành công","expired"=>"Hết hạn",""=>"Chưa ghi nhận",_=>state};
     internal void SelectAndOpen(string orderId){foreach(DataGridViewRow item in grid.Rows)if(item.DataBoundItem is System.Data.DataRowView row&&Convert.ToString(row["id"])==orderId){grid.CurrentCell=item.Cells.Cast<DataGridViewCell>().First(c=>c.Visible);item.Selected=true;detail.PerformClick();return;}throw new InvalidOperationException("Order is absent from the native list or outside staff scope: "+orderId);}
     private async Task ConfirmSelectedAsync()
     {
         var id=SelectedId();if(id is null||confirming||Api.Actor?.Role is not ("owner" or "order_staff"))return;confirming=true;
-        using(var busy=Ui.Busy(confirm,"Đang mở…"))
+        using(var busy=Ui.Busy(confirm,"Đang duyệt…"))
         try
         {
-            var data=await Api.GetAsync<JsonElement>("api/orders/"+id);if(IsDisposed||!Visible)return;var order=data.GetProperty("order");if(Ui.Text(order,"order_status","orderStatus")!="pending"){Status.Text="Đơn đã đổi trạng thái. Tải lại trước khi xử lý.";return;}
-            var action=new ActionSpec("Xác nhận đơn "+Ui.Text(order,"order_no","orderNo"),"confirm_order",["owner","order_staff"],_=>new(){["orderId"]=id},[]);
-            using var form=new NativeCommandForm(Api,action,order,JsonSerializer.SerializeToElement(new{}));if(await form.ShowDialogAsync(FindForm()??(IWin32Window)this)==DialogResult.OK&&!IsDisposed)await RefreshAsync();
+            var data=await Api.GetAsync<JsonElement>("api/orders/"+id);if(IsDisposed||!Visible)return;var order=data.GetProperty("order");
+            if(ApprovalIssue(data) is {} issue){Status.Text=issue;Status.ForeColor=Ui.Danger;return;}
+            var input=new{orderId=id};await Api.CommandAsync("confirm_order",input,Api.PendingCommands.For("confirm_order",input));Api.PendingCommands.Succeeded("confirm_order",input);
+            if(!IsDisposed){await RefreshAsync();Status.ForeColor=Ui.Success;Status.Text="Đã duyệt "+Ui.Text(order,"order_no")+". Chọn đơn tiếp theo để tiếp tục.";}
         }
         catch(Exception ex){if(!IsDisposed){Status.Text=Ui.Error(ex);Status.ForeColor=Ui.Danger;}}
         finally{confirming=false;}

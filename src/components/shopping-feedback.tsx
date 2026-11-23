@@ -73,7 +73,7 @@ export function AddToBagButton({ item, disabled }: { item: CartItem; disabled?: 
       timer.current = setTimeout(() => setAdded(false), 1900);
     }
   };
-  return <Button className={styles.addButton} disabled={disabled} aria-busy={pending > 0} onClick={add} data-added={added} data-testid="add-to-bag">
+  return <Button className={styles.addButton} disabled={disabled || pending > 0} aria-busy={pending > 0} onClick={add} data-added={added} data-testid="add-to-bag">
     {added && !pending ? <Check size={18} aria-hidden /> : <ShoppingBag size={18} aria-hidden />}
     {pending ? s.tr("Đang thêm…", "Adding…") : added ? s.tr("Đã thêm vào túi", "Added to your bag") : s.tr("Thêm vào giỏ hàng", "Add to bag")}
   </Button>;

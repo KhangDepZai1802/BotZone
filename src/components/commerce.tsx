@@ -171,9 +171,11 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
     [address, setAddress] = useState<Address>(emptyAddress),
     [saveAddress, setSaveAddress] = useState(true),
     [draftOwner, setDraftOwner] = useState(""),
+    [quoting, setQuoting] = useState(false),
     [review, setReview] = useState(false);
   const account = useResource<{ profile?: Row; addresses: Row[] }>(checkout && s.actor?.role === "customer" ? "/api/account" : null);
   const submitting = useRef(false), completed = useRef(false);
+  const quoteGeneration = useRef(0), summary = useRef<HTMLElement>(null);
   useEffect(() => {
     if (checkout && !s.sessionLoading && !s.actor) router.replace(checkoutLoginHref(s.locale));
   }, [checkout, s.sessionLoading, s.actor, s.locale, router]);
@@ -197,10 +199,28 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
       points,
       credit,
     });
+  const currentInput = `${s.actor?.id}:${s.locale}:${payload}`;
+  const latestInput = useRef(currentInput);
+  latestInput.current = currentInput;
   useEffect(() => {
     setQuote(null);
     setReview(false);
-  }, [payload]);
+    setError("");
+    const generation = ++quoteGeneration.current;
+    if (s.actor?.role !== "customer" || !s.cart.length || (checkout && draftOwner !== s.actor.id)) { setQuoting(false); return; }
+    setQuoting(true);
+    const timer = setTimeout(async () => {
+      try {
+        const data = await api<Quote>("/api/quote", { items: s.cart, promotionCode: s.promotionCode, points: Number(points), creditVnd: credit || "0" });
+        if (generation === quoteGeneration.current && latestInput.current === currentInput) setQuote(data);
+      } catch (e) {
+        if (generation === quoteGeneration.current && latestInput.current === currentInput) setError((e as Error).message);
+      } finally {
+        if (generation === quoteGeneration.current && latestInput.current === currentInput) setQuoting(false);
+      }
+    }, 350);
+    return () => { clearTimeout(timer); ++quoteGeneration.current; };
+  }, [currentInput, checkout, draftOwner]);
   useEffect(() => {
     setReview(false);
   }, [address, method, saveAddress]);
@@ -211,10 +231,22 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
     }
     return null;
   };
+  const estimated = s.cart.reduce((total, item) => {
+    const info = find(item.variantId);
+    return info ? total + (BigInt(info.v.priceVnd) + (item.care ? BigInt(info.v.careFeeVnd ?? "0") : 0n)) * BigInt(item.quantity) : total;
+  }, 0n).toString();
+  const completeEstimate = s.cart.every(item => !!find(item.variantId));
+  useEffect(() => {
+    if (review) { summary.current?.focus({ preventScroll: true }); summary.current?.scrollIntoView({ behavior: "instant", block: "start" }); }
+  }, [review]);
   async function price() {
     if (!s.actor) { router.push(checkoutLoginHref(s.locale)); return null; }
     setBusy(true);
     setError("");
+    setQuote(null);
+    setReview(false);
+    const generation = ++quoteGeneration.current;
+    setQuoting(false);
     try {
       const data = await api<Quote>("/api/quote", {
         items: s.cart,
@@ -222,6 +254,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
         points: Number(points),
         creditVnd: credit || "0",
       });
+      if (generation !== quoteGeneration.current || currentInput !== latestInput.current) return null;
       setQuote(data);
       if (s.actor)
         await command("save_cart", {
@@ -273,7 +306,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
   if (s.catalogueLoading || (checkout && (s.sessionLoading || !s.actor || (s.actor.role === "customer" && draftOwner !== s.actor.id))))
     return <Busy text={s.tr("Đang tải giỏ hàng…", "Loading your bag…")} />;
   return (
-    <div className="page-wrap">
+    <div className={`page-wrap ${commerceStyles.shoppingPage}`}>
       <div className="page-heading">
         <div>
           <span className="eyebrow">
@@ -296,6 +329,11 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
           <ArrowRight size={15} />
         </Link>
       </div>
+      <nav className={commerceStyles.steps} aria-label={s.tr("Tiến trình mua hàng", "Shopping progress")}>
+        <Link href={`/${s.locale}/cart`} aria-current={!checkout ? "step" : undefined}><ShoppingBag size={18} />{s.tr("Giỏ hàng", "Shopping bag")}</Link>
+        <span aria-current={checkout && !review ? "step" : undefined}><Truck size={18} />{s.tr("Giao hàng & thanh toán", "Delivery & payment")}</span>
+        <span aria-current={review ? "step" : undefined}><Check size={18} />{s.tr("Kiểm tra & xác nhận", "Review & confirm")}</span>
+      </nav>
       {!s.cart.length ? (
         <Empty
           title={s.tr("Giỏ hàng đang trống", "Your bag is empty")}
@@ -312,9 +350,10 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
           </Link>
         </Empty>
       ) : (
-        <div className="two-column">
+        <div className={`two-column ${commerceStyles.shoppingColumns}`}>
           <div className="stack">
-            <section>
+            <section className={commerceStyles.bagItems}>
+              <h2>{s.tr("Sản phẩm đã chọn", "Selected products")} <span>({s.cart.reduce((n, x) => n + x.quantity, 0)})</span></h2>
               {s.cart.map((item, index) => {
                 const info = find(item.variantId);
                 const photo = info ? productPhoto(info.p, info.v) : undefined;
@@ -344,7 +383,14 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                           ? Object.values(info.v.optionLabels ?? info.v.options).join(" · ")
                           : item.variantId}
                       </p>
-                      {item.care && <p>+ BotZone Care</p>}
+                      {info?.v.careFeeVnd && <label className={commerceStyles.careChoice}>
+                        <input type="checkbox" checked={item.care} disabled={busy} onChange={e => {
+                          const care = e.target.checked;
+                          const other = s.cart.findIndex((x, i) => i !== index && x.variantId === item.variantId && x.care === care);
+                          s.setCart(other < 0 ? s.cart.map((x, i) => i === index ? { ...x, care } : x) : s.cart.filter((_, i) => i !== index).map(x => x.variantId === item.variantId && x.care === care ? { ...x, quantity: x.quantity + item.quantity } : x));
+                        }} />BotZone Care · +{s.money(info.v.careFeeVnd)}{s.tr(" / sản phẩm", " / item")}
+                      </label>}
+                      {(!info || !info.v.active || s.cart.filter(x => x.variantId === item.variantId).reduce((n, x) => n + x.quantity, 0) > info.v.available) && <p className={commerceStyles.stockError}>{s.tr("Số lượng vượt tồn kho hoặc sản phẩm ngừng bán. Vui lòng điều chỉnh giỏ.", "Quantity exceeds stock or the product is unavailable. Please update your bag.")}</p>}
                       <div className="quantity">
                         <button
                           aria-label={s.tr(
@@ -371,7 +417,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                             "Increase quantity",
                           )}
                           disabled={
-                            busy || item.quantity >= (info?.v.available ?? 0)
+                            busy || !info?.v.active || s.cart.filter(x => x.variantId === item.variantId).reduce((n, x) => n + x.quantity, 0) >= (info?.v.available ?? 0)
                           }
                           onClick={() =>
                             s.setCart(
@@ -402,7 +448,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                       {info
                         ? s.money(
                             (
-                              BigInt(info.v.priceVnd) * BigInt(item.quantity)
+                              (BigInt(info.v.priceVnd) + (item.care ? BigInt(info.v.careFeeVnd ?? "0") : 0n)) * BigInt(item.quantity)
                             ).toString(),
                           )
                         : "—"}
@@ -416,6 +462,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
               <div className="form-grid">
                 <Field label={s.tr("Mã ưu đãi", "Promotion code")}>
                   <Input
+                    disabled={busy}
                     value={s.promotionCode}
                     onChange={(e) =>
                       s.setPromotionCode(e.target.value.toUpperCase())
@@ -431,6 +478,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                   )}
                 >
                   <Input
+                    disabled={busy}
                     type="number"
                     min="0"
                     step="1"
@@ -445,6 +493,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                   )}
                 >
                   <Input
+                    disabled={busy}
                     inputMode="numeric"
                     pattern="[0-9]+"
                     value={credit}
@@ -595,8 +644,9 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
               ))}
             {error && <ErrorState message={error} />}
           </div>
-          <aside className="panel summary-panel">
-            <h3>{s.tr("Tóm tắt lựa chọn", "Your selection")}</h3>
+          <aside ref={summary} tabIndex={-1} aria-label={s.tr("Tổng tiền đơn hàng", "Order summary")} className={`panel summary-panel ${commerceStyles.orderSummary}`}>
+            <h2>{review ? s.tr("Kiểm tra trước khi đặt", "Review before placing") : s.tr("Tổng tiền đơn hàng", "Order summary")}</h2>
+            <p className="help-text" role="status">{quoting ? s.tr("Đang cập nhật giá và ưu đãi…", "Updating prices and offers…") : quote ? s.tr("Đã tính giá, ưu đãi và giao hàng", "Prices, offers and delivery calculated") : s.tr("Tạm tính theo sản phẩm đã chọn", "Estimate for your selected products")}</p>
             {quote ? (
               <>
                 <div className="summary-line">
@@ -637,12 +687,12 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                 )}
               </>
             ) : (
-              <p className="help-text">
-                {s.tr(
-                  "Nhấn tính lại để nhận tổng tiền, ưu đãi và tồn kho được xác nhận từ hệ thống.",
-                  "Recalculate to confirm prices, discounts and availability.",
+              <><div className="summary-line summary-total"><span>{s.tr("Tạm tính", "Subtotal")}</span><strong>{completeEstimate ? s.money(estimated) : "—"}</strong></div><p className="help-text">
+                {s.actor ? s.tr("Đã gồm gói Care đã chọn. Đang chờ xác nhận ưu đãi và phí giao hàng. Nếu có lỗi, hãy điều chỉnh giỏ rồi tính lại.", "Includes selected Care plans. Offers and delivery await confirmation. If an error occurs, update your bag and recalculate.") : s.tr(
+                  "Đã gồm gói Care đã chọn. Chưa áp dụng ưu đãi và phí giao hàng. Đăng nhập để hệ thống xác nhận tổng thanh toán.",
+                  "Includes selected Care plans. Offers and delivery are not included. Sign in for your confirmed total.",
                 )}
-              </p>
+              </p></>
             )}
             {checkout ? (
               review && s.actor ? (
@@ -664,13 +714,14 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                     {paymentLabel(method, s.locale)} · VND
                   </p>
                   <Button
-                    disabled={busy || !quote}
+                    disabled={busy || quoting || !quote}
                     onClick={() => s.actor?.verified ? void place() : document.getElementById("email-verification")?.focus()}
                   >
                     {busy
                       ? s.tr("Đang đặt hàng…", "Placing order…")
                       : !s.actor.verified ? s.tr("Xác minh email để đặt hàng", "Verify email to place order") : s.tr("Xác nhận đặt hàng", "Confirm order")}
                   </Button>
+                  <Button variant="outline" disabled={busy} onClick={() => { setReview(false); document.getElementById("checkout-form")?.scrollIntoView({ block: "start" }); }}>{s.tr("Sửa thông tin giao hàng", "Edit delivery details")}</Button>
                   {!s.actor.verified && <p className="help-text">{s.tr("Dùng mục Xác minh email phía trên để mở khóa xác nhận đặt hàng.", "Use Email verification above to enable order confirmation.")}</p>}
                 </>
               ) : (
@@ -696,6 +747,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                 "Prices and stock are rechecked on confirmation. Your bag does not reserve items.",
               )}
             </p>
+            <Link className="button button-outline" href={`/${s.locale}/products`}>{s.tr("Tiếp tục khám phá", "Continue exploring")}</Link>
           </aside>
         </div>
       )}
@@ -1389,7 +1441,11 @@ export function InvoiceDetail({ id }: { id: string }) {
           <Busy />
         ) : (
           data.data && (
-            <div className="panel stack">
+            <div className={`panel stack ${commerceStyles.receipt}`}>
+              <div className={commerceStyles.receiptHeader}>
+                <div><span className="eyebrow">BOTZONE</span><h2>{s.tr("HÓA ĐƠN BÁN LẺ", "RETAIL INVOICE")}</h2><p>{s.tr("Đơn vị bán hàng: BotZone", "Seller: BotZone")}</p></div>
+                <div><p>{s.tr("Số hóa đơn:", "Invoice no:")} <strong>{str(inv, "invoiceNo", "invoice_no")}</strong></p><p>{s.tr("Mã đơn hàng:", "Order no:")} <strong>{str(inv, "orderNo", "order_no")}</strong></p><p>{date(str(inv, "issuedAt", "issued_at"), s.locale)}</p></div>
+              </div>
               <div className="invoice-head">
                 <div>
                   <h3>{s.tr("Khách hàng", "Customer")}</h3>
@@ -1401,6 +1457,9 @@ export function InvoiceDetail({ id }: { id: string }) {
                       "email",
                     )}
                   </p>
+                  <p>{str(row(inv?.customerSnapshot ?? inv?.customer_snapshot), "email")}</p>
+                  <p>{s.tr("Người nhận:", "Recipient:")} {str(row(inv?.addressSnapshot ?? inv?.address_snapshot), "recipient")} · {str(row(inv?.addressSnapshot ?? inv?.address_snapshot), "phone")}</p>
+                  <p>{["addressLine", "ward", "province"].map(key => str(row(inv?.addressSnapshot ?? inv?.address_snapshot), key)).filter(Boolean).join(", ")}</p>
                 </div>
                 <div>
                   <h3>{s.tr("Phát hành", "Issued")}</h3>
@@ -1416,6 +1475,7 @@ export function InvoiceDetail({ id }: { id: string }) {
                 </div>
               </div>
               <LineItems items={data.data.items} />
+              <Link className="text-link" href={`/${s.locale}/orders/${str(inv, "orderId", "order_id")}`}>{s.tr("Xem chi tiết đơn hàng", "View order details")}</Link>
               <div style={{ alignSelf: "flex-end", minWidth: 260 }}>
                 <div className="summary-line">
                   <span>{s.tr("Trước giảm", "Subtotal")}</span>

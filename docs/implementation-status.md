@@ -1,5 +1,22 @@
 # Tiến độ triển khai BotZone v1.1
 
+## Bổ sung 23/11/2026: luồng mua và xử lý đơn
+
+Đã đọc lại BA v1.1, nhất là sitemap, quyền, checkout, chuyển trạng thái, chính sách demo và chứng từ. Lượt sửa này xử lý khả năng sử dụng của danh mục/giỏ/checkout, duyệt đơn native và hóa đơn; không phải xác nhận lại toàn bộ AC-01–AC-16 hay mọi nghiệp vụ hậu mãi.
+
+| Quy tắc BA liên quan | Áp dụng trong lượt sửa |
+| --- | --- |
+| API sở hữu giá và nghiệp vụ | Giỏ khách vãng lai chỉ hiện tạm tính; báo giá xác nhận lấy `/api/quote`, tự cập nhật khi đổi giỏ/ưu đãi. Không tính phí giao/voucher ở frontend. |
+| Kiểm tra trước tạo đơn | Rà soát vẫn yêu cầu địa chỉ và báo giá mới; hiện tổng/phí/giảm/credit/tiền còn trả. Đổi dữ liệu hoặc tính lại thất bại hủy bước xác nhận. Response cũ bị bỏ qua. |
+| Care gắn món đủ điều kiện | Checkbox trong giỏ theo phí Care API, gộp dòng cùng SKU/Care, giới hạn tăng số lượng theo tổng SKU. |
+| Duyệt và bàn giao là hai bước | Duyệt nhanh giữ quyền owner/order_staff, kiểm tra pending/hạn/đủ tiền trả trước, gửi command có idempotency. Kho bàn giao/phát hành riêng; COD đã giao vẫn khác đã thu. |
+| Hóa đơn giữ snapshot | Chỉ đổi trình bày; mã đơn/ngày/khách/địa chỉ lấy snapshot hiện có. Không sửa dữ liệu hóa đơn đã phát hành, không gộp credit thành giảm giá. |
+| Hạ tầng local và bí mật | Chạy bằng script hiện hành, không migrate/seed/reset hoặc triển khai cloud. Tệp export và bằng chứng vẫn ở thư mục được ignore. |
+
+Đã build Next production, API và WinForms. Unit suite 46/46; smoke web 26 trường hợp responsive/asset cùng kiểm tra điều hướng; native 32 kiểm tra. PDF Việt/Anh thực đã tải, kiểm chữ/số và render từng trang bằng PyMuPDF. Bằng chứng: `artifacts/web/shopping-review-results.json`, `artifacts/retail-invoice/result.json`, `artifacts/retail-invoice/pdf-review.json`, `artifacts/winforms/shopping-review/result.json`. Không dùng kiểm tra native chỉ đọc để tuyên bố đã duyệt đơn live.
+
+Phần trạng thái dưới đây giữ mốc lịch sử 13/11/2026.
+
 Cập nhật 13/11/2026. Đã tiếp tục triển khai theo `BotZone_BA_v1.1_WinForms.md`; không còn trạng thái chờ đổi kiến trúc. Hồ sơ trước chuyển đổi được giữ tại `docs/checkpoints/implementation-status-before-v1.1.md`. Chi tiết quyết định: `docs/architecture-change-winforms.md`.
 
 ## Kiến trúc và dữ liệu

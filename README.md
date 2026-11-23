@@ -6,6 +6,25 @@ Tên loại hệ thống: **Hệ thống thương mại điện tử và quản 
 
 Xem [trạng thái và bằng chứng kiểm thử](docs/implementation-status.md), [hướng dẫn WinForms](docs/winforms.md), [môi trường](docs/environment.md) và [kịch bản demo](docs/demo-script.md). Các lần kiểm thử có thay đổi nghiệp vụ chạy trên database clone; không coi số liệu của clone là số liệu database chính.
 
+## Mua hàng, duyệt đơn và hóa đơn — 23/11/2026
+
+Thẻ sản phẩm cho chọn phiên bản và **Thêm vào giỏ hàng** ngay tại danh mục. Nút **Tiếp tục khám phá** trên chi tiết trở lại danh mục cùng bộ lọc. Giỏ hiện tổng tạm tính gồm Care; sau đăng nhập tự lấy báo giá từ API. Có tăng/giảm, xóa món và bật/tắt Care. Checkout hiển thị tổng đơn, giảm giá, phí giao, credit và số tiền phải thanh toán trước xác nhận; trên mobile, nút rà soát đưa focus đến phần tổng tiền. Báo giá cũ hoặc lỗi tính lại không được giữ làm bước xác nhận.
+
+WinForms có ba vùng: bảng đơn, người nhận/mặt hàng, trạng thái/thao tác. **Duyệt nhanh** ngay trên dòng gọi `confirm_order` bằng khóa chống lặp; kiểm tra lại trạng thái, hạn giữ và thanh toán trước. **Xem chi tiết** mở màn riêng. Duyệt đơn không tự bàn giao, thu COD hoặc phát hành hóa đơn.
+
+Hóa đơn bán lẻ trên web, native và PDF ghi BotZone, mã hóa đơn, mã đơn, ngày phát hành, khách hàng/email/người nhận/điện thoại/địa chỉ, mặt hàng và tổng tiền. PDF/XLSX cùng lấy snapshot từ API; đây vẫn là chứng từ mô phỏng của đồ án theo BA, phát hành khi kho bàn giao.
+
+Kiểm tra bản local đang chạy:
+
+```powershell
+node tests/web/shopping-review-live.mjs
+node tests/web/retail-invoice-live.mjs
+python tests/api/review-retail-pdf.py
+dotnet run --project tests/BotZone.Admin.UxChecks -c Release -- artifacts/winforms/shopping-review --orders-only
+```
+
+Hai kiểm tra web dùng catalogue/quote/hóa đơn thật; chặn ghi giỏ và wishlist trong browser test. Kiểm tra hóa đơn tạo metadata/file export, không sửa đơn. Native kiểm tra điều kiện duyệt, chọn/sắp xếp/lọc, mở chi tiết và bố cục thực; không duyệt đơn demo thật. Xem phạm vi [kiểm tra native](tests/BotZone.Admin.UxChecks/README.md).
+
 Storefront đã có [609 thông số VI/EN cho 35 model](docs/catalogue-spec-sources.md), bảng so sánh tối đa3 sản phẩm, phản hồi giỏ hàng có ảnh và trang đăng nhập/đăng ký riêng. [So sánh chi tiết](docs/product-comparison.md) dùng giao diện trắng–đen, nhấn CPU/GPU và các ưu điểm có điều kiện đối chiếu rõ, kèm lý do; không tự chấm điểm chất lượng tổng thể. Xem [chi tiết triển khai và kiểm chứng](docs/storefront-ux-localization.md). Với database vừa seed, nhập thông số bằng cùng backend C#; không chạy lại seed để cập nhật nội dung:
 
 ```powershell

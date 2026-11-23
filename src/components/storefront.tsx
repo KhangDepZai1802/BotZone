@@ -410,8 +410,11 @@ function Home() {
 }
 function ProductCard({ product: p }: { product: Product }) {
   const s = useStore(),
-    variant = p.variants.find((v) => v.active) ?? p.variants[0],
-    photo = productPhoto(p);
+    params = useQueryParams(),
+    [variantId, setVariantId] = useState(""),
+    variant = p.variants.find(v => v.id === variantId) ?? p.variants.find(v => v.active && v.available > 0) ?? p.variants[0],
+    photo = productPhoto(p, variant);
+  const detailHref = `/${s.locale}/products/${p.slug}?${new URLSearchParams({ ...(variant ? { variant: variant.id } : {}), return: params.toString() })}`;
   return (
     <article className="product-card">
       <button
@@ -425,13 +428,13 @@ function ProductCard({ product: p }: { product: Product }) {
           size={18}
         />
       </button>
-      <Link className="product-art" href={`/${s.locale}/products/${p.slug}`}>
+      <Link className="product-art" href={detailHref}>
         {photo.path ? <img src={photo.path} alt={photo.alt} style={productPhotoStyle(photo)} loading="lazy" decoding="async" width={480} height={480} /> : <span className="product-image-empty"><ImageOff aria-hidden />{s.tr("Ảnh đang cập nhật", "Image coming soon")}</span>}
       </Link>
       <div className="product-content">
         <span className="category-label">{categoryLabel(p, s.categories, s.locale)}</span>
         <h3>
-          <Link href={`/${s.locale}/products/${p.slug}`}>{p.name}</Link>
+          <Link href={detailHref}>{p.name}</Link>
         </h3>
         <span className="price">
           {variant
@@ -444,10 +447,16 @@ function ProductCard({ product: p }: { product: Product }) {
             ? s.tr("Có sẵn", "Available")
             : s.tr("Hết hàng", "Out of stock")}
         </p>
+        {variant && <div className="card-purchase">
+          <Select aria-label={s.tr(`Phiên bản ${p.name}`, `${p.name} configuration`)} value={variant.id} onChange={e => setVariantId(e.target.value)}>
+            {p.variants.map(option => <option key={option.id} value={option.id} disabled={!option.active || option.available < 1}>{variantLabel(option)}{!option.active || option.available < 1 ? s.tr(" · Hết hàng", " · Sold out") : ""}</option>)}
+          </Select>
+          <AddToBagButton item={{ variantId: variant.id, quantity: 1, care: false }} disabled={!variant.active || variant.available < 1} />
+        </div>}
         <div className="product-bottom">
           <Link
             className="button button-secondary button-sm"
-            href={`/${s.locale}/products/${p.slug}`}
+            href={detailHref}
           >
             {s.tr("Khám phá", "Discover")}
             <ArrowUpRight size={13} />
@@ -624,8 +633,8 @@ function ProductDetail({ slug }: { slug: string }) {
   return (
     <div className="page-wrap">
       <div className="breadcrumb">
-        <Link href={`/${s.locale}/products`}>
-          {s.tr("Sản phẩm", "Products")}
+        <Link className="button button-outline" href={`/${s.locale}/products${params.get("return") ? `?${new URLSearchParams(params.get("return")!)}` : ""}`}>
+          <ChevronLeft size={16} />{s.tr("Tiếp tục khám phá", "Continue exploring")}
         </Link>
         <ChevronRight size={13} />
         <span>{p.name}</span>
