@@ -43,20 +43,27 @@ internal sealed class OperationalReportsView:PageView
         return LoadLatestAsync(token=>Api.GetAsync<JsonElement>(url,token),data=>
         {
             var position=binding.Position;var rows=Ui.Rows(data);var previous=binding.DataSource as System.Data.DataTable;binding.DataSource=Ui.Table(rows);previous?.Dispose();if(position>=0&&position<rows.Count)binding.Position=position;var visible=columnsByReport.GetValueOrDefault(Ui.Selected(kind));var candidates=CoreColumns(Ui.Selected(kind)).ToHashSet();foreach(DataGridViewColumn column in grid.Columns){column.HeaderText=Labels.GetValueOrDefault(column.Name,RecordPresentation.Label(column.Name));column.MinimumWidth=125;column.AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill;column.FillWeight=column.Name is "name" or "product_name"?35:18;column.Visible=visible?.Contains(column.Name)??candidates.Contains(column.Name);if(column.Name is "available" or "reserved" or "quarantine" or "net_quantity" or "consumed" or "released" or "item_count")column.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;}
+            if(grid.Columns["product_name"] is {} productName){productName.MinimumWidth=(int)Math.Round(260*DeviceDpi/96f);productName.DefaultCellStyle.WrapMode=DataGridViewTriState.True;productName.HeaderCell.Style.WrapMode=DataGridViewTriState.False;}
+            grid.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.DisplayedCells;
             definition.Text=Definition(Ui.Selected(kind));var at=DateTimeOffset.TryParse(Ui.Text(data,"readAt"),CultureInfo.InvariantCulture,DateTimeStyles.None,out var readAt)?Ui.VietDate(readAt):Ui.Text(data,"readAt");reportInfo=$"{definition.Text}\n\n{rows.Count:N0} dòng · Dữ liệu đọc lúc {at}.\nPhạm vi theo quyền tài khoản. Tối đa 10.000 dòng trong một lần tải.";SetChart(Ui.Selected(kind),rows);Status.Text=rows.Count==0?"Không có dữ liệu phù hợp. Đổi kỳ hoặc xóa nội dung tìm kiếm.":"";
         });
     }
-    private static string[] CoreColumns(string kind)=>kind switch{"inventory"=>["sku","available","reserved","quarantine","stock_value_vnd"],"margin" or "top_products"=>["name","net_quantity","product_net_vnd","cost_vnd","gross_margin_vnd"],"promotions"=>["code_normalized","consumed","reserved","released","consumed_discount_vnd"],"trade_in"=>["created_at","reception_method","state","item_count","issued_credit_vnd"],"warranty"=>["sku","state","created_at","replacement_cost_vnd","credit_note_vnd"],_=>[]};
+    private static string[] CoreColumns(string kind)=>kind switch{"inventory"=>["product_name","sku","available","reserved","quarantine","stock_value_vnd"],"margin" or "top_products"=>["name","net_quantity","product_net_vnd","cost_vnd","gross_margin_vnd"],"promotions"=>["code_normalized","consumed","reserved","released","consumed_discount_vnd"],"trade_in"=>["created_at","reception_method","state","item_count","issued_credit_vnd"],"warranty"=>["sku","state","created_at","replacement_cost_vnd","credit_note_vnd"],_=>[]};
     private void SetChart(string report,List<JsonElement> rows)
     {
         string label=report switch{"inventory"=>"sku","promotions"=>"code_normalized","trade_in" or "warranty"=>"state",_=>"name"};
         string amount=report switch{"inventory"=>"available","margin"=>"gross_margin_vnd","top_products"=>"net_quantity","promotions"=>"consumed",_=>""};
-        var points=rows.GroupBy(x=>Ui.Text(x,label)).Select(g=>new InsightPoint(label=="state"?ModuleView.ValueLabel("state",g.Key):g.Key,amount.Length==0?g.Count():g.Sum(x=>InsightCards.Number(x,amount)))).OrderByDescending(x=>x.Value).ToList();
+        // Keep inventory grouped by SKU: separate variants may share a product name.
+        var points=rows.GroupBy(x=>Ui.Text(x,label)).Select(g=>new InsightPoint(
+            report=="inventory"?InventoryName(g.First()):label=="state"?ModuleView.ValueLabel("state",g.Key):g.Key,
+            amount.Length==0?g.Count():g.Sum(x=>InsightCards.Number(x,amount)),
+            Key:g.Key,Detail:report=="inventory"?g.Key:null)).OrderByDescending(x=>x.Value).ToList();
         var title=report switch{"inventory"=>"Số hàng có thể bán","margin"=>"Lãi gộp theo sản phẩm","top_products"=>"Số sản phẩm bán sau khi trừ hàng trả","promotions"=>"Lượt sử dụng mã ưu đãi",_=>"Hồ sơ theo trạng thái"};
         chart.Kind=InsightKind.Bars;chart.SetPoints(points.Take(12),title+(points.Count>12?$" · 12 / {points.Count} mục":""),report=="margin"?"₫":report=="promotions"?"lượt":amount.Length==0?"hồ sơ":"sản phẩm");
         summary.Text=$"{rows.Count:N0} dòng đã tải · "+(report=="inventory"?"Tồn hiện tại, không lọc ngày":$"Tổng: {points.Sum(x=>x.Value):N0}"+(report=="margin"?" ₫":""));
-        chart.AccessibleDescription=title+". Biểu đồ hiển thị tối đa 12 mục lớn nhất; Bảng chi tiết có toàn bộ dòng đã tải.";
+        chart.AccessibleDescription+=" Biểu đồ hiển thị tối đa 12 mục lớn nhất; Bảng chi tiết có toàn bộ dòng đã tải.";
     }
+    private static string InventoryName(JsonElement row)=>string.IsNullOrWhiteSpace(Ui.Text(row,"product_name"))?"Chưa có tên sản phẩm":Ui.Text(row,"product_name");
     private static string Definition(string report)=>report switch
     {
         "inventory"=>"Số hàng có thể bán, hàng đang giữ cho đơn và hàng chờ kiểm tra ở hiện tại. Đổi ngày không thay đổi báo cáo tồn. Nhân viên kho chỉ xem số lượng.",

@@ -9,12 +9,13 @@ public sealed class OperationalReportsService(SqlStore sql)
  public async Task<object> Read(Actor actor,string kind,string from,string to,string q){Access.Require(actor,kind=="inventory"?["owner","warehouse_staff"]:kind=="promotions"?["owner","order_staff"]:["owner"]);DateTime start=Bound(from),end=Bound(to);Access.Ensure(end>start&&(end-start).TotalDays<=366*30,"VALIDATION_ERROR","Khoảng ngày không hợp lệ hoặc quá 30 năm.",400);string definition,query;
   switch(kind){
    case "inventory":definition="Tồn hiện tại: khả dụng, đang giữ và cách ly theo serial/lô; giá trị tính theo giá vốn nhập. Khoảng ngày không thay đổi ảnh chụp tồn hiện tại.";query="""
-    SELECT l.id,v.sku,p.model_code,l.received_at,l.unit_cost_vnd,
+    SELECT l.id,COALESCE(NULLIF(btrim(t.name),''),p.model_code) product_name,v.sku,p.model_code,l.received_at,l.unit_cost_vnd,
     CASE WHEN v.tracking_mode='serialized' THEN (SELECT count(*) FROM inventory_units u WHERE u.lot_id=l.id AND u.custody_status='available' AND u.condition_status='new') ELSE l.qty_on_hand-l.qty_reserved END::int available,
     CASE WHEN v.tracking_mode='serialized' THEN (SELECT count(*) FROM inventory_units u WHERE u.lot_id=l.id AND u.custody_status='reserved') ELSE l.qty_reserved END::int reserved,
     CASE WHEN v.tracking_mode='serialized' THEN (SELECT count(*) FROM inventory_units u WHERE u.lot_id=l.id AND u.custody_status IN('quarantine','service')) ELSE (SELECT COALESCE(sum(quantity),0) FROM inventory_quarantine iq WHERE iq.lot_id=l.id AND iq.state IN('quarantine','service')) END::int quarantine,
     (CASE WHEN v.tracking_mode='serialized' THEN (SELECT count(*) FROM inventory_units u WHERE u.lot_id=l.id AND u.custody_status IN('available','reserved') AND u.condition_status='new') ELSE l.qty_on_hand END*l.unit_cost_vnd)::text stock_value_vnd
     FROM inventory_lots l JOIN product_variants v ON v.id=l.variant_id JOIN products p ON p.id=v.product_id
+    LEFT JOIN product_translations t ON t.product_id=p.id AND t.locale='vi'
     """;break;
    case "margin":case "top_products":definition="Doanh thu hàng = phát hành − chứng từ giảm theo ngày phát sinh. Giá vốn = xuất bán − hàng trả đã duyệt về tồn mới; chi phí đổi Care trình bày riêng. Không phải lợi nhuận kế toán sau mọi chi phí.";query="""
     WITH events AS (

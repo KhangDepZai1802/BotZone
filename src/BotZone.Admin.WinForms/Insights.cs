@@ -3,7 +3,10 @@ using System.Globalization;
 
 namespace BotZone.Admin.WinForms;
 
-internal sealed record InsightPoint(string Label, decimal Value, string? Key = null);
+internal sealed record InsightPoint(string Label, decimal Value, string? Key = null, string? Detail = null)
+{
+    internal string Description => Label + (string.IsNullOrWhiteSpace(Detail) ? "" : " · " + Detail);
+}
 internal enum InsightKind { Bars, Line, Donut }
 
 // Charts use the same values as the accompanying records. Selection is available by
@@ -32,7 +35,7 @@ internal class InsightChart : ScrollableControl
         AutoScrollPosition = Point.Empty; Measure(); UpdateDescription(); Invalidate();
     }
     private string Value(decimal value) => value.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) + (unit.Length > 0 ? " " + unit : "");
-    private void UpdateDescription() => AccessibleDescription = caption + ". " + (points.Count == 0 ? "Chưa có dữ liệu." : points[selection].Label + ": " + Value(points[selection].Value)) + ". Mũi tên chọn mục; Enter mở chi tiết.";
+    private void UpdateDescription() => AccessibleDescription = caption + ". " + (points.Count == 0 ? "Chưa có dữ liệu." : points[selection].Description + ": " + Value(points[selection].Value)) + ". Mũi tên chọn mục; Enter mở chi tiết.";
     private void Measure() => AutoScrollMinSize = new Size(0, kind == InsightKind.Bars ? S(98 + points.Count * 46) : kind == InsightKind.Donut ? S(Math.Max(300, 92 + points.Count * 40)) : S(250));
     protected override void OnResize(EventArgs e) { base.OnResize(e); Measure(); Invalidate(); }
     protected override void OnScroll(ScrollEventArgs e) { base.OnScroll(e); Invalidate(); }
@@ -67,7 +70,7 @@ internal class InsightChart : ScrollableControl
         base.OnPaint(e); var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; targets.Clear();
         var y = AutoScrollPosition.Y;
         Draw(g, caption, new Rectangle(S(20), S(16) + y, Width - S(40), S(26)), Ui.Ink, true);
-        Draw(g, points.Count == 0 ? "Chưa có dữ liệu trong phạm vi này." : points[selection].Label + "  ·  " + Value(points[selection].Value), new Rectangle(S(20), S(48) + y, Width - S(40), S(26)), Ui.Primary);
+        Draw(g, points.Count == 0 ? "Chưa có dữ liệu trong phạm vi này." : points[selection].Description + "  ·  " + Value(points[selection].Value), new Rectangle(S(20), S(48) + y, Width - S(40), S(26)), Ui.Primary);
         if (points.Count == 0) return;
         if (kind == InsightKind.Line) PaintLine(g, y); else if (kind == InsightKind.Donut && points.All(x => x.Value >= 0)) PaintDonut(g, y); else PaintBars(g, y);
         if (Focused) ControlPaint.DrawFocusRectangle(g, new Rectangle(2, 2, Math.Max(1, ClientSize.Width - 5), Math.Max(1, ClientSize.Height - 5)), Ui.Focus, BackColor);
@@ -79,14 +82,19 @@ internal class InsightChart : ScrollableControl
     }
     private void PaintBars(Graphics g, int offset)
     {
-        var max = points.Max(x => Math.Abs(x.Value)); var label = Math.Min(S(230), Width / 3); var numbers = Math.Min(S(180), Width / 3);
+        var max = points.Max(x => Math.Abs(x.Value)); var label = Math.Min(S(points.Any(x => !string.IsNullOrWhiteSpace(x.Detail)) ? 320 : 230), Width / 3); var numbers = Math.Min(S(180), Width / 3);
         var left = label + S(30); var span = Math.Max(1, Width - left - numbers - S(35)); var signed = points.Any(x => x.Value < 0); var zero = left + (signed ? span / 2 : 0); var extent = signed ? span / 2 : span;
         using var track = new SolidBrush(Ui.Paper); using var fill = new SolidBrush(Ui.Primary); using var axis = new Pen(Ui.ControlBorder);
         for (var i = 0; i < points.Count; i++)
         {
             var row = points[i]; var y = S(88 + i * 46) + offset; if(y+S(42)<0||y>ClientSize.Height)continue; var area = new Rectangle(S(12), y, Width - S(24), S(42)); targets.Add((area, i));
             if (i == selection) { using var bg = new SolidBrush(Ui.Soft); g.FillRectangle(bg, area); }
-            Draw(g, row.Label, new Rectangle(S(20), y, label, S(42)), Ui.Ink);
+            if (string.IsNullOrWhiteSpace(row.Detail)) Draw(g, row.Label, new Rectangle(S(20), y, label, S(42)), Ui.Ink);
+            else
+            {
+                Draw(g, row.Label, new Rectangle(S(20), y, label, S(22)), Ui.Ink);
+                Draw(g, row.Detail, new Rectangle(S(20), y + S(22), label, S(20)), Ui.Muted);
+            }
             g.FillRectangle(track, left, y + S(15), span, S(12));
             var length = max == 0 ? 0 : (float)(Math.Abs(row.Value) / max * extent);
             g.FillRectangle(fill, row.Value < 0 ? zero - length : zero, y + S(15), length, S(12));
