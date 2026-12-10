@@ -373,9 +373,11 @@ internal sealed class OrderStates : Control
     private int hover = -1;
     private bool collapsed;
     private readonly ContextMenuStrip menu = new() { ShowImageMargin = false, Font = Kit.Body };
-    internal OrderStates(string name)
+    private readonly string unit;
+    /// <param name="label">What the column is called aloud; <paramref name="unit"/> is what its figures count (module 23 reuses it for lines of business).</param>
+    internal OrderStates(string name, string label = "Trạng thái đơn", string unit = "đơn")
     {
-        Name = name; AccessibleName = "Trạng thái đơn"; AccessibleRole = AccessibleRole.List; TabStop = true; BackColor = Ui.Paper;
+        Name = name; AccessibleName = label; this.unit = unit; AccessibleRole = AccessibleRole.List; TabStop = true; BackColor = Ui.Paper;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
     }
     internal event Action<string>? Changed;
@@ -391,7 +393,7 @@ internal sealed class OrderStates : Control
     private void Describe()
     {
         var current = items.FirstOrDefault(x => x.Key == selected);
-        AccessibleDescription = current is null ? "Đang tra mã đơn trong mọi trạng thái" : current.Title + " " + Figure(current.Key) + " đơn";
+        AccessibleDescription = current is null ? "Đang tra mã đơn trong mọi trạng thái" : current.Title + " " + Figure(current.Key) + " " + unit;
     }
     private string Figure(string key) => counts.GetValueOrDefault(key) is { } n ? Kit.N(n) : "—";
     private int ItemHeight => this.S(40);
@@ -403,7 +405,20 @@ internal sealed class OrderStates : Control
         return new Rectangle(0, y, Width - 1, ItemHeight);
     }
     internal int PreferredHeight => items.Count == 0 ? 0 : ItemBounds(items.Count - 1).Bottom + this.S(4);
-    internal int CollapsedWidth { get { var current = items.FirstOrDefault(x => x.Key == selected); var text = Label(current); return TextRenderer.MeasureText(text, Kit.Strong).Width + this.S(48); } }
+    /// <summary>
+    /// Width the collapsed button needs for its label. Measured on this control's own device: the screen's default device
+    /// can be at 96 DPI while the window is drawn at 120 (125%), which made the label short by a quarter and cut it.
+    /// </summary>
+    internal int CollapsedWidth
+    {
+        get
+        {
+            var text = Label(items.FirstOrDefault(x => x.Key == selected));
+            if (!IsHandleCreated) return TextRenderer.MeasureText(text, Kit.Strong).Width + this.S(48);
+            using var g = CreateGraphics();
+            return TextRenderer.MeasureText(g, text, Kit.Strong, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + this.S(48);
+        }
+    }
     private string Label(Item? current) => current is null ? "Mọi trạng thái" : current.Title + " · " + Figure(current.Key);
     private void Pick(int i) { if (i < 0 || i >= items.Count) return; var key = items[i].Key; if (key == selected) return; selected = key; Describe(); Invalidate(); Changed?.Invoke(key); }
     private int At(Point p) { if (collapsed) return -1; for (var i = 0; i < items.Count; i++) if (ItemBounds(i).Contains(p)) return i; return -1; }

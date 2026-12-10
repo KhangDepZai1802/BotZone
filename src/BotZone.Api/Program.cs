@@ -80,7 +80,7 @@ app.MapGet("/api/admin/reports/operations",(HttpContext c,OperationalReportsServ
 app.MapGet("/api/admin/overview",(HttpContext c,ReadService r)=>r.Overview(AuthEndpoints.Actor(c)));
 app.MapGet("/api/admin/customers/{userId}",(string userId,HttpContext c,CustomerReadService r)=>r.Detail(AuthEndpoints.Actor(c),userId));
 app.MapGet("/api/admin/lookups",(HttpContext c,ReadService r)=>r.Lookups(AuthEndpoints.Actor(c)));
-app.MapGet("/api/admin/data/{module}",(string module,HttpContext c,ReadService r)=>r.AdminData(AuthEndpoints.Actor(c),module,c.Request.Query["q"].ToString(),int.TryParse(c.Request.Query["page"],out var p)?p:1,int.TryParse(c.Request.Query["pageSize"],out var n)?n:20));
+app.MapGet("/api/admin/data/{module}",(string module,HttpContext c,ReadService r)=>r.AdminData(AuthEndpoints.Actor(c),module,c.Request.Query["q"].ToString(),int.TryParse(c.Request.Query["page"],out var p)?p:1,int.TryParse(c.Request.Query["pageSize"],out var n)?n:20,module=="audit"?new AuditLog.Filter(c.Request.Query["from"].ToString(),c.Request.Query["to"].ToString(),c.Request.Query["actor"].ToString(),c.Request.Query["group"].ToString(),c.Request.Query["before"].ToString()):null));
 app.MapPost("/api/admin/invoices/search",(InvoiceQuery query,HttpContext c,InvoiceQueryService s)=>s.ListInvoicesAsync(query,AuthEndpoints.Actor(c),c.RequestAborted));
 app.MapGet("/api/invoices/{id:guid}",(Guid id,HttpContext c,InvoiceQueryService s)=>s.GetInvoiceDetailAsync(id,AuthEndpoints.Actor(c),c.RequestAborted));
 app.MapPost("/api/admin/reports/invoices",(ReportRequest request,HttpContext c,InvoiceQueryService s)=>s.GetInvoiceStatisticsAsync(request,AuthEndpoints.Actor(c),c.RequestAborted));
