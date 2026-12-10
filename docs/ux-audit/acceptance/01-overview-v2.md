@@ -1,4 +1,4 @@
-# 01 · Tổng quan · vòng 2 · CHỜ KHANG NGHIỆM THU
+# 01 · Tổng quan · vòng 2 · ĐÃ NGHIỆM THU ([D09](../decisions.md))
 
 04/12/2026. Thay biên bản [vòng 1](01-overview.md). Quyết định [D08](../decisions.md).
 

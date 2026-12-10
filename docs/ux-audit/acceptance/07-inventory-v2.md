@@ -1,4 +1,4 @@
-# 07 · Kho & thiết bị · vòng 2 · CHỜ KHANG NGHIỆM THU
+# 07 · Kho & thiết bị · vòng 2 · ĐÃ NGHIỆM THU ([D09](../decisions.md))
 
 04/12/2026. Khang đã nghiệm thu bản sửa lỗi ở [vòng 1](07-pilot.md), sau đó yêu cầu làm đẹp và dễ dùng hơn ([D08](../decisions.md)). Phép sửa chọn đúng lô được giữ.
 

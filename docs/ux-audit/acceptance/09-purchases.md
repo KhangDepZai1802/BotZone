@@ -1,4 +1,4 @@
-# 09 · Nhập hàng · CHỜ NGHIỆM THU
+# 09 · Nhập hàng · ĐÃ NGHIỆM THU (cùng [bố cục riêng](09-purchases-layout.md), [D50](../decisions.md))
 
 07–08/12/2026. Đợt 09 theo roadmap dòng 7 (phần còn lại sau 10), finding F09 của Codex. Trang cũ chỉ cho xem đầu phiếu: mã, trạng thái, ngày tạo, nhà cung cấp. Chủ duyệt phiếu mà không thấy dòng hàng, số lượng hay giá nhập. Kho nhận hàng bằng biểu mẫu chung: chọn mặt hàng trong ô thả xuống, thấy số đặt nhưng không thấy đã nhận bao nhiêu và còn bao nhiêu, nên khi nhận nhiều lần phải tự nhớ. Codex chấm baseline 39/90 điểm có bằng chứng. Theo [D20](../decisions.md), Claude dùng đề xuất của mình cho các câu hỏi của đợt; mỗi đề xuất ghi một dòng: [D21, D22, D23](../decisions.md).
 
