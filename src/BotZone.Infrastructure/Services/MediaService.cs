@@ -34,14 +34,17 @@ public sealed class MediaService(SqlStore sql,IConfiguration configuration)
         await using var input=file.OpenReadStream();using var output=new MemoryStream();var buffer=new byte[65536];int count;
         while((count=await input.ReadAsync(buffer,sql.Token))>0){Valid(output.Length+count<=ModelLimit,"Tệp vượt 20 MB.");await output.WriteAsync(buffer.AsMemory(0,count),sql.Token);}
         var bytes=output.ToArray();Valid(bytes.Length==file.Length,"Kích thước tệp không khớp.");string mime,extension;object metadata;
+        // D87: a public file keeps the name it had on the uploader's computer, the name staff know it by in the library.
+        // Private evidence does not: a customer's file name is not needed and may say more than the photo.
+        var fileName=visibility=="public"?FileName(file.FileName):null;
         if(bytes.Length>=4&&Encoding.ASCII.GetString(bytes,0,4)=="glTF")
         {
             Valid(visibility=="public","Bằng chứng phải là ảnh; GLB chỉ dùng cho catalogue.");var model=ValidateGlb(bytes);mime="model/gltf-binary";extension="glb";
-            metadata=new {supportsFold=model.SupportsFold,supportsColor=model.SupportsColor,materials=model.Materials,hotspots=model.Hotspots,selfContained=true,mobileBudgetExceeded=bytes.Length>4*1024*1024,laptopBudgetExceeded=bytes.Length>10*1024*1024,referenceType,referenceId};
+            metadata=new {supportsFold=model.SupportsFold,supportsColor=model.SupportsColor,materials=model.Materials,hotspots=model.Hotspots,selfContained=true,mobileBudgetExceeded=bytes.Length>4*1024*1024,laptopBudgetExceeded=bytes.Length>10*1024*1024,referenceType,referenceId,fileName};
         }
         else
         {
-            var image=ValidateImage(bytes);mime=image.Mime;extension=mime=="image/png"?"png":mime=="image/webp"?"webp":"jpg";metadata=new {width=image.Width,height=image.Height,referenceType,referenceId};
+            var image=ValidateImage(bytes);mime=image.Mime;extension=mime=="image/png"?"png":mime=="image/webp"?"webp":"jpg";metadata=new {width=image.Width,height=image.Height,referenceType,referenceId,fileName};
         }
         if(visibility=="public")
         {
@@ -62,7 +65,7 @@ public sealed class MediaService(SqlStore sql,IConfiguration configuration)
                     await AuthorizeReference(actor,referenceType!,referenceId!.Value);
                 }
                 await sql.Exec("INSERT INTO media_assets(id,storage_key,visibility,mime,size_bytes,checksum,validation_status,source_url,license_note,owner_user_id,metadata) VALUES($1,$2,$3,$4,$5,$6,'valid',$7,$8,$9,$10::jsonb)",id,storageKey,visibility,mime,(long)bytes.Length,Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),sourceUrl,licenseNote,actor.Id,Values.Json(metadata));
-                await sql.Exec("INSERT INTO audit_events(actor_user_id,action,entity_type,entity_id,after_data) VALUES($1,'upload_media','media_asset',$2,$3::jsonb)",actor.Id,id.ToString(),Values.Json(new {id,visibility,mime,sizeBytes=bytes.Length,referenceType,referenceId}));
+                await sql.Exec("INSERT INTO audit_events(actor_user_id,action,entity_type,entity_id,after_data) VALUES($1,'upload_media','media_asset',$2,$3::jsonb)",actor.Id,id.ToString(),Values.Json(new {id,visibility,mime,sizeBytes=bytes.Length,referenceType,referenceId,fileName}));
                 return new {};
             });
         }
@@ -86,6 +89,15 @@ public sealed class MediaService(SqlStore sql,IConfiguration configuration)
         var file=ResolveStorageKey(asset.S("storage_key"));Access.Ensure(File.Exists(file),"NOT_FOUND","Tệp media không còn trong thư viện.",404);
         var bytes=await File.ReadAllBytesAsync(file,sql.Token);Access.Ensure(Convert.ToHexString(SHA256.HashData(bytes)).Equals(asset.S("checksum"),StringComparison.OrdinalIgnoreCase),"MEDIA_INVALID","Checksum media không khớp.",409);
         return new MediaDownload(bytes,asset.S("mime"),Path.GetFileName(file),asset.S("visibility")=="public");
+    }
+    /// <summary>The last part of the name the browser or app sent, without folders or control characters, at most 200 characters.</summary>
+    internal static string? FileName(string? raw)
+    {
+        if(string.IsNullOrWhiteSpace(raw))return null;
+        var name=raw.Replace('\\','/');name=name[(name.LastIndexOf('/')+1)..];
+        name=new string(name.Where(c=>!char.IsControl(c)).ToArray()).Trim();
+        if(name.Length>200)name=name[..200];
+        return name.Length==0?null:name;
     }
     private async Task AuthorizeReference(Actor actor,string kind,Guid id)
     {

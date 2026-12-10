@@ -20,6 +20,10 @@ internal sealed class LandingView : PageView
     private readonly ComboBox product = Ui.Combo(), type = Ui.Combo(new("hero", "Khối giới thiệu sản phẩm"), new("duo", "Điện thoại gập"), new("collection", "Bộ sưu tập"), new("benefits", "Lợi ích"));
     private readonly ComboBox poster = Ui.Combo(new("/models/v003/iphone-18-pro-max.webp", "Pro Max — màn khóa đỏ rượu"), new("/models/v003/iphone-duo.webp", "Duo — màn khóa phong cảnh"), new("/media/phone-burgundy.svg", "iPhone Burgundy — minh họa cũ"), new("/media/duo.svg", "Duo — minh họa cũ"), new("/media/ipad.svg", "iPad — có sẵn"), new("/media/mac.svg", "Mac — có sẵn"), new("/media/watch.svg", "Watch — có sẵn"));
     private readonly ComboBox model = Ui.Combo(new("v003:iphone-18-pro-max", "Pro Max — điện thoại / máy tính"), new("v003:iphone-duo", "Duo — gập và tắt màn ngoài"), new("procedural:phone", "Điện thoại — tương thích bản cũ"), new("procedural:duo", "Duo — tương thích bản cũ"));
+    // D87: library choices. The bundled choices stay first; then every checked image or GLB from module 20, by name.
+    private readonly Choice[] posterBase, modelBase;
+    private readonly Dictionary<string, MediaModelFacts> libraryModels = [];
+    private bool libraryLoaded;
     private readonly ComboBox preset = Ui.Combo(new("float", "Nghiêng nhẹ"), new("rotate", "Xoay"), new("fold", "Mở/gập"));
     private readonly NumericUpDown camera = Number(2, 12, 5), tilt = Number(0, 30, 12), light = Number(.2m, 5, 2), speed = Number(0, 3, 1), fold = Number(0, 180, 70);
     private readonly TextBox colors = new() { Text = "#5b2333,#b7d8e5" };
@@ -50,7 +54,7 @@ internal sealed class LandingView : PageView
 
     public LandingView(ApiClient api, Actor actor) : base(api)
     {
-        this.actor = actor;keys=api.PendingCommands; Dock = DockStyle.Fill; errors.ContainerControl = this;
+        this.actor = actor;keys=api.PendingCommands;posterBase=poster.Items.Cast<Choice>().ToArray();modelBase=model.Items.Cast<Choice>().ToArray(); Dock = DockStyle.Fill; errors.ContainerControl = this;
         var canEdit = actor.Role == "content_staff";
         var save = saveButton = Ui.Button("&Lưu nháp", async (_, _) => { await SendAsync("save_landing"); });
         var publish = publishButton = Ui.Button("&Xuất bản", async (_, _) => { await SendAsync("publish_landing"); }, true);
@@ -93,14 +97,18 @@ internal sealed class LandingView : PageView
         if(busy||previewBusy)return;if(IsDirty()&&!ConfirmLeave())return;var selectedId=SelectedSectionId;var selectedHistory=(history.SelectedItem as HistoryItem)?.Id;
         await LoadLatestAsync(async token =>
     {
-        var data = await Api.GetAsync<JsonElement>("api/admin/landing", token); var lookups = await Api.GetAsync<JsonElement>("api/admin/lookups", token); return (data, lookups);
+        var data = await Api.GetAsync<JsonElement>("api/admin/landing", token); var lookups = await Api.GetAsync<JsonElement>("api/admin/lookups", token);
+        var images = await Kit.Optional(async () => (object)await Api.GetAsync<JsonElement>("api/admin/data/media?kind=image&page=1&pageSize=100", token));
+        var models = await Kit.Optional(async () => (object)await Api.GetAsync<JsonElement>("api/admin/data/media?kind=model&page=1&pageSize=100", token));
+        return (data, lookups, images, models);
     }, result =>
     {
         syncing=true;
         var draft = result.data.GetProperty("draft"); revision = draft.GetProperty("revision").GetInt32(); sections = JsonSerializer.Deserialize<List<LandingSection>>(draft.GetProperty("sections"), ApiClient.Json) ?? [];
         product.Items.Clear(); product.Items.Add(new Choice("", "Không gắn nút mở sản phẩm")); foreach (var p in Ui.Rows(result.lookups, "products")) product.Items.Add(new Choice(Ui.Text(p, "slug"), Ui.Text(p, "name")));
+        LoadLibrary(result.images as JsonElement?, result.models as JsonElement?);
         LoadHistory(result.data,selectedHistory);
-        savedSectionsJson=JsonSerializer.Serialize(sections,ApiClient.Json);validationProblem=null;needsReload=false;selectedIndex = -1; RebuildTree(Math.Max(0,sections.FindIndex(x=>x.Id==selectedId))); versionLabel.Text=$"Bản nháp r{revision} · {sections.Count} khối"; Status.Text = actor.Role == "owner" ? "Chỉ xem · Nhân viên nội dung phụ trách biên tập và xuất bản." : "Bản nháp đã tải · Lưu nháp chưa thay đổi nội dung công khai."; UpdateEnabled();
+        savedSectionsJson=JsonSerializer.Serialize(sections,ApiClient.Json);validationProblem=null;needsReload=false;selectedIndex = -1; RebuildTree(Math.Max(0,sections.FindIndex(x=>x.Id==selectedId))); versionLabel.Text=$"Bản nháp r{revision} · {sections.Count} khối"; Status.Text = actor.Role == "owner" ? "Chỉ xem · Nhân viên nội dung phụ trách biên tập và xuất bản." : "Bản nháp đã tải · Lưu nháp chưa thay đổi nội dung công khai."; if(!libraryLoaded)Status.Text+=" · Chưa tải được thư viện media: ô ảnh và mô hình chỉ có tài nguyên có sẵn."; UpdateEnabled();
     });
     }
     private IEnumerable<Control> EditorControls()=>[type,product,titleVi,titleEn,subtitleVi,subtitleEn,poster,model,preset,colors,camera,tilt,light,speed,fold];
@@ -129,6 +137,8 @@ internal sealed class LandingView : PageView
         if (syncing || actor.Role != "content_staff" || selectedIndex < 0 || selectedIndex >= sections.Count) return;
         var s = sections[selectedIndex]; s.Type = Ui.Selected(type); s.ProductSlug = Ui.Selected(product); s.Title = new(titleVi.Text, titleEn.Text); s.Subtitle = new(subtitleVi.Text, subtitleEn.Text); s.Poster = Ui.Selected(poster); s.Model = Ui.Selected(model); s.Preset = Ui.Selected(preset); s.Colors = colors.Text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList(); s.Camera = camera.Value; s.Tilt = tilt.Value; s.Light = light.Value; s.Speed = speed.Value; s.Fold = fold.Value;
     }
+    /// <summary>From module 20: the block that uses a file (or the current one) on its picture or model field.</summary>
+    internal void ShowMedia(string sectionId,string field){if(sections.Count==0)return;if(sectionId.Length>0&&!SelectSection(sectionId))return;if(field is "poster" or "model")RevealField(field=="model"?model:poster);}
     internal bool SelectSection(string id){var index=sections.FindIndex(x=>x.Id==id);if(index<0){Status.Text="Khối đã thay đổi hoặc không còn trong bản nháp. Tải lại để đối chiếu.";Status.ForeColor=Ui.Danger;return false;}SaveSelected();ShowSelected(index);tabs.SelectedTab=contentTab;locale.SelectedIndex=0;return true;}
     private static Control ChoiceWorkspace(ComboBox choice,Control body,out Control frame,out FlowLayoutPanel bar){var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,BackColor=Ui.Surface};layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));frame=Ui.FrameInput(choice);bar=Ui.Bar(frame);bar.Padding=new Padding(12,8,12,0);layout.Controls.Add(bar,0,0);layout.Controls.Add(body,0,1);return layout;}
     private void ShowLanguage(){var english=Ui.Selected(locale)=="en";viFields.Visible=!english;enFields.Visible=english;(english?enFields:viFields).BringToFront();Ui.Pulse(languageHost);}
@@ -150,6 +160,8 @@ internal sealed class LandingView : PageView
             if(invalid is null&&string.IsNullOrWhiteSpace(s.Model)){invalid=model;message="Chọn mô hình 3D cho khối nội dung.";}
             if(invalid is null&&(s.Colors.Count is <1 or >8||s.Colors.Any(c=>!System.Text.RegularExpressions.Regex.IsMatch(c,"^#[0-9a-fA-F]{6}$")))){invalid=colors;message="Nhập từ 1 đến 8 mã màu dạng #RRGGBB.";}
             if(invalid is null&&s.Type=="duo"&&s.Model is "procedural:phone" or "v003:iphone-18-pro-max"){invalid=model;message="Khối Duo cần mô hình 3D hỗ trợ mở/gập.";}
+            if(invalid is null&&libraryModels.TryGetValue(s.Model,out var facts)&&!facts.Fold&&(s.Type=="duo"||s.Preset=="fold")){invalid=s.Type=="duo"?model:preset;message="Mô hình thư viện này không có bản lề (node Hinge) nên không mở/gập được. Chọn mô hình có ghi “mở/gập”.";}
+            if(invalid is null&&libraryModels.TryGetValue(s.Model,out facts)&&!facts.Color&&s.Colors.Count>1){invalid=colors;message="Mô hình thư viện này không có vật liệu BodyColorable nên chỉ dùng được một màu.";}
             if(invalid is null&&s.Preset=="fold"&&s.Model is "procedural:phone" or "v003:iphone-18-pro-max"){invalid=preset;message="Mẫu mở/gập cần mô hình Duo. Chọn Nghiêng nhẹ hoặc Xoay cho điện thoại thường.";}
             if(invalid is null&&s.Type is "hero" or "duo"&&s.Model is "v003:iphone-18-pro-max" or "v003:iphone-duo"&&s.ProductSlug!=s.Model[5..]){invalid=product;message="Sản phẩm liên kết phải khớp mô hình 3D v003 đã chọn.";}
             if(invalid is null)continue;validationProblem=new FieldProblem(s.Id,invalid,message);ShowSelected(i);ApplyFieldErrors();
@@ -200,7 +212,20 @@ internal sealed class LandingView : PageView
         fieldLayouts.Add(p);return p;
     }
     private static NumericUpDown Number(decimal min, decimal max, decimal value) => new() { Minimum = min, Maximum = max, Value = value, DecimalPlaces = 1, Increment = .1m };
-    private static void Set(ComboBox c, string value) { for (var i = 0; i < c.Items.Count; i++) if ((c.Items[i] as Choice)?.Value == value) { c.SelectedIndex = i; return; } c.Items.Add(new Choice(value, value.Length==0?"Chưa chọn":value)); c.SelectedIndex = c.Items.Count - 1; }
+    private void LoadLibrary(JsonElement? images, JsonElement? models)
+    {
+        libraryLoaded = images is not null && models is not null; libraryModels.Clear();
+        poster.Items.Clear(); poster.Items.AddRange(posterBase); model.Items.Clear(); model.Items.AddRange(modelBase);
+        foreach (var item in Library(images, "image")) poster.Items.Add(new Choice("/api/media/" + item.Id, $"Thư viện · {item.Name}{(item.Width is int w && item.Height is int h ? $" · {w}×{h}" : "")}"));
+        foreach (var item in Library(models, "model"))
+        {
+            var facts = item.Model ?? new MediaModelFacts(false, false, [], [], false, false); libraryModels["/api/media/" + item.Id] = facts;
+            model.Items.Add(new Choice("/api/media/" + item.Id, $"Thư viện · {item.Name}{(facts.Fold ? " · mở/gập" : "")}{(facts.Color ? " · đổi màu" : "")}"));
+        }
+    }
+    private static IEnumerable<MediaItem> Library(JsonElement? data, string kind) => data is { } d ? Ui.Rows(d).Select(MediaItem.From).Where(x => x.Status == "valid" && x.Kind == kind) : [];
+    private static string LibraryLabel(string value) => value.StartsWith("/api/media/", StringComparison.Ordinal) ? "Tệp thư viện không còn dùng được · " + value[11..Math.Min(value.Length, 19)] : value;
+    private static void Set(ComboBox c, string value) { for (var i = 0; i < c.Items.Count; i++) if ((c.Items[i] as Choice)?.Value == value) { c.SelectedIndex = i; return; } c.Items.Add(new Choice(value, value.Length==0?"Chưa chọn":LibraryLabel(value))); c.SelectedIndex = c.Items.Count - 1; }
     private sealed record FieldProblem(string SectionId,Control Field,string Message);
     private sealed record HistoryItem(string Id, string Label,string Creator);
     private void LoadHistory(JsonElement data,string? selectedId=null){history.BeginUpdate();history.Items.Clear();foreach(var h in Ui.Rows(data,"history"))history.Items.Add(new HistoryItem(Ui.Text(h,"id","versionId"),HistoryLabel(h),Ui.Text(h,"createdBy")));history.SelectedIndex=selectedId is null?-1:history.Items.Cast<HistoryItem>().ToList().FindIndex(x=>x.Id==selectedId);history.EndUpdate();history.Visible=history.Items.Count>0;historyEmpty.Visible=history.Items.Count==0;}

@@ -212,7 +212,7 @@ public static class AuditLog
                 "import_product_specifications" => ("product", entity, null, "product", Id(entity)),
                 "create_variant" or "update_variant" => ("product", null, Text(x, "sku") ?? Text(b, "sku"), "variant", Id(Text(x, "id") ?? Text(b, "id"))),
                 "save_landing" or "publish_landing" or "restore_landing" or "preview_landing" or "revoke_landing_preview" => ("landing", "home", null, "", null),
-                "upload_media" => ("media", entity.Length > 0 ? entity : Text(x, "id"), null, "", null),
+                "upload_media" => ("media", entity.Length > 0 ? entity : Text(x, "id"), Text(x, "fileName"), "", null),
                 "save_category" => ("category", Text(x, "id"), null, "category", Id(Text(x, "id"))),
                 "save_supplier" => ("supplier", Text(x, "id"), null, "supplier", Id(Text(x, "id"))),
                 _ => ("", null, null, "", null)

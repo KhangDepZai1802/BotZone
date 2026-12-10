@@ -31,6 +31,7 @@ internal static class Program
     internal static bool SettingsOnly;
     internal static bool PromotionsOnly;
     internal static bool AuditOnly;
+    internal static bool MediaOnly;
     internal static bool OverviewDialogsOnly;
     [DllImport("kernel32.dll")] private static extern uint SetErrorMode(uint mode);
     [STAThread] private static void Main(string[] args)
@@ -58,6 +59,7 @@ internal static class Program
             SettingsOnly=args.Contains("--settings");
             PromotionsOnly=args.Contains("--promotions");
             AuditOnly=args.Contains("--audit");
+            MediaOnly=args.Contains("--media");
             using var harness=new Harness();Application.Run(harness);
         }
         catch(Exception ex){Fatal("initialization",ex);}
@@ -143,6 +145,7 @@ internal sealed partial class Harness:Form
             await Foreground(main);
             if(Program.InventoryLabelsOnly){await InventoryLabelChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.SettingsOnly){await SettingsChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
+            if(Program.MediaOnly){await MediaChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.AuditOnly){await AuditChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.PromotionsOnly){await PromotionChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.OrdersOnly){await OrderWorkspaceChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}

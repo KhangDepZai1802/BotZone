@@ -135,6 +135,35 @@ public sealed class ApiClient : IDisposable
         return await response.Content.ReadFromJsonAsync<JsonElement>(Json, token);
     }
 
+    /// <summary>
+    /// A public library file (module 20) already read into memory and checked on this computer, sent with its own name
+    /// (D87). <paramref name="progress"/> receives the share sent, 0–1, as the body goes out.
+    /// </summary>
+    public async Task<JsonElement> UploadPublicAsync(byte[] bytes, string filename, string sourceUrl, string licenseNote, IProgress<double>? progress = null, CancellationToken token = default)
+    {
+        if (csrf is null) await RefreshCsrfAsync(token);
+        using var body = new MultipartFormDataContent();
+        body.Add(new ProgressContent(bytes, progress), "file", filename);
+        body.Add(new StringContent("public"), "visibility");
+        body.Add(new StringContent(sourceUrl), "sourceUrl");
+        body.Add(new StringContent(licenseNote), "licenseNote");
+        using var request = new HttpRequestMessage(HttpMethod.Post, SameOrigin("api/media")) { Content = body };
+        request.Headers.Add("X-CSRF-TOKEN", csrf);
+        var version=SessionVersion;using var response = await client.SendAsync(request, token);
+        await CheckAsync(response, token,version);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Json, token);
+    }
+    private sealed class ProgressContent(byte[] bytes, IProgress<double>? progress) : HttpContent
+    {
+        protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
+        {
+            const int chunk = 64 * 1024;
+            for (var sent = 0; sent < bytes.Length; sent += chunk) { await stream.WriteAsync(bytes.AsMemory(sent, Math.Min(chunk, bytes.Length - sent))); progress?.Report(Math.Min(1, (sent + chunk) / (double)Math.Max(1, bytes.Length))); }
+            if (bytes.Length == 0) progress?.Report(1);
+        }
+        protected override bool TryComputeLength(out long length) { length = bytes.Length; return true; }
+    }
+
     /// <summary>A private evidence photo, tied to the case it belongs to; the server checks the reference and the image.</summary>
     public async Task<JsonElement> UploadEvidenceAsync(byte[] bytes, string filename, string referenceType, string referenceId, CancellationToken token = default)
     {
