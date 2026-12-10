@@ -21,7 +21,7 @@ internal static partial class Ui
         foreach(var button in controls.OfType<Button>())button.Anchor=AnchorStyles.Left|AnchorStyles.Bottom;
         p.Controls.AddRange(controls); return p;
     }
-    public static DataGridView Grid() => CreateGrid();
+    public static BzDataGrid Grid() => CreateGrid();
     public static void Column(DataGridView grid, string property, string label, int width = 120)
     {
         grid.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = property, Name = property, HeaderText = label, MinimumWidth = width, SortMode = DataGridViewColumnSortMode.Programmatic });
@@ -71,6 +71,8 @@ internal abstract class PageView(ApiClient api) : UserControl
     internal bool HasLoadError => Status.ForeColor == Ui.Danger;
     public virtual Task RefreshAsync() => Task.CompletedTask;
     internal virtual bool CanLeave()=>true;
+    /// <summary>Before the app closes or logs out; a page may keep work across navigation but not past that.</summary>
+    internal virtual bool CanClose()=>CanLeave();
     internal virtual bool HasPendingWrite=>false;
     internal void Deactivate() { if(IsDisposed)return; ++generation; pending?.Cancel(); pending?.Dispose(); pending = null; if (Status is BusyLabel busy) { if(busy.IsBusy)Status.Text=HasLoaded?"Đã dừng cập nhật. Dữ liệu trước đó được giữ; F5 để tải lại.":"Chưa tải xong dữ liệu."; busy.IsBusy = false; } }
     protected async Task LoadLatestAsync<T>(Func<CancellationToken, Task<T>> fetch, Action<T> apply)

@@ -1,0 +1,1239 @@
+{
+  "passed": false,
+  "failure": "System.InvalidOperationException: Single-day period did not apply.",
+  "failed_assertions": 0,
+  "finished": "2026-11-30T17:42:11.4439147+00:00",
+  "sha256": "84D07FDA392D2E3FE1398695235794582D94D0E65662373B9E52034A0D68546A",
+  "noBusinessWrites": true,
+  "checks": [
+    {
+      "name": "exact-published-assembly",
+      "pass": true
+    },
+    {
+      "name": "sidebar-light-surface",
+      "pass": true
+    },
+    {
+      "name": "real-owner-session",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-overview",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-overview",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-overview",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-overview",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-overview",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-overview",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-overview",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-overview-goods",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-overview-goods",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-overview",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-overview",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-overview",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-overview",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-catalogue",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-catalogue",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-catalogue",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-catalogue",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-catalogue",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-catalogue",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-catalogue",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-settings",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-settings",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-settings",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-settings",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-settings",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-settings",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-settings",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-operational_reports",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-operational_reports",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-operational_reports",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-operational_reports",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-operational_reports",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-operational_reports",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-operational_reports",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-orders",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-orders",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-orders",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-orders",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-orders",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-orders",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-orders",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-reports",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-reports",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-reports",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-reports",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-reports",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-reports",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-reports",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-returns",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-returns",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-returns",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-returns",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-returns",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-returns",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-returns",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-invoices",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-invoices",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-invoices",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-invoices",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-invoices",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-invoices",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-invoices",
+      "pass": true
+    },
+    {
+      "name": "invoice-first-page-disabled",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-invoices-disabled-pagination",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-invoices-disabled-pagination",
+      "pass": true
+    },
+    {
+      "name": "button-corners-invoice-detail-live",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-payments",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-payments",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-payments",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-payments",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-payments",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-payments",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-payments",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-categories",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-categories",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-categories",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-categories",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-categories",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-categories",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-categories",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-inventory",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-inventory",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-inventory",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-inventory",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-inventory",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-inventory",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-inventory",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-suppliers",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-suppliers",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-suppliers",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-suppliers",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-suppliers",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-suppliers",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-suppliers",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-purchases",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-purchases",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-purchases",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-purchases",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-purchases",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-purchases",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-purchases",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-stock_adjustments",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-stock_adjustments",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-stock_adjustments",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-stock_adjustments",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-stock_adjustments",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-stock_adjustments",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-stock_adjustments",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-refunds",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-refunds",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-refunds",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-refunds",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-refunds",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-refunds",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-refunds",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-trade_ins",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-trade_ins",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-trade_ins",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-trade_ins",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-trade_ins",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-trade_ins",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-trade_ins",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-warranty",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-warranty",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-warranty",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-warranty",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-warranty",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-warranty",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-warranty",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-customers",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-customers",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-customers",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-customers",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-customers",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-customers",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-customers",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-promotions",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-promotions",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-promotions",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-promotions",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-promotions",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-promotions",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-promotions",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-landing",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-landing",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-landing",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-landing",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-landing",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-landing",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-landing",
+      "pass": true
+    },
+    {
+      "name": "button-corners-landing-display-ampersand-live",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-landing-display-ampersand-live",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-media",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-media",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-media",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-media",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-media",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-media",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-media",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-staff",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-staff",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-staff",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-staff",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-staff",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-staff",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-staff",
+      "pass": true
+    },
+    {
+      "name": "module-loaded-audit",
+      "pass": true
+    },
+    {
+      "name": "button-corners-wide-audit",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-wide-audit",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-wide-audit",
+      "pass": true
+    },
+    {
+      "name": "wide-groups-not-selected-audit",
+      "pass": true
+    },
+    {
+      "name": "wide-active-module-only-audit",
+      "pass": true
+    },
+    {
+      "name": "wide-group-smaller-than-child-audit",
+      "pass": true
+    },
+    {
+      "name": "button-corners-reports-dropdown-live",
+      "pass": true
+    },
+    {
+      "name": "button-corners-reports-date-focused-live",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-reports-date-focused-live",
+      "pass": true
+    },
+    {
+      "name": "date-native-editor-focused",
+      "pass": true
+    },
+    {
+      "name": "date-native-up-key-edits-value",
+      "pass": true
+    },
+    {
+      "name": "button-corners-reports-date-edited-live",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-reports-date-edited-live",
+      "pass": true
+    },
+    {
+      "name": "date-edit-restored-without-apply",
+      "pass": true
+    },
+    {
+      "name": "button-corners-reports-date-blurred-live",
+      "pass": true
+    },
+    {
+      "name": "child-inset-pixels-reports-date-blurred-live",
+      "pass": true
+    },
+    {
+      "name": "button-corners-reports-calendar-live",
+      "pass": true
+    },
+    {
+      "name": "button-corners-compact-invoices",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-compact-invoices",
+      "pass": true
+    },
+    {
+      "name": "compact-hides-child-modules-invoices",
+      "pass": true
+    },
+    {
+      "name": "compact-invoice-menu-checked",
+      "pass": true
+    },
+    {
+      "name": "compact-active-menu-tick-space",
+      "pass": true
+    },
+    {
+      "name": "button-corners-compact-operations-menu-invoice-active",
+      "pass": true
+    },
+    {
+      "name": "button-corners-compact-overview",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-compact-overview",
+      "pass": true
+    },
+    {
+      "name": "compact-hides-child-modules-overview",
+      "pass": true
+    },
+    {
+      "name": "button-corners-compact-catalogue",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-compact-catalogue",
+      "pass": true
+    },
+    {
+      "name": "compact-hides-child-modules-catalogue",
+      "pass": true
+    },
+    {
+      "name": "button-corners-compact-settings",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-compact-settings",
+      "pass": true
+    },
+    {
+      "name": "compact-hides-child-modules-settings",
+      "pass": true
+    },
+    {
+      "name": "button-corners-compact-settings-lower",
+      "pass": true
+    },
+    {
+      "name": "button-corners-compact-operational_reports",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-compact-operational_reports",
+      "pass": true
+    },
+    {
+      "name": "compact-hides-child-modules-operational_reports",
+      "pass": true
+    },
+    {
+      "name": "button-corners-compact-orders",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-compact-orders",
+      "pass": true
+    },
+    {
+      "name": "compact-hides-child-modules-orders",
+      "pass": true
+    },
+    {
+      "name": "button-corners-compact-returns",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-compact-returns",
+      "pass": true
+    },
+    {
+      "name": "compact-hides-child-modules-returns",
+      "pass": true
+    },
+    {
+      "name": "button-corners-compact-reports",
+      "pass": true
+    },
+    {
+      "name": "sidebar-mode-compact-reports",
+      "pass": true
+    },
+    {
+      "name": "compact-hides-child-modules-reports",
+      "pass": true
+    },
+    {
+      "name": "period-prefills-inclusive-end",
+      "pass": true
+    },
+    {
+      "name": "period-default-full-button-periodApply",
+      "pass": true
+    },
+    {
+      "name": "period-default-full-button-periodCancel",
+      "pass": true
+    },
+    {
+      "name": "button-corners-period-default",
+      "pass": true
+    },
+    {
+      "name": "period-minimum-full-button-periodApply",
+      "pass": true
+    },
+    {
+      "name": "period-minimum-full-button-periodCancel",
+      "pass": true
+    },
+    {
+      "name": "date-fields-fully-visible-at-minimum",
+      "pass": true
+    },
+    {
+      "name": "button-corners-period-minimum",
+      "pass": true
+    },
+    {
+      "name": "invalid-period-stays-open-with-inline-error",
+      "pass": true
+    },
+    {
+      "name": "period-invalid-full-button-periodApply",
+      "pass": true
+    },
+    {
+      "name": "period-invalid-full-button-periodCancel",
+      "pass": true
+    },
+    {
+      "name": "button-corners-period-invalid",
+      "pass": true
+    },
+    {
+      "name": "cancel-date-edit-preserves-period",
+      "pass": true
+    }
+  ],
+  "captures": [
+    {
+      "name": "wide-overview",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:40:58.0287347+00:00"
+    },
+    {
+      "name": "wide-overview-goods",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:40:59.1864704+00:00"
+    },
+    {
+      "name": "wide-catalogue",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:00.7799225+00:00"
+    },
+    {
+      "name": "wide-settings",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:02.0778918+00:00"
+    },
+    {
+      "name": "wide-operational_reports",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:03.4438828+00:00"
+    },
+    {
+      "name": "wide-orders",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:04.8316843+00:00"
+    },
+    {
+      "name": "wide-reports",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:06.4025563+00:00"
+    },
+    {
+      "name": "wide-returns",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:07.8740953+00:00"
+    },
+    {
+      "name": "wide-invoices",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:09.2848803+00:00"
+    },
+    {
+      "name": "wide-invoices-disabled-pagination",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:09.8944634+00:00"
+    },
+    {
+      "name": "invoice-detail-live",
+      "width": 984,
+      "height": 712,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:11.4257211+00:00"
+    },
+    {
+      "name": "wide-payments",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:13.2971821+00:00"
+    },
+    {
+      "name": "wide-categories",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:14.7119129+00:00"
+    },
+    {
+      "name": "wide-inventory",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:16.101845+00:00"
+    },
+    {
+      "name": "wide-suppliers",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:17.5594625+00:00"
+    },
+    {
+      "name": "wide-purchases",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:18.945053+00:00"
+    },
+    {
+      "name": "wide-stock_adjustments",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:20.466772+00:00"
+    },
+    {
+      "name": "wide-refunds",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:21.9327324+00:00"
+    },
+    {
+      "name": "wide-trade_ins",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:23.4270778+00:00"
+    },
+    {
+      "name": "wide-warranty",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:24.8969383+00:00"
+    },
+    {
+      "name": "wide-customers",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:26.3326443+00:00"
+    },
+    {
+      "name": "wide-promotions",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:27.8716349+00:00"
+    },
+    {
+      "name": "wide-landing",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:29.7602444+00:00"
+    },
+    {
+      "name": "landing-display-ampersand-live",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:30.9265261+00:00"
+    },
+    {
+      "name": "wide-media",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:32.2904361+00:00"
+    },
+    {
+      "name": "wide-staff",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:33.6309109+00:00"
+    },
+    {
+      "name": "wide-audit",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:35.0756671+00:00"
+    },
+    {
+      "name": "reports-dropdown-live",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:36.4321807+00:00"
+    },
+    {
+      "name": "reports-date-focused-live",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:37.5606461+00:00"
+    },
+    {
+      "name": "reports-date-edited-live",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:38.1580257+00:00"
+    },
+    {
+      "name": "reports-date-blurred-live",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:39.2758312+00:00"
+    },
+    {
+      "name": "reports-calendar-live",
+      "width": 1904,
+      "height": 992,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:40.4395046+00:00"
+    },
+    {
+      "name": "compact-invoices",
+      "width": 984,
+      "height": 712,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:41.7222091+00:00"
+    },
+    {
+      "name": "compact-operations-menu-invoice-active",
+      "width": 984,
+      "height": 712,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:42.8545563+00:00"
+    },
+    {
+      "name": "compact-overview",
+      "width": 984,
+      "height": 712,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:44.0700507+00:00"
+    },
+    {
+      "name": "compact-catalogue",
+      "width": 984,
+      "height": 712,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:45.3375782+00:00"
+    },
+    {
+      "name": "compact-settings",
+      "width": 984,
+      "height": 712,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:46.4872402+00:00"
+    },
+    {
+      "name": "compact-settings-lower",
+      "width": 984,
+      "height": 712,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:47.0601137+00:00"
+    },
+    {
+      "name": "compact-operational_reports",
+      "width": 984,
+      "height": 712,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:48.20602+00:00"
+    },
+    {
+      "name": "compact-orders",
+      "width": 984,
+      "height": 712,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:49.372747+00:00"
+    },
+    {
+      "name": "compact-returns",
+      "width": 984,
+      "height": 712,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:50.6046908+00:00"
+    },
+    {
+      "name": "compact-reports",
+      "width": 984,
+      "height": 712,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:51.87398+00:00"
+    },
+    {
+      "name": "period-default",
+      "width": 677,
+      "height": 501,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:54.3970197+00:00"
+    },
+    {
+      "name": "period-minimum",
+      "width": 677,
+      "height": 501,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:55.4902571+00:00"
+    },
+    {
+      "name": "period-invalid",
+      "width": 677,
+      "height": 501,
+      "dpi": 120,
+      "at": "2026-11-30T17:41:56.0709978+00:00"
+    }
+  ]
+}

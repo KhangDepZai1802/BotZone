@@ -2195,6 +2195,8 @@ public partial class BotZoneDbContext : Microsoft.AspNetCore.Identity.EntityFram
             entity.Property(e => e.CreatedAt)
                 .HasDefaultValueSql("now()")
                 .HasColumnName("created_at");
+            entity.Property(e => e.DecidedAt).HasColumnName("decided_at");
+            entity.Property(e => e.DecisionNote).HasColumnName("decision_note");
             entity.Property(e => e.LotId).HasColumnName("lot_id");
             entity.Property(e => e.QuantityDelta).HasColumnName("quantity_delta");
             entity.Property(e => e.Reason).HasColumnName("reason");

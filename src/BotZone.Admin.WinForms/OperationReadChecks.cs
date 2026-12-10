@@ -48,41 +48,51 @@ internal static class OperationReadChecks
         }
         if (role == "owner")
         {
+            // D17: the product page lists one row per model; versions and their prices sit in the model's panel.
             await form.NavigateAsync("catalogue");
-            var catalogue = form.CurrentPage ?? throw new InvalidOperationException("Catalogue did not open.");
-            var grid = Descendants(catalogue).OfType<DataGridView>().Single();
-            if(grid.Columns.Cast<DataGridViewColumn>().Count(x=>x.Visible)>5)throw new InvalidOperationException("Catalogue default grid is not reduced to essential columns.");
-            checks.Add(new{test="native-catalogue-essential-columns",pass=true,columns=grid.Columns.Cast<DataGridViewColumn>().Where(x=>x.Visible).Select(x=>x.Name).ToArray()});
-            var sameProduct = grid.Rows.Cast<DataGridViewRow>().Where(r => r.DataBoundItem is System.Data.DataRowView)
-                .GroupBy(r => Convert.ToString(((System.Data.DataRowView)r.DataBoundItem!)["id"]))
-                .FirstOrDefault(group => group.Count() > 1);
-            if (sameProduct is not null)
+            var products = form.CurrentPage as ProductsView ?? throw new InvalidOperationException("Products page did not open.");
+            // D31: the catalogue is a readiness table; its columns are the conditions for opening a model for sale, nothing more.
+            var matrix = Descendants(products).OfType<ReadinessMatrix>().Single(x => x.Name == "productMatrix");
+            var shownColumns = matrix.Columns.Where(c => matrix.ColumnShown(c.Key)).Select(c => c.Key).ToArray();
+            if(shownColumns.Length>6||!new[]{"model","vi","en","versions","shop"}.All(shownColumns.Contains))throw new InvalidOperationException("Product catalogue does not show the readiness conditions.");
+            checks.Add(new{test="native-catalogue-essential-columns",pass=true,columns=shownColumns});
+            var models = await Kit.AllRows(api, "products", "", 10, token);
+            var several = models.FirstOrDefault(x => x.TryGetProperty("variants", out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 1);
+            if (several.ValueKind == JsonValueKind.Object)
             {
-                var row = sameProduct.Last(); var selected = (System.Data.DataRowView)row.DataBoundItem!;
-                grid.CurrentCell = row.Cells["sku"]; row.Selected = true;
-                Descendants(catalogue).OfType<Button>().Single(x => x.Name == "action_update_variant").PerformClick();
+                await products.FocusAsync(Ui.Text(several, "id"));
+                var versions = Descendants(products).OfType<KitGrid>().Single(x => x.Name == "productVersions");
+                var last = several.GetProperty("variants").EnumerateArray().Last();
+                var sku = Ui.Text(last, "sku");
+                if (!versions.SelectKey(Ui.Text(last, "id"))) throw new InvalidOperationException("The model's last version is not in its versions table.");
+                await Task.Delay(60, token);
+                Descendants(products).OfType<Button>().Single(x => x.Name == "productPrice").PerformClick();
                 await Until(() => Application.OpenForms.OfType<NativeCommandForm>().Any(x=>x.Visible&&x.IsHandleCreated), "Variant edit form did not open.");
                 var command = Application.OpenForms.OfType<NativeCommandForm>().Single();
                 await Task.Delay(80,token);
-                var sku = Convert.ToString(selected["sku"])!;
-                if (!Descendants(command).OfType<Label>().Any(x => x.Text.Contains(sku, StringComparison.Ordinal))) throw new InvalidOperationException("Catalogue action targeted a different SKU of the same product.");
+                if (!Descendants(command).OfType<Label>().Any(x => x.Text.Contains(sku, StringComparison.Ordinal))) throw new InvalidOperationException("Price action targeted a different SKU of the same model.");
                 var price = command.Controls.Find("priceVnd", true).OfType<TextBox>().Single();
-                if (price.Text != Convert.ToString(selected["price_vnd"])) throw new InvalidOperationException("Catalogue edit did not retain selected SKU price.");
+                if (price.Text != Ui.Text(last, "priceVnd")) throw new InvalidOperationException("Price form did not carry the selected SKU's price.");
                 Capture(command, "owner-selected-sku-no-submit"); command.Close();
                 await Until(() => !Application.OpenForms.OfType<NativeCommandForm>().Any(), "Variant edit form did not close.");
                 checks.Add(new { test = "native-catalogue-action-targets-selected-variant", pass = true, sku, persisted = false });
             }
-            if(grid.CurrentRow?.DataBoundItem is System.Data.DataRowView selectedRow&&grid.Columns["care_fee_vnd"] is {} careColumn)
+            // Column choice is a list-page feature: checked on a module that still uses the general list and hides some
+            // columns by default (categories: slug, English name). A missing precondition fails the smoke instead of skipping it.
+            await form.NavigateAsync("categories");
+            if (form.CurrentPage is not ModuleView listPage || Descendants(listPage).OfType<DataGridView>().SingleOrDefault() is not { } grid || grid.CurrentRow?.DataBoundItem is not System.Data.DataRowView selectedRow
+                || grid.Columns.Cast<DataGridViewColumn>().FirstOrDefault(c => !c.Visible && c.Name != "id") is not { } extra)
+                throw new InvalidOperationException("Column choice check needs the categories list with a selected row and a hidden column.");
             {
-                var selectedKey=Convert.ToString(selectedRow["variant_id"]);
-                Descendants(catalogue).OfType<Button>().Single(x=>x.Text=="Cột hiển thị").PerformClick();
+                var selectedKey=Convert.ToString(selectedRow["id"]);
+                Descendants(listPage).OfType<Button>().Single(x=>x.Text=="Cột hiển thị").PerformClick();
                 await Until(()=>Application.OpenForms.OfType<OperationColumnsForm>().Any(x=>x.Visible),"Column picker did not open.");
                 var picker=Application.OpenForms.OfType<OperationColumnsForm>().Single();var list=Descendants(picker).OfType<CheckedListBox>().Single();
-                for(var i=0;i<list.Items.Count;i++)if(((Choice)list.Items[i]).Value=="care_fee_vnd")list.SetItemChecked(i,true);
+                for(var i=0;i<list.Items.Count;i++)if(((Choice)list.Items[i]).Value==extra.Name)list.SetItemChecked(i,true);
                 picker.AcceptButton!.PerformClick();await Until(()=>!Application.OpenForms.OfType<OperationColumnsForm>().Any(),"Column picker did not close.");
-                await catalogue.RefreshAsync();
-                if(grid.Columns["care_fee_vnd"] is not {Visible:true}||grid.CurrentRow?.DataBoundItem is not System.Data.DataRowView restored||Convert.ToString(restored["variant_id"])!=selectedKey)throw new InvalidOperationException("Column preference or selected record was lost after refresh.");
-                Capture(form,"owner-catalogue-secondary-column");checks.Add(new{test="native-columns-preserve-preference-selection",pass=true,column="care_fee_vnd",persisted=false});
+                await listPage.RefreshAsync();
+                if(grid.Columns[extra.Name] is not {Visible:true}||grid.CurrentRow?.DataBoundItem is not System.Data.DataRowView restored||Convert.ToString(restored["id"])!=selectedKey)throw new InvalidOperationException("Column preference or selected record was lost after refresh.");
+                Capture(form,"owner-categories-secondary-column");checks.Add(new{test="native-columns-preserve-preference-selection",pass=true,module="categories",column=extra.Name,persisted=false});
             }
             var sourceData=await api.GetAsync<JsonElement>("api/admin/data/catalogue?page=1&pageSize=20",token);var sourceRow=Ui.Rows(sourceData).FirstOrDefault();
             if(sourceRow.ValueKind==JsonValueKind.Object)
@@ -132,7 +142,7 @@ internal static class OperationReadChecks
                 foreach(var key in new[]{"modelCode","slug","nameVi","nameEn"})draft.Controls.Find(key,true).OfType<TextBox>().Single().Text="UI-input-only";
                 var source=draft.Controls.Find("sourceUrl",true).OfType<TextBox>().Single();source.Clear();
                 Capture(draft,"owner-product-form-primary-no-submit");draft.AcceptButton!.PerformClick();await Task.Delay(60,token);
-                if(sections.SelectedTab?.Text!="Thông số & ảnh"||!source.Focused||draft.Controls.Find("nameVi",true).OfType<TextBox>().Single().Text!="UI-input-only"||draft.Completed)throw new InvalidOperationException("Cross-section validation lost focus/input or attempted completion.");
+                if(sections.SelectedTab?.Text.Replace("&&","&")!="Thông số & ảnh"||!source.Focused||draft.Controls.Find("nameVi",true).OfType<TextBox>().Single().Text!="UI-input-only"||draft.Completed)throw new InvalidOperationException("Cross-section validation lost focus/input or attempted completion.");
                 Capture(draft,"owner-product-form-error-section-no-submit");
                 checks.Add(new{test="native-form-section-validation-preserves-input",pass=true,sections=sections.TabCount,field="sourceUrl",persisted=false});
             }

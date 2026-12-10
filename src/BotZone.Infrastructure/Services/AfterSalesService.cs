@@ -93,29 +93,29 @@ public sealed partial class AfterSalesService(SqlStore sql,CommerceService comme
     async Task<object> ApproveIntake(Actor actor,JsonElement p)
     {
         Access.Require(actor,"order_staff");var r=await Return(actor,p.Id("returnId"));State(r.S("state")=="requested","Yêu cầu không còn chờ tiếp nhận.");var note=Note(p,"reason");var state=p.Bool("approve")?"approved":"rejected";
-        await sql.Exec("UPDATE return_requests SET state=$2,inspection_result=$3 WHERE id=$1",r.G("id"),state,Values.Json(new{intakeNote=note,approved=p.Bool("approve")}));await Notify(r.S("customer_id"),"return",note,r.G("id"));return new{returnId=r.G("id"),state};
+        await sql.Exec("UPDATE return_requests SET state=$2,inspection_result=$3 WHERE id=$1",r.G("id"),state,ReturnRecord.Add(r["inspection_result"],new{intakeNote=note,approved=p.Bool("approve"),intakeBy=actor.Id,intakeAt=DateTime.UtcNow}));await Notify(r.S("customer_id"),"return",note,r.G("id"));return new{returnId=r.G("id"),state};
     }
     async Task<object> ReceiveReturn(Actor actor,JsonElement p)
     {
         Access.Require(actor,"warehouse_staff");var r=await Return(actor,p.Id("returnId"));State(r.S("state")=="approved","Cần duyệt gửi trả trước khi nhận.");var note=Note(p);
-        await QuarantineReturn(r);await sql.Exec("UPDATE return_requests SET state='received',inspection_result=$2 WHERE id=$1",r.G("id"),Values.Json(new{receivedNote=note}));await Log(actor,"receive_return","return",r.G("id"),new{state="received"},note);return new{returnId=r.G("id"),state="received"};
+        await QuarantineReturn(r);await sql.Exec("UPDATE return_requests SET state='received',inspection_result=$2 WHERE id=$1",r.G("id"),ReturnRecord.Add(r["inspection_result"],new{receivedNote=note,receivedBy=actor.Id,receivedAt=DateTime.UtcNow}));await Log(actor,"receive_return","return",r.G("id"),new{state="received"},note);return new{returnId=r.G("id"),state="received"};
     }
     async Task QuarantineReturn(Dictionary<string,object?> r)
     {
         await sql.Exec("UPDATE inventory_units SET custody_status='quarantine',condition_status=CASE WHEN condition_status='new' THEN 'opened' ELSE condition_status END WHERE id IN(SELECT ru.inventory_unit_id FROM return_item_units ru JOIN return_items ri ON ri.id=ru.return_item_id WHERE ri.return_request_id=$1)",r.G("id"));
-        if(r.S("reason")!="wrong_item")await sql.Exec("INSERT INTO inventory_quarantine(order_item_unit_amount_id,lot_id,quantity,state,reason) SELECT ru.order_item_unit_amount_id,a.lot_id,1,'quarantine','Return received pending inspection' FROM return_item_units ru JOIN return_items ri ON ri.id=ru.return_item_id JOIN inventory_allocations a ON a.order_item_unit_amount_id=ru.order_item_unit_amount_id AND a.state='shipped' WHERE ri.return_request_id=$1 AND a.inventory_unit_id IS NULL ON CONFLICT(order_item_unit_amount_id,lot_id) DO UPDATE SET state='quarantine'",r.G("id"));
+        if(r.S("reason")!="wrong_item")await sql.Exec("INSERT INTO inventory_quarantine(order_item_unit_amount_id,lot_id,quantity,state,reason) SELECT ru.order_item_unit_amount_id,a.lot_id,1,'quarantine','Return received pending inspection' FROM return_item_units ru JOIN return_items ri ON ri.id=ru.return_item_id JOIN inventory_allocations a ON a.order_item_unit_amount_id=ru.order_item_unit_amount_id AND a.state='shipped' WHERE ri.return_request_id=$1 AND a.inventory_unit_id IS NULL ON CONFLICT(order_item_unit_amount_id,lot_id) DO UPDATE SET state='quarantine',reason=EXCLUDED.reason",r.G("id"));
     }
     async Task<object> InspectReturn(Actor actor,JsonElement p)
     {
         Access.Require(actor,"warehouse_staff");var r=await Return(actor,p.Id("returnId"));State(r.S("state") is "approved" or "received","Hàng chưa được duyệt nhận hoặc đã kiểm tra.");var condition=p.Text("condition");Valid(condition is "new" or "opened" or "used" or "faulty","Tình trạng không hợp lệ.");var note=Note(p);
         await QuarantineReturn(r);await sql.Exec("UPDATE inventory_units SET condition_status=$2 WHERE id IN(SELECT ru.inventory_unit_id FROM return_item_units ru JOIN return_items ri ON ri.id=ru.return_item_id WHERE ri.return_request_id=$1)",r.G("id"),condition);
-        await sql.Exec("UPDATE return_requests SET state='inspected',inspection_result=$2,inspected_by=$3,inspected_at=now() WHERE id=$1",r.G("id"),Values.Json(new{condition,eligible=p.Bool("eligible"),note}),actor.Id);
+        await sql.Exec("UPDATE return_requests SET state='inspected',inspection_result=$2,inspected_by=$3,inspected_at=now() WHERE id=$1",r.G("id"),ReturnRecord.Add(r["inspection_result"],new{condition,eligible=p.Bool("eligible"),note}),actor.Id);
         await Evidence(actor,p,"return_evidence","return_request_id",r.G("id"),"order",r.G("order_id"));return new{returnId=r.G("id"),state="inspected"};
     }
     async Task<object> ApproveReturn(Actor actor,JsonElement p,string key)
     {
-        Access.Require(actor,"owner");var r=await Return(actor,p.Id("returnId"));State(r.S("state")=="inspected","Cần kết quả kiểm tra trước khi duyệt tài chính.");var inspection=JsonDocument.Parse(r.S("inspection_result")).RootElement;var note=Note(p,"reason");
-        if(!inspection.Bool("eligible")){await sql.Exec("UPDATE return_requests SET state='rejected' WHERE id=$1",r.G("id"));await Notify(r.S("customer_id"),"return","Không đủ điều kiện hoàn; nhân viên sẽ liên hệ trả lại hàng. "+note,r.G("id"));return new{returnId=r.G("id"),state="rejected",requiresReturnDisposition=true};}
+        Access.Require(actor,"owner");var r=await Return(actor,p.Id("returnId"));State(r.S("state")=="inspected","Cần kết quả kiểm tra trước khi duyệt tài chính.");var inspection=ReturnRecord.Element(r["inspection_result"]);State(inspection.TryGetProperty("eligible",out var verdict)&&verdict.ValueKind is JsonValueKind.True or JsonValueKind.False,"Hồ sơ chưa có kết quả kiểm hàng nên chưa duyệt được.");var note=Note(p,"reason");
+        if(!inspection.Bool("eligible")){await sql.Exec("UPDATE return_requests SET state='rejected',inspection_result=$2 WHERE id=$1",r.G("id"),ReturnRecord.Add(r["inspection_result"],new{decisionNote=note,decision="rejected",decidedBy=actor.Id,decidedAt=DateTime.UtcNow}));await Notify(r.S("customer_id"),"return","Không đủ điều kiện hoàn; nhân viên sẽ liên hệ trả lại hàng. "+note,r.G("id"));return new{returnId=r.G("id"),state="rejected",requiresReturnDisposition=true};}
         bool restock=p.Bool("restock");State(!restock||inspection.Text("condition")=="new","Hàng đã dùng/mở/lỗi không được về tồn mới.");State(!restock||r.S("reason")!="wrong_item","Món giao sai cần xử lý ngoại lệ; không nhập lại SKU trên đơn gốc.");
         var rows=await sql.Rows("SELECT ru.order_item_unit_amount_id,ru.inventory_unit_id,oi.variant_id,a.id allocation_id,a.lot_id FROM return_item_units ru JOIN return_items ri ON ri.id=ru.return_item_id JOIN order_items oi ON oi.id=ri.order_item_id JOIN inventory_allocations a ON a.order_item_unit_amount_id=ru.order_item_unit_amount_id AND a.state='shipped' WHERE ri.return_request_id=$1 ORDER BY ru.order_item_unit_amount_id FOR UPDATE OF a",r.G("id"));
         State(rows.Count>0,"Không có đơn vị hợp lệ để trả.");var units=rows.Select(x=>x.G("order_item_unit_amount_id")).ToList();
@@ -130,7 +130,7 @@ public sealed partial class AfterSalesService(SqlStore sql,CommerceService comme
         await IncludeUnusedCare(units);
         var unreturned=await sql.One("SELECT count(*)::int n FROM order_item_unit_amounts u JOIN order_items i ON i.id=u.order_item_id WHERE i.order_id=$1 AND i.line_type='product' AND NOT(u.id=ANY($2)) AND NOT EXISTS(SELECT 1 FROM credit_note_item_units cu JOIN credit_note_items ci ON ci.id=cu.credit_note_item_id JOIN credit_notes c ON c.id=ci.credit_note_id WHERE cu.order_item_unit_amount_id=u.id AND c.status='issued')",r.G("order_id"),units.ToArray());
         if(unreturned.I("n")==0)units.AddRange((await sql.Rows("SELECT u.id FROM order_item_unit_amounts u JOIN order_items i ON i.id=u.order_item_id WHERE i.order_id=$1 AND i.line_type='shipping' AND NOT EXISTS(SELECT 1 FROM credit_note_item_units c WHERE c.order_item_unit_amount_id=u.id)",r.G("order_id"))).Select(u=>u.G("id")));
-        var result=await Credit(actor,r.G("order_id"),units.ToArray(),note,key,returnId:r.G("id"));await sql.Exec("UPDATE return_requests SET state='credited' WHERE id=$1",r.G("id"));return result;
+        var result=await Credit(actor,r.G("order_id"),units.ToArray(),note,key,returnId:r.G("id"));await sql.Exec("UPDATE return_requests SET state='credited',inspection_result=$2 WHERE id=$1",r.G("id"),ReturnRecord.Add(r["inspection_result"],new{decisionNote=note,decision="credited",restock,decidedBy=actor.Id,decidedAt=DateTime.UtcNow}));return result;
     }
     async Task IncludeUnusedCare(List<Guid> units)
     {
@@ -142,6 +142,17 @@ public sealed partial class AfterSalesService(SqlStore sql,CommerceService comme
     }
     async Task<object> ResolveReturn(Actor actor,JsonElement p)
     {
-        Access.Require(actor,"order_staff");var r=await Return(actor,p.Id("returnId"));State(r.S("state")=="rejected","Chỉ ghi trả lại hàng bị từ chối.");var note=Note(p);var tracking=p.Text("trackingNo");Valid(tracking.Length is >=3 and <=100,"Cần mã vận đơn trả lại.");await Log(actor,"return_rejected_goods","return",r.G("id"),new{trackingNo=tracking,note},note);await Notify(r.S("customer_id"),"return",$"Hàng được gửi trả: {tracking}. {note}",r.G("id"));return new{returnId=r.G("id"),state="rejected",trackingNo=tracking};
+        Access.Require(actor,"order_staff");var r=await Return(actor,p.Id("returnId"));State(r.S("state")=="rejected","Chỉ ghi trả lại hàng bị từ chối.");
+        // One send-back per case: a second machine, or a second press after reopening, must not record another parcel.
+        var earlier=await ReturnRecord.SentBack(sql,r);State(earlier is null,"Hồ sơ này đã ghi gửi trả lại hàng"+(earlier is {Length:>0}?", mã vận đơn "+earlier:"")+". Không ghi lần hai.");
+        var note=Note(p);var tracking=p.Text("trackingNo").Trim();Valid(tracking.Length is >=3 and <=100,"Cần mã vận đơn trả lại.");
+        await sql.Exec("UPDATE return_requests SET inspection_result=$2 WHERE id=$1",r.G("id"),ReturnRecord.Add(r["inspection_result"],new{sendBack=new{trackingNo=tracking,note,by=actor.Id,at=DateTime.UtcNow}}));
+        // The goods have left the store, so the warehouse no longer holds them in quarantine (D13). A unit that a later
+        // return has brought back (received or further) stays where that return put it; one only requested or approved
+        // at intake is still with the customer.
+        const string Later="NOT EXISTS(SELECT 1 FROM return_item_units ru2 JOIN return_items ri2 ON ri2.id=ru2.return_item_id JOIN return_requests r2 ON r2.id=ri2.return_request_id WHERE ru2.{0}=ru.{0} AND r2.id<>$1 AND r2.state NOT IN('rejected','requested','approved'))";
+        var disposed=await sql.Exec("UPDATE inventory_quarantine q SET state='disposed',reason=$2 FROM return_item_units ru JOIN return_items ri ON ri.id=ru.return_item_id WHERE ri.return_request_id=$1 AND q.order_item_unit_amount_id=ru.order_item_unit_amount_id AND q.state='quarantine' AND "+string.Format(Later,"order_item_unit_amount_id"),r.G("id"),"Đã gửi trả lại khách, mã vận đơn "+tracking);
+        disposed+=await sql.Exec("UPDATE inventory_units u SET custody_status='shipped' FROM return_item_units ru JOIN return_items ri ON ri.id=ru.return_item_id WHERE ri.return_request_id=$1 AND u.id=ru.inventory_unit_id AND u.custody_status='quarantine' AND "+string.Format(Later,"inventory_unit_id"),r.G("id"));
+        await Log(actor,"return_rejected_goods","return",r.G("id"),new{trackingNo=tracking,note,leftQuarantine=disposed},note);await Notify(r.S("customer_id"),"return",$"Hàng được gửi trả: {tracking}. {note}",r.G("id"));return new{returnId=r.G("id"),state="rejected",trackingNo=tracking,leftQuarantine=disposed};
     }
 }

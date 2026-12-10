@@ -1,0 +1,38 @@
+{
+ "date": "2026-12-05",
+ "module": "10 Kiểm kê & điều chỉnh",
+ "database": "botzone_baseline_test_claude_ux",
+ "commitBaseline": "ab96df9 + thay đổi cục bộ chưa commit",
+ "assemblySha256": "7196B3E10DCA1A832C9F1DF921ABBFD5DE5B93D4F52F2FF9D2A8530906972527",
+ "publishedTo": "artifacts/admin/win-x64",
+ "publishedDllSha256": "7196B3E10DCA1A832C9F1DF921ABBFD5DE5B93D4F52F2FF9D2A8530906972527",
+ "publishedExeSha256": "485805A1391A33FD9ACAF62050AA1D822538103A8E121E34C218D536701D4268",
+ "dpi": 120,
+ "monitor": "1920x1080",
+ "build": { "solution": "Release", "errors": 0, "warnings": 0 },
+ "uxChecks": [
+  { "suite": "stock-counts", "passed": true, "checks": 22, "failed": 0, "finished": "2026-12-04T17:09:27Z" },
+  { "suite": "lot-selection", "passed": true, "checks": 41, "failed": 0, "finished": "2026-12-04T17:09:22Z" },
+  { "suite": "order-queue", "passed": true, "checks": 68, "failed": 0, "finished": "2026-12-04T17:09:53Z",
+    "note": "Lượt đầu 67/68: các đơn chờ đều nằm trong 200 đơn mới nhất vì fixture trên bản sao đã trôi. Đã đặt lại ngày tạo của một đơn chờ trên bản sao, chạy lại đạt." },
+  { "suite": "overview-dialogs", "passed": true, "checks": 31, "failed": 0, "finished": "2026-12-04T17:13:27Z" },
+  { "suite": "full", "passed": false, "checks": 4, "failed": 0, "finished": "2026-12-04T17:13:00Z",
+    "note": "Dừng ở ảnh đầu tiên (wide-overview) vì một popup của Explorer (Xaml_WindowedPopupClass, 106x42 px) nằm trên màn hình, chạy hai lần đều vậy. Không phải lỗi ứng dụng, nhưng bộ đầy đủ CHƯA chạy hết cho bản này." }
+ ],
+ "smoke": [
+  { "mode": "default", "exe": "src bin Release", "passed": true, "checks": 35 },
+  { "mode": "redesign-only", "exe": "src bin Release", "passed": true, "checks": 62 },
+  { "mode": "roles-only", "exe": "src bin Release", "passed": true, "checks": 16 },
+  { "mode": "inventory-only", "exe": "src bin Release", "passed": true, "checks": 13 },
+  { "mode": "default", "exe": "artifacts/admin/win-x64", "passed": true, "checks": 35 },
+  { "mode": "redesign-only", "exe": "artifacts/admin/win-x64", "passed": true, "checks": 62 }
+ ],
+ "regression": { "passed": 6, "total": 6 },
+ "liveWrites": [
+  { "role": "owner", "case": "Duyệt phiếu −1 của lô serial bằng nút thật, máy kho báo được chọn sẵn", "result": "Lô 1 → 0, máy chuyển chờ kiểm tra, 1 biến động kho có lý do, nhật ký có ghi chú quyết định" },
+  { "role": "owner", "case": "Từ chối phiếu +2 bằng nút thật", "result": "Tồn giữ 6, phiếu sang Đã từ chối" },
+  { "role": "owner", "case": "Duyệt phiếu đã được quyết định ở nơi khác", "result": "Máy chủ trả ADJUSTMENT_STATE, màn hình báo chưa áp lại và làm mới danh sách" },
+  { "role": "warehouse", "case": "Đếm lại từ phiếu đã duyệt", "result": "Mở phiếu kiểm kê đúng lô, gửi xong thì phiếu mới được chọn trong Chờ duyệt" }
+ ],
+ "notRun": ["DPI 100/150/200%", "tương phản cao", "nhân viên thật dùng thử"]
+}

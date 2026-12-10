@@ -1,0 +1,422 @@
+{
+  "date": "2026-12-05",
+  "module": "13 Trả hàng, vòng 2: API A/B/C đã duyệt (D12)",
+  "database": "botzone_baseline_test_claude_ux",
+  "commitBaseline": "ab96df9 + thay đổi cục bộ chưa commit",
+  "assemblySha256": "76BD9D63568BBD5906797F2F4A8C6DD5505163456A52BEA6478906431A76EB92",
+  "publishedTo": "artifacts/admin/win-x64",
+  "publishedDllSha256": "76BD9D63568BBD5906797F2F4A8C6DD5505163456A52BEA6478906431A76EB92",
+  "publishedExeSha256": "485805A1391A33FD9ACAF62050AA1D822538103A8E121E34C218D536701D4268",
+  "testApi": {
+    "url": "http://127.0.0.1:18571",
+    "infrastructureDllSha256": "F95E10CCA655ED2557FEE28047A3601C03C400432D326AFA5426ECBCF757B933",
+    "apiDllSha256": "E7FEBBB94AE5528533E3D21E41ED75930B518ADE58FA2D77DB017CE74556345E",
+    "note": "DLL máy chủ của API thử trùng mã băm với bản build Release từ mã nguồn hiện tại."
+  },
+  "dpi": 120,
+  "monitor": "1920x1080",
+  "serverChanges": [
+    "ReturnRecord.cs mới: gộp phần ghi của từng bước vào inspection_result (text JSON), dựng history cho đường đọc, đọc lần gửi trả trước",
+    "AfterSalesService: approve_return_intake, receive_return, inspect_return, approve_return, resolve_return thêm phần của mình thay vì ghi đè; resolve_return lưu sendBack lên hồ sơ và từ chối lần thứ hai; approve_return trả 409 khi thiếu kết quả kiểm thay vì 500",
+    "ReadService: đường đọc returns trả thêm items, evidence, history; kho không nhận totalVnd"
+  ],
+  "noChange": [
+    "quyền",
+    "schema database",
+    "dependency"
+  ],
+  "build": {
+    "solution": "Release",
+    "errors": 0,
+    "warnings": 0,
+    "uxChecksProject": "Release, 0 lỗi 0 cảnh báo, cùng DLL"
+  },
+  "uxChecks": [
+    {
+      "suite": "returns",
+      "passed": true,
+      "checks": 37,
+      "failed": 0,
+      "dll": "DLL cuối",
+      "note": "28 phép cũ và 9 phép mới: món và ảnh khớp items/evidence của máy chủ; mã vận đơn hiện ở hồ sơ đã gửi trả; số chứng từ hiện cho cả kho; diễn biến của kho không có số tiền; hồ sơ đã gửi trả (theo hồ sơ hoặc nhật ký return_rejected_goods) không còn nút gửi trả; nhân viên đơn mở hàng chờ gửi trả khi không có hồ sơ chờ tiếp nhận."
+    },
+    {
+      "suite": "payments",
+      "passed": true,
+      "checks": 17,
+      "failed": 0,
+      "dll": "DLL cuối"
+    },
+    {
+      "suite": "stock-counts",
+      "passed": true,
+      "checks": 29,
+      "failed": 0,
+      "dll": "DLL cuối"
+    },
+    {
+      "suite": "lot-selection",
+      "passed": true,
+      "checks": 41,
+      "failed": 0,
+      "dll": "DLL cuối"
+    },
+    {
+      "suite": "order-queue",
+      "passed": true,
+      "checks": 68,
+      "failed": 0,
+      "dll": "DLL cuối"
+    },
+    {
+      "suite": "overview-dialogs",
+      "passed": true,
+      "checks": 31,
+      "failed": 0,
+      "dll": "DLL cuối"
+    },
+    {
+      "suite": "full",
+      "passed": true,
+      "checks": 341,
+      "failed": 0,
+      "dll": "DLL cuối",
+      "note": "Bốn lượt trước dừng ở ảnh đầu vì một tooltip của chính cửa sổ test che vùng chụp. Lệnh dời con trỏ chuột thiếu Add-Type System.Windows.Forms nên con trỏ không dời. Thêm Add-Type thì chạy hết."
+    }
+  ],
+  "smoke": [
+    {
+      "mode": "default",
+      "exe": "src bin Release (DLL cuối)",
+      "passed": true,
+      "checks": 35
+    },
+    {
+      "mode": "redesign-only",
+      "exe": "src bin Release (DLL cuối)",
+      "passed": true,
+      "checks": 60,
+      "note": "Bằng vòng 1 trên cùng dữ liệu."
+    },
+    {
+      "mode": "roles-only",
+      "exe": "src bin Release (DLL cuối)",
+      "passed": true,
+      "checks": 16
+    },
+    {
+      "mode": "inventory-only",
+      "exe": "src bin Release (DLL cuối)",
+      "passed": true,
+      "checks": 13
+    },
+    {
+      "mode": "default",
+      "exe": "artifacts/admin/win-x64",
+      "passed": true,
+      "checks": 35
+    },
+    {
+      "mode": "redesign-only",
+      "exe": "artifacts/admin/win-x64",
+      "passed": true,
+      "checks": 60
+    }
+  ],
+  "regression": {
+    "passed": 6,
+    "total": 6
+  },
+  "integrationAfterSales": {
+    "passed": 13,
+    "total": 14,
+    "database": "botzone_baseline_test_claude_ux",
+    "rolledBack": true,
+    "failed": "after-sales Care excludes accidental / same SKU replacement preserves dates: 'Thiết bị đã có hồ sơ Care đang xử lý.' Bản sao có hồ sơ Care 50f98bb9 (received, tạo 03/12) trên thiết bị G07. AfterSalesWarranty.cs không đổi so với HEAD.",
+    "note": "Chạy riêng AfterSalesChecks.cs bằng một runner tạm trong thư mục scratchpad; mỗi kịch bản tự hoàn tác. Trước và sau: 17 hồ sơ trả hàng, 1085 dòng nhật ký. Chưa chạy cả bộ trên bản sao sạch: tạo database mới cần superuser Postgres, quyền này bị chặn."
+  },
+  "liveWrites": [
+    {
+      "role": "order_staff, warehouse_staff, owner",
+      "case": "DEMO-PAG006 (57c06994), 2 ảnh: duyệt bằng nút, Nhận hàng kiểm sau, kiểm new/đủ, lập chứng từ giữ cách ly",
+      "result": "CN-20261205042142-E9FFCDD7, 100.006 ₫; inspection_result có intakeNote/intakeBy/intakeAt, receivedNote/By/At, condition/eligible/note, decisionNote/decision/restock/decidedBy/decidedAt"
+    },
+    {
+      "role": "order_staff",
+      "case": "Gửi trả PAG005 (25c4423d) GHN-PAG005-02 bằng nút; nv02 gửi trùng qua API",
+      "result": "Lần trùng bị từ chối STATE_CONFLICT; 1 dòng nhật ký return_rejected_goods; sendBack trên hồ sơ"
+    },
+    {
+      "role": "order_staff",
+      "case": "Xung đột 7e22b5ca: nv02 gửi VTP-PAG005-88 qua API trước, nv01 bấm gửi",
+      "result": "Lượt của nv01 bị từ chối; trang hiện dòng của nv02, ô nhập biến mất (sau khi sửa)"
+    },
+    {
+      "role": "order_staff",
+      "case": "Mất phản hồi khi duyệt f7cb334c (proxy 18572 cắt kết nối sau khi chuyển lệnh)",
+      "result": "Trang báo chưa rõ kết quả; bấm lại: state approved, 1 dòng nhật ký, tổng 2 thông báo cho khách"
+    },
+    {
+      "role": "owner",
+      "case": "execute_refund chứng từ PAG011 qua API",
+      "result": "Hồ sơ 38aa2603 closed; trang để ở Đã lập chứng từ, nhãn Đã hoàn tiền"
+    },
+    {
+      "role": "owner",
+      "case": "approve_return trên 4ba8200c (thiếu kết quả kiểm) qua API",
+      "result": "409 STATE_CONFLICT 'Hồ sơ chưa có kết quả kiểm hàng nên chưa duyệt được.'; 0 dòng nhật ký mới, 0 chứng từ mới"
+    }
+  ],
+  "reads": {
+    "route": "api/admin/data/returns?page=1&pageSize=100",
+    "rows": 17,
+    "msPerRead": {
+      "owner": [
+        9,
+        8,
+        7,
+        6,
+        7
+      ],
+      "order_staff": [
+        7,
+        7,
+        7,
+        7,
+        7
+      ],
+      "warehouse_staff": [
+        7,
+        7,
+        7,
+        7,
+        7
+      ]
+    }
+  },
+  "fixturesCreated": [
+    "Khách demo gửi yêu cầu kèm ảnh qua API: PAG006 (57c06994, 2 ảnh), PAG001 (f7cb334c, 1 ảnh), PAG005 (9bbfd8f7, 2 ảnh, đang chờ tiếp nhận)",
+    "PAG005 (25c4423d, 7e22b5ca) và PAG001 (9b4a7d7d): tiếp nhận, kiểm used/không đủ, chủ từ chối qua API, để thử gửi trả",
+    "execute_refund thành công cho chứng từ PAG011 qua API, để có hồ sơ closed"
+  ],
+  "finding": {
+    "title": "Hàng đã gửi trả vẫn tính cách ly",
+    "detail": "resolve_return không đổi inventory_quarantine; 2/5 dòng state quarantine trên bản sao thuộc hàng đã gửi trả (PAG001, PAG005). Chưa sửa, cần Khang duyệt vì là quy tắc nghiệp vụ."
+  },
+  "notRun": [
+    "DPI 100/150/200%, tương phản cao",
+    "Nhân viên thật dùng thử",
+    "Cả bộ integration trên bản sao sạch"
+  ],
+  "round1": {
+    "date": "2026-12-05",
+    "module": "13 Trả hàng, kèm 04 Thanh toán mô phỏng vòng 2 (2A, 3A)",
+    "database": "botzone_baseline_test_claude_ux",
+    "commitBaseline": "ab96df9 + thay đổi cục bộ chưa commit",
+    "assemblySha256": "6C05A70EE5B075EC259A3B21A8B0E7849C372EA51AF28B3B312845D23AF2F050",
+    "publishedTo": "artifacts/admin/win-x64",
+    "publishedDllSha256": "6C05A70EE5B075EC259A3B21A8B0E7849C372EA51AF28B3B312845D23AF2F050",
+    "publishedExeSha256": "485805A1391A33FD9ACAF62050AA1D822538103A8E121E34C218D536701D4268",
+    "dpi": 120,
+    "monitor": "1920x1080",
+    "build": {
+      "solution": "Release",
+      "errors": 0,
+      "warnings": 0,
+      "uxChecksProject": "Release, 0 lỗi 0 cảnh báo, cùng DLL"
+    },
+    "uxChecks": [
+      {
+        "suite": "returns",
+        "passed": true,
+        "checks": 28,
+        "failed": 0,
+        "dll": "DLL cuối",
+        "note": "Mới. Ba vai trò, 10 hồ sơ ở mọi hàng đợi. Bước cho làm khớp quy tắc máy chủ; nút bị chặn không gửi lệnh; về tồn chỉ bật khi được phép; số chứng từ đọc từ hóa đơn hiện cho chủ và nhân viên đơn."
+      },
+      {
+        "suite": "payments",
+        "passed": true,
+        "checks": 17,
+        "failed": 0,
+        "dll": "DLL cuối",
+        "note": "13 phép cũ và 4 phép mới của vòng 2: đơn chưa tạo lần thu, đơn đã thu không có nút, nút ở trang Đơn hàng mở đúng đơn, đường đi không gửi lệnh."
+      },
+      {
+        "suite": "stock-counts",
+        "passed": true,
+        "checks": 29,
+        "failed": 0,
+        "dll": "DLL cuối",
+        "note": "Lượt đầu thiếu fixture 'duyệt bị chặn': lệnh lập chứng từ PAG003 có về tồn đã cộng 1 vào lô 8fab916b nên phiếu 968d2a4e (-115) hết bị chặn. Kho tạo phiếu đếm mới d67537e5 (-116) bằng lệnh thật, chạy lại đạt."
+      },
+      {
+        "suite": "lot-selection",
+        "passed": true,
+        "checks": 41,
+        "failed": 0,
+        "dll": "DLL cuối"
+      },
+      {
+        "suite": "order-queue",
+        "passed": true,
+        "checks": 68,
+        "failed": 0,
+        "dll": "DLL cuối"
+      },
+      {
+        "suite": "overview-dialogs",
+        "passed": true,
+        "checks": 31,
+        "failed": 0,
+        "dll": "DLL cuối"
+      },
+      {
+        "suite": "full",
+        "passed": true,
+        "checks": 341,
+        "failed": 0,
+        "dll": "DLL cuối",
+        "note": "Hai lượt đầu (trên DLL trước) dừng ở ảnh đầu vì chú thích khay hệ thống của Explorer che góc phải dưới: con trỏ chuột nằm trên khay. Dời con trỏ ra mép phải màn hình thì chạy hết."
+      }
+    ],
+    "smoke": [
+      {
+        "mode": "default",
+        "exe": "src bin Release (DLL cuối)",
+        "passed": true,
+        "checks": 35
+      },
+      {
+        "mode": "redesign-only",
+        "exe": "src bin Release (DLL cuối)",
+        "passed": true,
+        "checks": 60,
+        "note": "Ít hơn đợt trước 2 phép: phép native-order-command-open-close-without-submit chỉ chạy khi đơn mới nhất có nút thao tác. Đơn mới nhất nay là BZ-20261204185800-D5A241, đang đối soát và đã có biên nhận, do ca tiền về muộn của 04 tạo sau lượt smoke trước."
+      },
+      {
+        "mode": "roles-only",
+        "exe": "src bin Release (DLL cuối)",
+        "passed": true,
+        "checks": 16
+      },
+      {
+        "mode": "inventory-only",
+        "exe": "src bin Release (DLL cuối)",
+        "passed": true,
+        "checks": 13
+      },
+      {
+        "mode": "default",
+        "exe": "artifacts/admin/win-x64",
+        "passed": true,
+        "checks": 35
+      },
+      {
+        "mode": "redesign-only",
+        "exe": "artifacts/admin/win-x64",
+        "passed": true,
+        "checks": 60
+      }
+    ],
+    "regression": {
+      "passed": 6,
+      "total": 6
+    },
+    "liveWrites": {
+      "payments_round2": [
+        {
+          "role": "order_staff",
+          "case": "COD đã giao chưa có lần thu (DEMO-PAG011), một lần bấm",
+          "result": "1 lần thu success, 1 sự kiện, biên nhận cash_demo 100.011 ₫, đơn completed"
+        },
+        {
+          "role": "order_staff",
+          "case": "Không thu được trên đơn chưa có lần thu (DEMO-PAG012), bấm đúp",
+          "result": "1 lần thu failed, 1 sự kiện, 0 biên nhận, dòng trở lại với nhãn Thu lại"
+        },
+        {
+          "role": "order_staff",
+          "case": "Trang Đơn hàng → Đối soát khoản thu (DEMO-PAG013)",
+          "result": "Tới trang Thanh toán, đơn chọn sẵn, không lệnh ghi"
+        },
+        {
+          "role": "order_staff",
+          "case": "Đơn chuyển khoản đã thu (DEMO-G03)",
+          "result": "Không có nút"
+        },
+        {
+          "role": "order_staff",
+          "case": "Đơn chuyển khoản quá hạn còn lần chờ (EEFEE2)",
+          "result": "Chọn đúng lần chờ, báo trước Tiền về muộn"
+        }
+      ],
+      "returns": [
+        {
+          "role": "order_staff",
+          "case": "Tiếp nhận không ghi chú",
+          "result": "Bị chặn, 0 lệnh"
+        },
+        {
+          "role": "order_staff",
+          "case": "Duyệt PAG001 bấm đúp, duyệt PAG003/PAG005/PAG011, từ chối PAG006",
+          "result": "Mỗi hồ sơ 1 lần ghi; inspection_result có intakeNote và approved"
+        },
+        {
+          "role": "warehouse_staff",
+          "case": "PAG003 new/đủ; PAG005 receive_return rồi used/không đủ; PAG011 opened/đủ",
+          "result": "state inspected, inspected_by demo-warehouse"
+        },
+        {
+          "role": "owner",
+          "case": "PAG003 lập chứng từ, về tồn bán mới",
+          "result": "CN-20261205022737-176ACFE3, 100.003 ₫; stock_movements return +1 vào lô 8fab916b"
+        },
+        {
+          "role": "owner",
+          "case": "PAG011 lập chứng từ (giao sai món, đã mở hộp)",
+          "result": "CN-20261205022742-26D7254B, 100.011 ₫; stock_movements return 0, hàng ở lại cách ly"
+        },
+        {
+          "role": "owner",
+          "case": "PAG005 xác nhận từ chối",
+          "result": "state rejected, requiresReturnDisposition true"
+        },
+        {
+          "role": "owner",
+          "case": "Hồ sơ cũ 4BA8200C không có kết quả kiểm",
+          "result": "Nút khóa, 0 lệnh"
+        },
+        {
+          "role": "order_staff",
+          "case": "Gửi trả PAG005 thiếu mã vận đơn, rồi GHN-PAG005-01",
+          "result": "Lượt đầu 0 lệnh; lượt sau 1 bản ghi return_rejected_goods có trackingNo và note"
+        },
+        {
+          "role": "order_staff",
+          "case": "Gửi trả PAG001, rời trang rồi quay lại",
+          "result": "1 bản ghi; nút không còn sau khi ghi"
+        },
+        {
+          "role": "order_staff",
+          "case": "Xung đột: nv02 duyệt fff5eb7b qua API trước",
+          "result": "Máy chủ từ chối lượt của nv01, intakeNote giữ của nv02, trang mở hồ sơ ở hàng đợi mới"
+        }
+      ]
+    },
+    "fixturesCreated": [
+      "Khách demo gửi yêu cầu trả hàng PAG001, PAG003, PAG005, PAG006, PAG011 (trước khi chụp), PAG004 (b735629f) và PAG014 (aec900a4) qua API",
+      "PAG001: kho kiểm used/không đủ và chủ từ chối qua API, để thử gửi trả lại bằng nút",
+      "PAG004: nhân viên đơn duyệt, kho kiểm new/đủ qua API, để chủ có hồ sơ được về tồn",
+      "fff5eb7b: kho kiểm opened/đủ qua API, để chủ có hồ sơ bị khóa về tồn",
+      "PAG014: nhân viên đơn duyệt qua API, để kho có hồ sơ chờ kiểm",
+      "Phiếu đếm d67537e5 (-116, lô 8fab916b) do kho tạo, thay fixture duyệt bị chặn đã đổi theo nghiệp vụ"
+    ],
+    "notRun": [
+      "Đơn ngoài 120 đơn đã rà, mở từ trang Đơn hàng (04)",
+      "Mất phản hồi khi ghi ở trang Trả hàng",
+      "DPI 100/150/200%, tương phản cao",
+      "Nhân viên thật dùng thử"
+    ]
+  }
+}

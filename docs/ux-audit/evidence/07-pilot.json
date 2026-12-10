@@ -1,0 +1,403 @@
+{
+    "database":  "botzone_baseline_test_ux07",
+    "sourceTestBackup":  "botzone-20261113-153319-9685ef00",
+    "before":  {
+                   "assemblySha256":  "84D07FDA392D2E3FE1398695235794582D94D0E65662373B9E52034A0D68546A",
+                   "passed":  false,
+                   "checks":  32,
+                   "failed":  16,
+                   "dpi":  120,
+                   "noBusinessWrites":  true,
+                   "captureMethod":  "Form.DrawToBitmap on visible owned Windows Forms",
+                   "finished":  "2026-12-01T16:48:42.9134606+00:00",
+                   "rows":  [
+                                {
+                                    "name":  "catalogue-each-bound-row",
+                                    "data":  {
+                                                 "rows":  20,
+                                                 "mismatches":  0
+                                             }
+                                },
+                                {
+                                    "name":  "warranty-each-bound-row",
+                                    "data":  {
+                                                 "rows":  2,
+                                                 "mismatches":  1
+                                             }
+                                },
+                                {
+                                    "name":  "inventory-each-bound-row",
+                                    "data":  {
+                                                 "rows":  20,
+                                                 "mismatches":  2
+                                             }
+                                }
+                            ],
+                   "assertions":  [
+                                      {
+                                          "name":  "exact-published-assembly",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "sidebar-light-surface",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "real-owner-session",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "owner-reads-inventory-without-request-action",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "catalogue-each-bound-row",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "catalogue-selection-after-sort",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "catalogue-selection-after-f5",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "catalogue-selection-after-sort",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "catalogue-selection-after-f5",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "warranty-each-bound-row",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "warranty-selection-after-sort",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "warranty-selection-after-f5",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "warranty-selection-after-sort",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "warranty-selection-after-f5",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "warehouse_staff-inventory-menu",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "warehouse_staff-inventory-read",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "inventory-each-bound-row",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "inventory-selection-after-sort",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "inventory-selection-after-f5",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "lot-first-target-and-label",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "lot-first-owned-by-inventory",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "lot-first-cancel-keeps-row",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "inventory-selection-after-sort",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "inventory-selection-after-f5",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "lot-second-target-and-label",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "lot-second-owned-by-inventory",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "lot-second-cancel-keeps-row",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "order_staff-inventory-menu",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "order_staff-inventory-forbidden",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "content_staff-inventory-menu",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "content_staff-inventory-forbidden",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "no-business-write-requests",
+                                          "pass":  true
+                                      }
+                                  ]
+               },
+    "after":  {
+                  "assemblySha256":  "C628B4051BD307FA694F45B0DFF24D9007BCE3C740F261092AE786676A9E3C6E",
+                  "passed":  true,
+                  "checks":  42,
+                  "failed":  0,
+                  "dpi":  120,
+                  "noBusinessWrites":  true,
+                  "captureMethod":  "Form.DrawToBitmap on visible owned Windows Forms",
+                  "finished":  "2026-12-02T02:02:32.5169406+00:00",
+                  "rows":  [
+                               {
+                                   "name":  "catalogue-each-bound-row",
+                                   "data":  {
+                                                "rows":  20,
+                                                "mismatches":  0
+                                            }
+                               },
+                               {
+                                   "name":  "warranty-each-bound-row",
+                                   "data":  {
+                                                "rows":  2,
+                                                "mismatches":  0
+                                            }
+                               },
+                               {
+                                   "name":  "inventory-each-bound-row",
+                                   "data":  {
+                                                "rows":  20,
+                                                "mismatches":  0
+                                            }
+                               }
+                           ],
+                  "assertions":  [
+                                     {
+                                         "name":  "exact-published-assembly",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "sidebar-light-surface",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "real-owner-session",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "owner-reads-inventory-without-request-action",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "catalogue-each-bound-row",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "catalogue-click-header",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "catalogue-selection-after-sort",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "catalogue-selection-after-f5",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "catalogue-click-header",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "catalogue-selection-after-sort",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "catalogue-selection-after-f5",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "warranty-each-bound-row",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "warranty-click-header",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "warranty-selection-after-sort",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "warranty-selection-after-f5",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "warranty-click-header",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "warranty-selection-after-sort",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "warranty-selection-after-f5",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "warehouse_staff-inventory-menu",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "warehouse_staff-inventory-read",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "inventory-each-bound-row",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "inventory-click-header",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "inventory-selection-after-sort",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "inventory-selection-after-f5",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "lot-first-lot-in-selection",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "lot-first-target-and-label",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "lot-first-owned-by-inventory",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "lot-first-reason-fully-visible",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "lot-first-cancel-keeps-row",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "inventory-click-header",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "inventory-selection-after-sort",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "inventory-selection-after-f5",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "lot-second-lot-in-selection",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "lot-second-target-and-label",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "lot-second-owned-by-inventory",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "lot-second-reason-fully-visible",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "lot-second-cancel-keeps-row",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "order_staff-inventory-menu",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "order_staff-inventory-forbidden",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "content_staff-inventory-menu",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "content_staff-inventory-forbidden",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "no-business-write-requests",
+                                         "pass":  true
+                                     }
+                                 ]
+              },
+    "handoff":  {
+                    "passed":  true,
+                    "assertions":  [
+                                       "two-distinct-lots-same-sku",
+                                       "inventory-role-field-scope",
+                                       "owner-request-forbidden",
+                                       "warehouse-has-no-approval-button",
+                                       "requested-for-selected-lot",
+                                       "pending-preserves-stock",
+                                       "warehouse-approval-forbidden",
+                                       "owner-approved-via-form",
+                                       "only-approved-delta-applied",
+                                       "sibling-unchanged",
+                                       "requested-for-selected-lot",
+                                       "pending-preserves-stock",
+                                       "warehouse-approval-forbidden",
+                                       "owner-rejected-via-form",
+                                       "rejection-preserves-stock",
+                                       "sibling-unchanged"
+                                   ],
+                    "sql":  [
+                                {
+                                    "status":  "approved",
+                                    "lotMovements":  1,
+                                    "actorMatchedAuditEvents":  2
+                                },
+                                {
+                                    "status":  "rejected",
+                                    "lotMovements":  0,
+                                    "actorMatchedAuditEvents":  2
+                                }
+                            ]
+                }
+}

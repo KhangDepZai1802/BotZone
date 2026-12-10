@@ -1,0 +1,29 @@
+{
+  "at": "2026-12-01T15:16:31.6648465+00:00",
+  "results": [
+    {
+      "name": "Native unlimited promotion quotas accept JSON null and omitted fields",
+      "passed": true
+    },
+    {
+      "name": "Invalid optional integers produce validation errors instead of HTTP 500",
+      "passed": true
+    },
+    {
+      "name": "Removed WPS association falls back to Excel with a single literal filename argument",
+      "passed": true
+    },
+    {
+      "name": "Working associations are preserved",
+      "passed": true
+    },
+    {
+      "name": "Launch failure retains a clear saved-file recovery message",
+      "passed": true
+    },
+    {
+      "name": "Missing files fail before starting an application",
+      "passed": true
+    }
+  ]
+}

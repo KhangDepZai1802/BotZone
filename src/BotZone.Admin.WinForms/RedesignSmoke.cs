@@ -39,6 +39,7 @@ internal static class RedesignSmoke
             var quick=Descendants(form).OfType<ComboBox>().FirstOrDefault(x=>x.AccessibleName?.Contains("Ctrl+K",StringComparison.Ordinal)==true);
             if(quick is not null)await File.WriteAllTextAsync(Path.Combine(output,role+"-layout.json"),JsonSerializer.Serialize(new{deviceDpi=form.DeviceDpi,windowWidth=form.Width,quickType=quick.GetType().Name,quickBounds=quick.Bounds.ToString(),quickMinimum=quick.MinimumSize.ToString(),textWidth=TextRenderer.MeasureText(quick.Text,quick.Font).Width,parentType=quick.Parent?.GetType().Name,parentBounds=quick.Parent?.Bounds.ToString()},new JsonSerializerOptions{WriteIndented=true}),token);
             foreach(var heading in Descendants(homePage!).OfType<PageHeading>())foreach(var command in Descendants(heading).OfType<Button>().Where(x=>x.Visible))Require(FullyVisible(command),"Compact "+role+" home clipped or covered its header action.");
+            foreach(var command in homePage!.Controls.OfType<Button>().Where(x=>x.Visible))Require(FullyVisible(command),"Compact "+role+" home clipped or covered "+command.Text+".");
             checks.Add(new{test="compact-role-home-actions-visible",role,pass=true});
             checks.Add(new{test="redesign-logical-compact-layout",role,pass=true,deviceDpi=form.DeviceDpi,logicalClientWidth=form.ClientSize.Width*96d/form.DeviceDpi,note="Window resize on the actual monitor; no DPI simulation or hardware 100% / 150% claim."});
             try{await CheckNavigationGroupsAsync(form,role,home,output,checks,token);}catch(Exception ex){await File.WriteAllTextAsync(Path.Combine(output,role+"-navigation-error.txt"),ex.ToString(),token);throw;}
@@ -47,7 +48,7 @@ internal static class RedesignSmoke
             if(role is "owner" or "order_staff" or "warehouse_staff")
             {
                 var first=form.NavigateAsync("orders");var last=form.NavigateAsync("overview");await Task.WhenAll(first,last);
-                Require(form.CurrentPage is OverviewView,"A superseded navigation replaced the latest page.");
+                Require(role switch{"order_staff"=>form.CurrentPage is OrderQueueView,"warehouse_staff"=>form.CurrentPage is WarehouseHomeView,_=>form.CurrentPage is OverviewView},"A superseded navigation replaced the latest page.");
                 await form.NavigateAsync(home);Require(ReferenceEquals(homePage,form.CurrentPage),"Returning to a module replaced its cached page.");
                 checks.Add(new{test="rapid-navigation-latest-and-cache",role,pass=true});
             }
@@ -169,11 +170,11 @@ internal static class RedesignSmoke
     }
     private static async Task CheckContentQueueAsync(MainForm form,string output,List<object> checks,CancellationToken token)
     {
-        var home=form.CurrentPage as ContentHomeView??throw new InvalidOperationException("Content home missing.");var grid=Descendants(home).OfType<DataGridView>().Single();Require(grid.Columns.Count==3,"Content queue exposes extra detail columns by default.");Require(grid.Rows.Count>0,"Content fixture has no sections.");
+        var home=form.CurrentPage as ContentHomeView??throw new InvalidOperationException("Content home missing.");var grid=Descendants(home).OfType<DataGridView>().Single(x=>x.Name=="contentBlocks");Require(new[]{"Name","Vi","En"}.All(x=>grid.Columns[x]?.Visible==true),"Content queue must show each block with its Vietnamese and English state.");Require(grid.Rows.Count>0,"Content fixture has no sections.");
         var index=Math.Min(1,grid.Rows.Count-1);grid.CurrentCell=grid.Rows[index].Cells["Name"];grid.Rows[index].Selected=true;var expected=home.SelectedContentId;
-        ((Button)home.Controls.Find("contentSectionDetails",true).Single()).PerformClick();await Until(()=>home.ActiveSectionDetails?.Visible==true,"Selected section detail did not open.");var dialog=home.ActiveSectionDetails!;await PaintAsync(dialog,token);Capture(dialog,output,"content-section-detail");
-        ((Button)dialog.Controls.Find("editContentSection",true).Single()).PerformClick();await Until(()=>form.CurrentPage is LandingView landing&&landing.SelectedSectionId==expected,"Editing a selected section opened another section.");Capture(form,output,"content-selected-section-editor");
-        await form.NavigateAsync("overview");Require(ReferenceEquals(home,form.CurrentPage)&&home.SelectedContentId==expected,"Content queue lost its selected section when returning.");checks.Add(new{test="content-three-column-queue-detail-section-navigation",pass=true,sectionId=expected});
+        await PaintAsync(form,token);var edit=(Button)home.Controls.Find("editContentSection",true).Single();await Until(()=>edit.Visible&&FullyVisible(edit),"Selected section detail did not show its edit action.");Capture(form,output,"content-section-detail");
+        edit.PerformClick();await Until(()=>form.CurrentPage is LandingView landing&&landing.SelectedSectionId==expected,"Editing a selected section opened another section.");Capture(form,output,"content-selected-section-editor");
+        await form.NavigateAsync("overview");Require(ReferenceEquals(home,form.CurrentPage)&&home.SelectedContentId==expected,"Content queue lost its selected section when returning.");checks.Add(new{test="content-queue-detail-section-navigation",pass=true,sectionId=expected});
         async Task Until(Func<bool> condition,string error){var end=DateTime.UtcNow.AddSeconds(20);while(!condition()&&DateTime.UtcNow<end)await Task.Delay(30,token);Require(condition(),error);}
     }
     private static async Task CheckNavigationGroupsAsync(MainForm form,string role,string home,string output,List<object> checks,CancellationToken token)
@@ -182,7 +183,7 @@ internal static class RedesignSmoke
         if(role=="content_staff"){Require(group is null,"Content role exposed the financial report navigation group.");checks.Add(new{test="content-navigation-report-group-hidden",pass=true});return;}
         Require(group is not null,"Allowed report navigation group missing.");group!.PerformClick();await Task.Delay(60,token);
         var menu=group.ContextMenuStrip;Require(menu?.Visible==true,"Compact report group did not open its native menu.");
-        var expected=role=="warehouse_staff"?new[]{"Báo cáo nghiệp vụ"}:new[]{"Thống kê hóa đơn","Báo cáo nghiệp vụ"};Require(menu!.Items.Cast<ToolStripItem>().Select(x=>x.Text).SequenceEqual(expected),"Compact navigation menu does not match the role's allowed reports.");
+        var expected=role=="warehouse_staff"?new[]{"Báo cáo hoạt động"}:new[]{"Thống kê hóa đơn","Báo cáo hoạt động"};Require(menu!.Items.Cast<ToolStripItem>().Select(x=>x.Text).SequenceEqual(expected),"Compact navigation menu does not match the role's allowed reports.");
         using(var bitmap=new Bitmap(menu.Width,menu.Height)){menu.DrawToBitmap(bitmap,new Rectangle(Point.Empty,menu.Size));bitmap.Save(Path.Combine(output,role+"-navigation-reports-menu.png"),ImageFormat.Png);}
         ((ToolStripMenuItem)menu.Items[0]).PerformClick();if(!menu.IsDisposed&&menu.Visible)menu.Close();
         bool Ready()=>form.CurrentPage?.HasLoaded==true&&!form.CurrentPage.HasLoadError&&(role=="warehouse_staff"?form.CurrentPage is OperationalReportsView:form.CurrentPage is ReportsView);

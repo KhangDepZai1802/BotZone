@@ -1,0 +1,228 @@
+{
+  "date": "2026-12-05",
+  "module": "14 Hoàn tiền, kèm D13 (hàng gửi trả rời khu cách ly)",
+  "database": "botzone_baseline_test_claude_ux",
+  "commitBaseline": "ab96df9 + thay đổi cục bộ chưa commit",
+  "assemblySha256": "06054F185EE80689E6F8C40A88856C55939D55E340E733C86EB2591328CE19DD",
+  "publishedTo": "artifacts/admin/win-x64",
+  "publishedDllSha256": "06054F185EE80689E6F8C40A88856C55939D55E340E733C86EB2591328CE19DD",
+  "publishedExeSha256": "485805A1391A33FD9ACAF62050AA1D822538103A8E121E34C218D536701D4268",
+  "testApi": {
+    "url": "http://127.0.0.1:18571",
+    "infrastructureDllSha256": "55AB594CAF7077D5573EE7C7270899BC1E21D606DA0BFCE903755E2E6F65CC4C",
+    "apiDllSha256": "1DA5AE9FD60F8A6F85775FD35DFA6EE44247F26DF9209C203219E35EC6C4AC78",
+    "sourceInfrastructureDllSha256": "55AB594CAF7077D5573EE7C7270899BC1E21D606DA0BFCE903755E2E6F65CC4C",
+    "note": "DLL máy chủ của API thử trùng mã băm với bản build Release từ mã nguồn hiện tại."
+  },
+  "dpi": 120,
+  "monitor": "1920x1080",
+  "build": {
+    "solution": "Release",
+    "errors": 0,
+    "warnings": 0,
+    "uxChecksProject": "Release, 0 lỗi 0 cảnh báo, cùng DLL"
+  },
+  "uxChecks": [
+    {
+      "suite": "refunds",
+      "passed": true,
+      "checks": 21,
+      "failed": 0,
+      "loadedSha256": "06054F185EE80689E6F8C40A88856C55939D55E340E733C86EB2591328CE19DD"
+    },
+    {
+      "suite": "returns",
+      "passed": true,
+      "checks": 37,
+      "failed": 0,
+      "loadedSha256": "06054F185EE80689E6F8C40A88856C55939D55E340E733C86EB2591328CE19DD"
+    },
+    {
+      "suite": "payments",
+      "passed": true,
+      "checks": 17,
+      "failed": 0,
+      "loadedSha256": "06054F185EE80689E6F8C40A88856C55939D55E340E733C86EB2591328CE19DD"
+    },
+    {
+      "suite": "stock-counts",
+      "passed": true,
+      "checks": 29,
+      "failed": 0,
+      "loadedSha256": "06054F185EE80689E6F8C40A88856C55939D55E340E733C86EB2591328CE19DD"
+    },
+    {
+      "suite": "lot-selection",
+      "passed": true,
+      "checks": 41,
+      "failed": 0,
+      "loadedSha256": "06054F185EE80689E6F8C40A88856C55939D55E340E733C86EB2591328CE19DD",
+      "note": "Lần đầu trượt vì cửa sổ test không lên được trên cùng (có thao tác khác trên máy); chạy lại đạt."
+    },
+    {
+      "suite": "order-queue",
+      "passed": true,
+      "checks": 68,
+      "failed": 0,
+      "loadedSha256": "06054F185EE80689E6F8C40A88856C55939D55E340E733C86EB2591328CE19DD"
+    },
+    {
+      "suite": "overview-dialogs",
+      "passed": true,
+      "checks": 31,
+      "failed": 0,
+      "loadedSha256": "06054F185EE80689E6F8C40A88856C55939D55E340E733C86EB2591328CE19DD",
+      "note": "Lần đầu trượt vì cửa sổ test không lên được trên cùng (có thao tác khác trên máy); chạy lại đạt."
+    },
+    {
+      "suite": "full",
+      "passed": true,
+      "checks": 341,
+      "failed": 0,
+      "loadedSha256": "06054F185EE80689E6F8C40A88856C55939D55E340E733C86EB2591328CE19DD",
+      "note": "Hai lần chạy đầu dừng ở ảnh chụp vì một thông báo Windows (XamlExplorerHostIslandWindow tại 1117,820) che góc dưới phải, chưa phép nào trượt (156/156 và 4/4). Chạy lại khi thông báo đã tắt: 341/341."
+    },
+    {
+      "suite": "full (DLL 3F590870)",
+      "passed": true,
+      "checks": 341,
+      "failed": 0
+    }
+  ],
+  "smoke": [
+    {
+      "mode": "default",
+      "exe": "src bin Release (DLL cuối)",
+      "passed": true,
+      "checks": 35
+    },
+    {
+      "mode": "--redesign-only",
+      "exe": "src bin Release (DLL cuối)",
+      "passed": true,
+      "checks": 60
+    },
+    {
+      "mode": "--roles-only",
+      "exe": "src bin Release (DLL cuối)",
+      "passed": true,
+      "checks": 16
+    },
+    {
+      "mode": "--inventory-only",
+      "exe": "src bin Release (DLL cuối)",
+      "passed": true,
+      "checks": 13
+    }
+  ],
+  "regression": {
+    "passed": 6,
+    "total": 6
+  },
+  "serverChanges": [
+    "RefundCases.cs mới: Funds (khoản phân bổ còn hoàn được, dùng chung với execute_refund) và Query (đường đọc refund_cases, CTE MATERIALIZED đọc audit_events một lần)",
+    "ReadService.cs: route refund_cases cho owner và order_staff",
+    "AfterSalesFinance.cs: execute_refund dùng RefundCases.Funds; chứng từ còn hoàn 0 ₫ gắn hồ sơ trả hàng hoặc Care thì đóng hồ sơ, báo khách, không tạo refunds (D14)",
+    "AfterSalesService.cs: resolve_return chuyển inventory_quarantine của hồ sơ sang disposed, máy serial về shipped, trừ món đã có hồ sơ trả hàng sau nhận lại (D13)",
+    "CustomerNotificationPresentation.cs: bản tiếng Anh cho thông báo không cần hoàn"
+  ],
+  "noChange": [
+    "quyền",
+    "schema database",
+    "dependency"
+  ],
+  "integrationAfterSales": {
+    "passed": 14,
+    "total": 16,
+    "database": "botzone_baseline_test_claude_ux",
+    "rolledBack": true,
+    "failed": [
+      "after-sales Care excludes accidental / same SKU replacement preserves dates: bản sao có hồ sơ Care 50f98bb9 mở trên thiết bị G07 (như đợt 13)",
+      "care refund: nothing paid: không dựng được, trigger IMMUTABLE trên order_tender_allocations chặn xóa khoản thu trong giao dịch thử"
+    ],
+    "careRefund": "Claim 7712209c (G08): phải hoàn 7.000.000 ₫ bằng khoản thu; lần lỗi rồi lần thành công; claim sang refunded; bấm lần nữa trả no_payment_to_refund"
+  },
+  "liveWrites": [
+    {
+      "role": "owner",
+      "case": "Hoàn lỗi rồi hoàn thành, B40A35 (CN 6bdf3ac3, 15.000.000 ₫)",
+      "result": "1 failed + 1 completed, khóa khác nhau; hồ sơ trả hàng 71c4d368 closed; 1 thông báo hoàn"
+    },
+    {
+      "role": "owner",
+      "case": "Xung đột, 0A16A6 (CN 5004b820, 19.000.000 ₫): phiên khác hoàn qua API trước",
+      "result": "1 dòng completed của phiên kia; trang báo đã hoàn ở phiên khác, đưa hồ sơ sang Đã hoàn"
+    },
+    {
+      "role": "owner",
+      "case": "Mất phản hồi qua proxy 18572, 0DB573 (CN 13566036, 15.000.000 ₫)",
+      "result": "Trang báo chưa rõ kết quả; bấm lại trả kết quả đã lưu; 1 dòng completed (khóa dbf27de8), 1 thông báo hoàn"
+    },
+    {
+      "role": "owner",
+      "case": "Chứng từ 0 ₫, COD chưa đối soát, 830AD3 (CN 30622c1b): Mở Thanh toán rồi Xác nhận không cần hoàn",
+      "result": "Hồ sơ trả hàng b6e577d0 closed, noRefund ghi người và giờ; 0 dòng refunds; thông báo 'Hồ sơ đã xử lý xong; không có khoản thanh toán nào cần hoàn.'; audit closedReturnId"
+    },
+    {
+      "role": "order_staff",
+      "case": "Gửi trả F14896 (VD-TRA-14001) và 65DC4F (VD-TRA-14002)",
+      "result": "Cách ly iPhone 16 từ 1 về 0, máy shipped, leftQuarantine 1; dòng 4f255926 của AirTag sang disposed kèm mã vận đơn"
+    },
+    {
+      "role": "order_staff",
+      "case": "execute_refund qua API",
+      "result": "403, không ghi gì"
+    },
+    {
+      "role": "owner",
+      "case": "Lượt đầu trên bản build trước",
+      "result": "PAG003 lỗi rồi thành công; PAG006 và đơn BC6264 xung đột; 1E5D58 mất phản hồi; C72E9E xác nhận 0 ₫. Database đúng như lượt cuối"
+    }
+  ],
+  "d13Cleanup": {
+    "file": "docs/ux-audit/evidence/14-d13-stale-quarantine.sql",
+    "clone": "Câu 1 tìm ra 2 dòng (PAG001 17053a2e, PAG005 132bc020); câu 2 gỡ; chạy lại câu 1: 0 dòng",
+    "realDatabase": "Chưa chạy, chờ Khang"
+  },
+  "reads": {
+    "route": "api/admin/data/refund_cases?page=1&pageSize=100",
+    "rows": 36,
+    "msPerRead": {
+      "owner": [
+        9,
+        10,
+        9,
+        10,
+        9
+      ],
+      "order_staff": [
+        11,
+        12,
+        12,
+        20,
+        11
+      ]
+    },
+    "forbidden": [
+      "warehouse_staff",
+      "content_staff"
+    ],
+    "explain": {
+      "beforeMs": 6.0,
+      "afterMs": 2.3,
+      "with100kAuditRowsBeforeMs": 289,
+      "with100kAuditRowsAfterMs": 59,
+      "sameResultMd5": true,
+      "rowsCompared": 32
+    }
+  },
+  "fixturesCreated": [
+    "Khách demo đặt đơn và trả hàng qua API, các bước sau là lệnh thật của nhân viên đơn, kho và chủ: E5F8E4, 0AF9DE, 0DB573, B40A35, 0A16A6 (banking); 830AD3 (COD)",
+    "Còn lại cho Khang xem: B465D8 chờ hoàn 15.000.000 ₫; 031A18 chờ xác nhận không cần hoàn (COD chưa đối soát); 7C7C95 hoàn lỗi; 608A74, 95F660, D5A241 tiền về muộn"
+  ],
+  "notRun": [
+    "DPI 100/150/200%, tương phản cao",
+    "Nhân viên thật dùng thử",
+    "Xác nhận 0 ₫ cho Care bằng lệnh thật (không dựng được dữ liệu)"
+  ]
+}

@@ -16,6 +16,7 @@ internal sealed class ReportsView : PageView
     private readonly DataGridView grid=Ui.Grid();
     private readonly BindingSource binding=new();
     private readonly Label total=Ui.Label("—");
+    private readonly Label drillHint=new(){Name="drillHint",AutoSize=true,UseMnemonic=false,ForeColor=Ui.Muted,Font=Kit.Small,Margin=new Padding(12,32,0,0),AccessibleRole=AccessibleRole.StaticText};
     private readonly TabControl views=Ui.Tabs();
     private readonly Button export,advanced;
     private readonly CheckBox showChart=new(){Text="Biểu đồ",AutoSize=true,Checked=true};
@@ -29,6 +30,9 @@ internal sealed class ReportsView : PageView
     private CancellationTokenSource? dimensionsCancellation;
     private bool dimensionsLoaded;
     private HashSet<string>? selectedColumns;
+    private ProductStatsPanel? products;
+    private bool focusingProduct;
+    internal ProductStatsPanel? Products=>products;
 
     public ReportsView(ApiClient api,Action<InvoiceQuery> drillDown):base(api)
     {
@@ -54,12 +58,12 @@ internal sealed class ReportsView : PageView
         lineMode.Name="chartLine";barMode.Name="chartBars";tableMode.Name="chartTable";lineMode.AccessibleName="Biểu đồ đường";barMode.AccessibleName="Biểu đồ thanh";tableMode.AccessibleName="Bảng số liệu";
         void MarkMode(){lineMode.Primary=showChart.Checked&&chart.Kind==InsightKind.Line;barMode.Primary=showChart.Checked&&chart.Kind==InsightKind.Bars;tableMode.Primary=!showChart.Checked;lineMode.Enabled=views.SelectedIndex<=0;}
         foreach(var button in new[]{lineMode,barMode,tableMode})button.Click+=(_,_)=>MarkMode();showChart.CheckedChanged+=(_,_)=>MarkMode();views.SelectedIndexChanged+=(_,_)=>MarkMode();MarkMode();
-        var modes=Ui.Bar(total,lineMode,barMode,tableMode);panel.Controls.Add(modes,0,2);
+        var modes=Ui.Bar(total,lineMode,barMode,tableMode,drillHint);panel.Controls.Add(modes,0,2);
         grid.Visible=false;var dataHost=new Panel{Dock=DockStyle.Fill,MinimumSize=new Size(0,300)};dataHost.Controls.Add(grid);dataHost.Controls.Add(chart);panel.Controls.Add(dataHost,0,3);panel.Controls.Add(Status,0,4);
-        var actions=Ui.MenuButton("Thao tác",("Mở hóa đơn nguồn",Drill),("Cột hiển thị",async()=>{if(await FinancePanels.ChooseColumnsAsync(FindForm()!,grid,"Cột báo cáo",result?.GroupBy=="period"?["Period","TotalVnd"]:["Period","TotalVnd","DimensionName"],result?.GroupBy=="period"?["DimensionName"]:[])){selectedColumns=grid.Columns.Cast<DataGridViewColumn>().Where(c=>c.Visible).Select(c=>c.Name).ToHashSet();ConfigureColumns();}}),("Thông tin báo cáo",ShowReportInfo));
+        var actions=Ui.MenuButton("Thao tác",("Mở hóa đơn nguồn",Drill),("Cột hiển thị",async()=>{if(views.SelectedIndex==2){Ui.ShowInformation(FindForm(),"Cột hiển thị","Bảng xếp hạng sản phẩm luôn hiện đủ các kỳ và cột Tổng.");return;}if(await FinancePanels.ChooseColumnsAsync(FindForm()!,grid,"Cột báo cáo",result?.GroupBy=="period"?["Period","TotalVnd"]:["Period","TotalVnd","DimensionName"],result?.GroupBy=="period"?["DimensionName"]:[])){selectedColumns=grid.Columns.Cast<DataGridViewColumn>().Where(c=>c.Visible).Select(c=>c.Name).ToHashSet();ConfigureColumns();}}),("Thông tin báo cáo",ShowReportInfo));
         foreach(var title in new[]{"Theo thời gian","Theo nhân viên","Theo sản phẩm"})views.TabPages.Add(new TabPage(title));views.TabPages[0].Controls.Add(panel);
         var layout=new Panel{Dock=DockStyle.Fill};layout.Controls.Add(views);layout.Controls.Add(Ui.PageHeader("Thống kê hóa đơn",api.Actor?.Role=="order_staff"?"Dữ liệu của tôi":"",export,actions));Controls.Add(layout);
-        views.SelectedIndexChanged+=async(_,_)=>{if(views.SelectedTab is null)return;views.SelectedTab.Controls.Add(panel);grouping.SelectedIndex=views.SelectedIndex;chart.Kind=views.SelectedIndex==0?InsightKind.Line:InsightKind.Bars;showChart.Checked=true;extra.Visible=views.SelectedIndex!=0;productField.Visible=views.SelectedIndex==2;dimensionField.Visible=views.SelectedIndex!=0;MarkMode();await LoadDimensionsAsync();if(!IsDisposed)await RefreshAsync();};
+        views.SelectedIndexChanged+=async(_,_)=>{if(views.SelectedTab is null)return;if(views.SelectedIndex==2){if(!focusingProduct)await ShowProductsAsync();return;}views.SelectedTab.Controls.Add(panel);grouping.SelectedIndex=views.SelectedIndex;chart.Kind=views.SelectedIndex==0?InsightKind.Line:InsightKind.Bars;showChart.Checked=true;extra.Visible=views.SelectedIndex!=0;productField.Visible=views.SelectedIndex==2;dimensionField.Visible=views.SelectedIndex!=0;MarkMode();await LoadDimensionsAsync();if(!IsDisposed)await RefreshAsync();};
         productLevel.SelectedIndexChanged+=async(_,_)=>{await LoadDimensionsAsync();if(!IsDisposed)Status.Text="Đã đổi cấp sản phẩm. Chọn Áp dụng để cập nhật.";};
         showChart.CheckedChanged+=(_,_)=>{chart.Visible=showChart.Checked;grid.Visible=!showChart.Checked;if(showChart.Checked){chart.SelectRow(binding.Position);chart.BringToFront();}Ui.Pulse(dataHost);};
         chart.RowSelected+=index=>{if(index>=0&&index<binding.Count)binding.Position=index;};chart.RowActivated+=Drill;
@@ -78,13 +82,31 @@ internal sealed class ReportsView : PageView
             column.FillWeight=column.Name switch{"DimensionName"=>40,"Period"=>25,"TotalVnd"=>30,_=>15};column.DefaultCellStyle.Alignment=column.Name.EndsWith("Vnd")?DataGridViewContentAlignment.MiddleRight:column.Name is "InvoiceCount" or "Quantity"?DataGridViewContentAlignment.MiddleCenter:DataGridViewContentAlignment.MiddleLeft;
         }
     }
+    // "Theo sản phẩm" has its own page: rankings by period with a grouped chart, on the same statistics read.
+    private async Task ShowProductsAsync()
+    {
+        products??=new ProductStatsPanel(Api,drillDown);if(products.Parent!=views.TabPages[2])views.TabPages[2].Controls.Add(products);export.Enabled=true;await products.RefreshAsync();
+    }
+    internal async Task ShowProductAsync(string productId,int year)
+    {
+        products??=new ProductStatsPanel(Api,drillDown);if(products.Parent!=views.TabPages[2])views.TabPages[2].Controls.Add(products);export.Enabled=true;
+        focusingProduct=true;try{views.SelectedIndex=2;}finally{focusingProduct=false;}
+        await products.FocusProductAsync(productId,year);
+    }
+    internal async Task ShowPeriodAsync(DateTime first,DateTime last,string chosen)
+    {
+        if(views.SelectedIndex==2)views.SelectedIndex=0;
+        from.Value=first;to.Value=last;for(var i=0;i<metric.Items.Count;i++)if(metric.Items[i] is Choice c&&c.Value==chosen){metric.SelectedIndex=i;break;}
+        await RefreshAsync();
+    }
     private ReportRequest Request()=>new(){Query=new InvoiceQuery{FromInclusive=from.Value.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),ToExclusive=to.Value.Date.AddDays(1).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),Filter=filter},GroupBy=Ui.Selected(grouping),Granularity=Ui.Selected(granularity),Metric=Ui.Selected(metric),DimensionId=string.IsNullOrEmpty(Ui.Selected(dimension))?null:Ui.Selected(dimension),ProductLevel=Ui.Selected(productLevel)};
     public override async Task RefreshAsync()
     {
+        if(views.SelectedIndex==2){await ShowProductsAsync();return;}
         Deactivate();if(!dimensionsLoaded){await LoadDimensionsAsync();if(IsDisposed||Parent is null)return;}
         if(from.Value.Date>to.Value.Date){Status.Text="Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.";Status.ForeColor=Ui.Danger;to.Focus();return;}
         var request=Request();var label=(metric.SelectedItem as Choice)?.Label??request.Metric;
-        await LoadLatestAsync(token=>Api.PostAsync<InvoiceStatisticsResult>("api/admin/reports/invoices",request,token),data=>{var position=binding.Position;result=data;loadedRequest=request;loadedProductLevel=request.ProductLevel;binding.DataSource=data.Rows;if(position>=0&&position<data.Rows.Count)binding.Position=position;ConfigureColumns();total.Text=$"{label} · {Ui.Money(data.TotalVnd)}";chart.SetData(data,label);if(showChart.Checked)chart.SelectRow(binding.Position);export.Enabled=true;Status.Text=data.Rows.Count==0?"Không có dữ liệu trong kỳ.":"";});
+        await LoadLatestAsync(token=>Api.PostAsync<InvoiceStatisticsResult>("api/admin/reports/invoices",request,token),data=>{var position=binding.Position;result=data;loadedRequest=request;loadedProductLevel=request.ProductLevel;binding.DataSource=data.Rows;if(position>=0&&position<data.Rows.Count)binding.Position=position;ConfigureColumns();total.Text=$"{label} · {Ui.Money(data.TotalVnd)}";chart.SetData(data,label);if(showChart.Checked)chart.SelectRow(binding.Position);export.Enabled=true;drillHint.Text=DrillHint(data);Status.Text=data.Rows.Count==0?"Không có dữ liệu trong kỳ.":"";});
     }
     private async Task AdvancedAsync()
     {
@@ -100,25 +122,33 @@ internal sealed class ReportsView : PageView
     }
     private void ShowReportInfo()
     {
+        if(views.SelectedIndex==2){products?.ShowInfo();return;}
         if(loadedRequest is not {} request||result is null)return;
         Ui.ShowInformation(FindForm(),"Thông tin báo cáo",$"{MetricDefinition(request.Metric)}.\n\nKỳ: {request.Query.FromInclusive} → trước {request.Query.ToExclusive} (giờ Việt Nam).\n{FilterDialog.Describe(request.Query.Filter)}.\n\n{result.Rows.Count} dòng · Dữ liệu đọc lúc {Ui.VietDate(result.ReadAt)}.\nSố dư mua hàng là nguồn thanh toán; các cột kiểm tra tiền thu có trong Cột hiển thị.");
     }
     private async Task ExportAsync()
     {
+        if(views.SelectedIndex==2&&products is not null){await products.ExportAsync(export);return;}
         if(loadedRequest is not {} r||result is null)return;using var busy=Ui.Busy(export,"Đang xuất…");await ExportFlow.RunAsync(FindForm()!,Api,new ExportRequest{Kind="report",Formats=["xlsx","pdf"],Query=r.Query,GroupBy=r.GroupBy,Granularity=r.Granularity,Metric=r.Metric,DimensionId=r.DimensionId,ProductLevel=r.ProductLevel},$"{r.Query.FromInclusive} → trước {r.Query.ToExclusive} · Tổng đang xem {Ui.Money(result.TotalVnd)}.");
     }
     private void Drill()
     {
+        if(views.SelectedIndex==2){products?.OpenSelected();return;}
         if(binding.Current is not InvoiceStatisticDto row||result is null)return;
         if(result.Metric!="issued"){Status.Text="Mở hóa đơn nguồn áp dụng cho chỉ tiêu giá trị phát hành.";return;}
         if(result.GroupBy=="product"&&loadedProductLevel=="sku"){Status.Text="Chọn cấp Mẫu sản phẩm trong Thêm bộ lọc để mở tập hóa đơn nguồn.";return;}
         var start=DateTime.TryParse(row.Period,CultureInfo.InvariantCulture,DateTimeStyles.None,out var date)?date:from.Value.Date;var end=result.Granularity=="year"?start.AddYears(1):start.AddMonths(result.Granularity=="quarter"?3:1);
         FilterNode? rowFilter=result.GroupBy=="staff"&&row.DimensionId is not null?new InvoiceRuleFilter("responsibleStaffId","=",JsonSerializer.SerializeToElement(row.DimensionId)):result.GroupBy=="product"&&Guid.TryParse(row.DimensionId,out var product)?new InvoiceProductFilter(product,"contains"):null;
         var currentFilter=loadedRequest?.Query.Filter;if(currentFilter is not null&&rowFilter is not null)rowFilter=new InvoiceGroupFilter("AND",[currentFilter,rowFilter]);else rowFilter??=currentFilter;
+        // The statistics read counts an order staff member's own invoices only (responsible_staff_id); the invoice list reads more,
+        // so the source list carries that condition too, or it would not add up to the figure it was opened from (F17).
+        if(Api.Actor is {Role:"order_staff"} me&&result.GroupBy!="staff"){FilterNode mine=new InvoiceRuleFilter("responsibleStaffId","=",JsonSerializer.SerializeToElement(me.Id));rowFilter=rowFilter is null?mine:new InvoiceGroupFilter("AND",[mine,rowFilter]);}
         var lower=new DateTimeOffset(DateTime.SpecifyKind(start,DateTimeKind.Unspecified),TimeSpan.FromHours(7));var upper=new DateTimeOffset(DateTime.SpecifyKind(end,DateTimeKind.Unspecified),TimeSpan.FromHours(7));var reportFrom=DateTimeOffset.Parse(result.FromInclusive,CultureInfo.InvariantCulture);var reportTo=DateTimeOffset.Parse(result.ToExclusive,CultureInfo.InvariantCulture);if(lower<reportFrom)lower=reportFrom;if(upper>reportTo)upper=reportTo;
         drillDown(new InvoiceQuery{Filter=rowFilter,FromInclusive=lower.ToString("yyyy-MM-ddTHH:mm:ss.ffffffzzz",CultureInfo.InvariantCulture),ToExclusive=upper.ToString("yyyy-MM-ddTHH:mm:ss.ffffffzzz",CultureInfo.InvariantCulture)});
     }
     protected override void Dispose(bool disposing){if(disposing){var active=dimensionsCancellation;dimensionsCancellation=null;active?.Cancel();active?.Dispose();grouping.Dispose();showChart.Dispose();binding.Dispose();}base.Dispose(disposing);}
+    // Says on the page, before anyone tries, whether a figure opens its invoices and with which scope.
+    private string DrillHint(InvoiceStatisticsResult data)=>data.Metric!="issued"?"Mở hóa đơn nguồn chỉ có ở chỉ tiêu Giá trị hóa đơn: chỉ tiêu này tính theo ngày chứng từ giảm hoặc ngày giao dịch.":data.GroupBy=="product"&&loadedProductLevel=="sku"?"Chọn cấp Mẫu sản phẩm để mở hóa đơn nguồn.":"Bấm đúp một kỳ để mở hóa đơn của kỳ đó"+(Api.Actor?.Role=="order_staff"?" · chỉ hóa đơn do tôi phụ trách":"")+".";
     private static string MetricDefinition(string metric)=>metric switch{"adjustments"=>"Điều chỉnh giảm theo ngày chứng từ giảm, không viết lại kỳ phát hành gốc","net"=>"Ròng phát sinh kỳ = phát hành trong kỳ trừ điều chỉnh trong kỳ; có thể âm","receipts"=>"Tiền đã thu theo giao dịch hoàn tất; tách tiền mô phỏng và số dư mua hàng","refunds"=>"Tiền đã hoàn theo giao dịch hoàn tất, khác chứng từ điều chỉnh",_=>"Giá trị hóa đơn phát hành theo ngày hóa đơn; sản phẩm tính riêng giá trị dòng"};
 }
 

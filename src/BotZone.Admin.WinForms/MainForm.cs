@@ -41,7 +41,7 @@ internal sealed class MainForm : Form
         navigation.SizeChanged+=(_,_)=>ResizeNavigation();Resize+=(_,_)=>ResizeNavigation();Shown+=(_,_)=>ResizeNavigation();quick.SelectionChangeCommitted+=async(_,_)=>{if(!building&&quick.SelectedItem is Choice c)await NavigateAsync(c.Value);};
         if(initializeOnShow)Shown+=async(_,_)=>await NavigateAsync(actor.Role=="order_staff"?"orders":"overview");
         KeyDown+=async(_,e)=>{if(e.Control&&e.KeyCode==Keys.K){e.SuppressKeyPress=true;quick.Focus();quick.DroppedDown=true;}else if(e.KeyCode==Keys.F5&&CurrentPage is not null&&CurrentPage.CanLeave()){e.Handled=true;await CurrentPage.RefreshAsync();}};
-        FormClosing+=async(_,e)=>{if(loggedOut)return;e.Cancel=true;if(closing)return;if(pages.Values.Any(p=>p.HasPendingWrite)&&MessageBox.Show(this,"Một thao tác ghi đang chờ kết quả. Đóng ứng dụng không hủy giao dịch tại máy chủ. Hãy đối chiếu hồ sơ khi mở lại. Tiếp tục đóng?","Thao tác đang xử lý",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;if(pages.Values.Any(p=>!p.CanLeave()))return;closing=true;navigationCancellation?.Cancel();foreach(var page in pages.Values)page.Deactivate();connection.Text="Đang kết thúc phiên…";try{await api.LogoutAsync();}catch(Exception ex){connection.Text=Ui.Error(ex);}finally{loggedOut=true;Close();}};
+        FormClosing+=async(_,e)=>{if(loggedOut)return;e.Cancel=true;if(closing)return;if(pages.Values.Any(p=>p.HasPendingWrite)&&MessageBox.Show(this,"Một thao tác ghi đang chờ kết quả. Đóng ứng dụng không hủy giao dịch tại máy chủ. Hãy đối chiếu hồ sơ khi mở lại. Tiếp tục đóng?","Thao tác đang xử lý",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;if(pages.Values.Any(p=>!p.CanClose()))return;closing=true;navigationCancellation?.Cancel();foreach(var page in pages.Values)page.Deactivate();connection.Text="Đang kết thúc phiên…";try{await api.LogoutAsync();}catch(Exception ex){connection.Text=Ui.Error(ex);}finally{loggedOut=true;Close();}};
     }
     private void BuildNavigation()
     {
@@ -61,7 +61,9 @@ internal sealed class MainForm : Form
         }
         var logout=(BzButton)Ui.Button("Đăng xuất",(_,_)=>Close());logout.Navigation=true;logout.IconKey="logout";logout.MinimumSize=new Size(0,36);logout.AutoSize=false;logout.Height=40;logout.Tag="Đăng xuất";logout.AccessibleName="Đăng xuất";sideFooter.Controls.Add(logout);tips.SetToolTip(logout,"Đăng xuất");identity.Text=actor.Name+" · "+RoleLabel(actor.Role);building=false;ResizeNavigation();
     }
-    internal async Task NavigateAsync(string key,InvoiceQuery? query=null)
+    internal Task NavigateAsync(string key,InvoiceQuery? query=null) => NavigateCoreAsync(key, query);
+
+    private async Task NavigateCoreAsync(string key, InvoiceQuery? query, string? queueState = null)
     {
         if(CurrentPage?.CanLeave()==false)return;
         var requested=Modules.FirstOrDefault(x=>x.Key==key);if(requested is null||!requested.Roles.Contains(actor.Role))throw new ApiException(403,"FORBIDDEN","Bạn không có quyền mở module này.");
@@ -73,17 +75,49 @@ internal sealed class MainForm : Form
             if(fresh.Role!=actor.Role){actor=fresh;foreach(var p in pages.Values)p.Dispose();pages.Clear();CurrentPage=null;BuildNavigation();}
             if(!requested.Roles.Contains(actor.Role))throw new ApiException(403,"FORBIDDEN","Quyền đã thay đổi. Bạn không được mở module này.");
             CurrentPage?.Deactivate();content.Controls.Clear();
-            if(query is not null&&pages.Remove(key,out var previous))previous.Dispose();
+            if((query is not null || queueState is not null) && pages.Remove(key,out var previous))previous.Dispose();
             if(!pages.TryGetValue(key,out var page))
             {
-                page=key switch{"invoices"=>new InvoicesView(api,query),"reports"=>new ReportsView(api,q=>{_=NavigateAsync("invoices",q);}),"operational_reports"=>new OperationalReportsView(api,actor),"orders"=>new OrdersView(api),"landing"=>new LandingView(api,actor),"overview" when actor.Role=="content_staff"=>new ContentHomeView(api,k=>{_=NavigateAsync(k);},async section=>{await NavigateAsync("landing");if(CurrentPage is LandingView landing)landing.SelectSection(section);}),"settings"=>new SettingsView(api),"overview"=>new OverviewView(api,actor,k=>{_=NavigateAsync(k);},async state=>{await NavigateAsync("orders");if(CurrentPage is OrdersView orders)orders.SetState(state);}),_=>new ModuleView(api,actor,key)};pages[key]=page;
+                page=key switch{
+                    "overview" when actor.Role=="warehouse_staff"=>new WarehouseHomeView(api,actor,OpenRecordAsync,filter=>{_=OpenInventoryAsync(filter);}),
+                    "overview" when actor.Role=="order_staff"=>new OrderQueueView(api,OpenOrdersAsync),
+                    "orders" when actor.Role is "owner" or "order_staff" && queueState is {Length:>0}=>new OrdersView(api,queueState),
+                    "invoices"=>new InvoicesView(api,query),"reports"=>new ReportsView(api,q=>{_=NavigateAsync("invoices",q);}),"operational_reports"=>new OperationalReportsView(api,actor,(product,year)=>{_=OpenProductPeriodsAsync(product,year);},OpenRecordAsync),"orders"=>new OrdersView(api),"landing"=>new LandingView(api,actor),"overview" when actor.Role=="content_staff"=>new ContentHomeView(api,k=>{_=NavigateAsync(k);},async section=>{await NavigateAsync("landing");if(CurrentPage is LandingView landing)landing.SelectSection(section);}),"settings"=>new SettingsView(api),"promotions"=>new PromotionsView(api,actor),"inventory"=>new InventoryView(api,actor,k=>{_=NavigateAsync(k);},OpenRecordAsync),"stock_adjustments"=>new StockCountsView(api,actor,k=>{_=NavigateAsync(k);},(variant,lot)=>{_=OpenInventoryAsync("all",variant,lot);}),"payments"=>new PaymentsView(api,actor,k=>{_=NavigateAsync(k);},id=>OpenRecordAsync("orders",id),id=>OpenRecordAsync("refunds",id)),"refunds"=>new RefundsView(api,actor,OpenRecordAsync,OpenPaymentAsync),"returns"=>new ReturnsView(api,actor,k=>{_=NavigateAsync(k);},OpenRecordAsync),"warranty"=>new CareView(api,actor,OpenRecordAsync),"trade_ins"=>new TradeInView(api,actor,OpenRecordAsync),"purchases"=>new PurchasesView(api,actor,(variant,lot)=>{_=OpenInventoryAsync("all",variant,lot);}),"overview"=>new OverviewView(api,q=>{_=NavigateAsync("invoices",q);},(first,last,metric)=>{_=OpenReportAsync(first,last,metric);},state=>{_=OpenOrdersAsync(state,null);},OpenRecordAsync,(filter,id)=>{_=OpenInventoryAsync(filter,id);}),"catalogue"=>new ProductsView(api,actor,variant=>{_=OpenInventoryAsync("all",variant);}),_=>new ModuleView(api,actor,key)};pages[key]=page;
+                if(page is OrdersView ordersPage&&actor.Role is "owner" or "order_staff")ordersPage.OpenPayment=OpenPaymentAsync;
             }
             CurrentPage=page;currentKey=key;heading.Text=RoleLabel(actor.Role)+"  /  "+requested.Title;page.Dock=DockStyle.Fill;content.Controls.Add(page);SelectNav(key);Ui.Pulse(content);connection.Text="Đã kết nối";
-            if(!page.HasLoaded||page.HasLoadError)await page.RefreshAsync();
+            if(!page.HasLoaded||page.HasLoadError||page is OverviewView or OrderQueueView or WarehouseHomeView or InventoryView or StockCountsView or PaymentsView or ReturnsView or CareView or TradeInView or PurchasesView or ProductsView or OrdersView { NeedsQueueLoad: true })await page.RefreshAsync();
         }
         catch(OperationCanceledException){}
         catch(Exception ex){if(generation!=navigationGeneration||IsDisposed)return;connection.Text=Ui.Error(ex);SelectNav(currentKey);if(!showNavigationErrors)throw;}
         finally{if(generation==navigationGeneration&&!IsDisposed){loading.IsBusy=false;loading.Text="";}}
+    }
+    private async Task OpenOrdersAsync(string state,string? id)
+    {
+        await NavigateCoreAsync("orders",null,state);if(!IsDisposed&&id is not null&&currentKey=="orders"&&CurrentPage is OrdersView orders)await orders.OpenOrder(id);
+    }
+    // From an order: the payments page, on the attempt (or the order itself) that can take this order's money.
+    private async Task OpenPaymentAsync(string orderId)
+    {
+        await NavigateAsync("payments");if(!IsDisposed&&currentKey=="payments"&&CurrentPage is PaymentsView payments)await payments.FocusOrderAsync(orderId);
+    }
+    private async Task OpenReportAsync(DateTime first,DateTime last,string metric)
+    {
+        await NavigateAsync("reports");if(!IsDisposed&&CurrentPage is ReportsView report)await report.ShowPeriodAsync(first,last,metric);
+    }
+    // From the best sellers of 18: the product tab of 17 with that product picked, ranked like 18 (quantity after returns).
+    private async Task OpenProductPeriodsAsync(string productId,int year)
+    {
+        await NavigateAsync("reports");if(!IsDisposed&&currentKey=="reports"&&CurrentPage is ReportsView report)await report.ShowProductAsync(productId,year);
+    }
+    private async Task OpenInventoryAsync(string filter,string variantId="",string lotId="")
+    {
+        await NavigateAsync("inventory");if(!IsDisposed&&CurrentPage is InventoryView inventory)inventory.Reveal(variantId,filter,lotId);
+    }
+    private async Task OpenRecordAsync(string module,string id)
+    {
+        await NavigateAsync(module);if(IsDisposed||currentKey!=module)return;
+        if(CurrentPage is ModuleView records)await records.FocusRecordAsync(id);else if(CurrentPage is StockCountsView counts)await counts.FocusAsync(id);else if(CurrentPage is PaymentsView payments)await payments.FocusAsync(id);else if(CurrentPage is ReturnsView returns)await returns.FocusAsync(id);else if(CurrentPage is RefundsView refunds)await refunds.FocusAsync(id);else if(CurrentPage is CareView care)await care.FocusAsync(id);else if(CurrentPage is TradeInView trades)await trades.FocusAsync(id);else if(CurrentPage is PurchasesView purchases)await purchases.FocusAsync(id);else if(CurrentPage is ProductsView products)await products.FocusAsync(id);else if(CurrentPage is PromotionsView promotions)await promotions.FocusAsync(id);else if(CurrentPage is OrdersView orders)await orders.OpenOrder(id);
     }
     private void SessionExpired(object? sender,EventArgs e)
     {

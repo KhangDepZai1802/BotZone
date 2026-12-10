@@ -1,87 +1,451 @@
+using System.Globalization;
 using System.Text.Json;
 using BotZone.Contracts;
 
 namespace BotZone.Admin.WinForms;
 
-internal sealed class OverviewView : PageView
+// Home of the owner: what needs a decision first, then money of the period, orders in progress and low stock.
+internal sealed class OverviewView : WorkspacePage
 {
-    private readonly Actor actor;
-    private readonly Action<string> navigate;
-    private readonly Action<string>? openOrders;
-    private readonly TableLayoutPanel metrics = new() { Dock=DockStyle.Top,ColumnCount=3,RowCount=1 };
-    private readonly TableLayoutPanel visuals = new() { Dock=DockStyle.Top,ColumnCount=2,RowCount=1 };
-    private readonly InsightChart distribution = new() { Dock=DockStyle.Fill,Kind=InsightKind.Donut,Margin=new Padding(0,0,12,12),Name="orderDistribution" };
-    private readonly InsightChart stock = new() { Dock=DockStyle.Fill,Margin=new Padding(0,0,0,12),Name="lowStockChart" };
-    private readonly FlowLayoutPanel nextWork = Ui.Bar();
-    private readonly TableLayoutPanel body = new() { Dock=DockStyle.Top,AutoSize=true,ColumnCount=1,RowCount=5 };
-    private readonly DateTimePicker from=new BzDateTimePicker(){Format=DateTimePickerFormat.Custom,CustomFormat="dd/MM/yyyy",Width=180},to=new BzDateTimePicker(){Format=DateTimePickerFormat.Custom,CustomFormat="dd/MM/yyyy",Width=180};
-    private readonly Label period = Ui.Label("");
-    private OverviewMetric[] metricDetails=[];
-    private string metricPeriod="";
-    private int selectedOrder;
-    public OverviewView(ApiClient api,Actor actor,Action<string> navigate,Action<string>? openOrders=null):base(api)
+    private sealed record Decision(string Kind, string Module, string Id, string Code, string Content, string Detail, string Amount, Tone Tone, string By, DateTimeOffset? Since);
+    private sealed class Box<T>(T value) { internal T Value => value; }
+    private static readonly (string State, string Title, string Detail)[] Stages =
+    [
+        ("pending", "Chờ xác nhận", "đơn mới"),
+        ("reconciliation", "Kiểm tra thanh toán", "tiền chưa khớp"),
+        ("confirmed", "Chờ kho bàn giao", "đang chuẩn bị"),
+        ("handed_off", "Đã bàn giao", "đang giao khách")
+    ];
+    private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
+    private readonly Action<InvoiceQuery> openInvoices;
+    private readonly Action<DateTime, DateTime, string> openReport;
+    private readonly Action<string> openOrders;
+    private readonly Func<string, string, Task> openRecord;
+    private readonly Action<string, string> openInventory;
+    private readonly SegmentTabs periods = new() { Name = "periodTabs" };
+    private readonly Button choosePeriod, refresh;
+    private readonly ScrollArea scroll = new(Ui.Paper) { Name = "overviewScroll" };
+    private readonly StatStrip stats = new() { Name = "ownerFigures" };
+    private readonly StatTile issued, adjusted, net, waiting;
+    private readonly Card decisionCard = new() { Title = "Cần quyết định", Name = "decisionCard" };
+    private readonly KitGrid decisions = new("decisionList", "Việc cần chủ cửa hàng quyết định", openOnClick: true, height: 52);
+    private readonly Notice partial = new("decisionNotice");
+    private readonly EmptyPanel empty = new("decisionEmpty");
+    private readonly Card chartCard = new() { Title = "Giá trị hóa đơn", Name = "chartCard", BodyInset = 4 };
+    private readonly TrendChart chart = new() { Name = "invoiceTrend" };
+    private readonly Card stockCard = new() { Title = "Sắp hết hàng", Name = "stockCard" };
+    private readonly KitGrid stock = new("lowStockList", "Sản phẩm sắp hết hàng", headers: false, openOnClick: true, height: 50);
+    private readonly EmptyPanel stockEmpty = new("lowStockEmpty");
+    private readonly Card orderCard = new() { Title = "Đơn hàng đang xử lý", Name = "orderCard", BodyInset = 6 };
+    private readonly Pipeline pipeline = new() { Name = "orderPipeline" };
+    private readonly Dictionary<string, StatTile> stages = [];
+    private DateTime from, to; // "to" is exclusive
+    private string period = "", periodName = "Tháng này";
+    private OverviewMetric[] metricDetails = [];
+    private bool disposing;
+
+    internal OverviewView(ApiClient api, Action<InvoiceQuery> openInvoices, Action<DateTime, DateTime, string> openReport, Action<string> openOrders, Func<string, string, Task> openRecord, Action<string, string> openInventory) : base(api, "Tổng quan cửa hàng")
     {
-        this.actor=actor;this.navigate=navigate;this.openOrders=openOrders;Dock=DockStyle.Fill;
-        var today=DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).Date;from.Value=new DateTime(today.Year,today.Month,1);to.Value=today.AddDays(1);
-        var owner=actor.Role=="owner";
-        for(var i=0;i<3;i++)metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/3));metrics.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        visuals.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,55));visuals.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,45));visuals.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        visuals.Controls.Add(distribution,0,0);visuals.Controls.Add(stock,1,0);
-        var dateActions=owner?Ui.Bar(period,Ui.Button("Đổi khoảng ngày",async(_,_)=>await ChoosePeriodAsync()),Ui.Button("Giải thích số liệu",async(_,_)=>{using var dialog=new OverviewMetricsDialog(metricDetails,metricPeriod);await dialog.ShowDialogAsync(FindForm()??(IWin32Window)this);})):Ui.Bar(period);
-        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));foreach(var c in new Control[]{dateActions,metrics,nextWork,visuals,Status}){body.RowStyles.Add(new RowStyle(SizeType.AutoSize));body.Controls.Add(c);}
-        var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true};scroll.Controls.Add(body);
-        Controls.Add(Ui.Vertical(Ui.PageHeader(owner?"Tình hình cửa hàng":"Công việc kho","Nhìn nhanh tình hình và mở việc cần làm.",Ui.Button(owner?"Xem báo cáo":"Mở tồn kho",(_,_)=>navigate(owner?"reports":"inventory"),true),Ui.Button("Làm mới",async(_,_)=>await RefreshAsync())),scroll));
-        distribution.RowSelected+=i=>selectedOrder=i;distribution.RowActivated+=()=>{if(owner&&distribution.Points.Count>selectedOrder)OpenOrders(distribution.Points[selectedOrder].Key??"");else navigate("purchases");};
-        stock.RowActivated+=()=>navigate("inventory");
-        SizeChanged+=(_,_)=>Adapt();Adapt();
+        (this.openInvoices, this.openReport, this.openOrders, this.openRecord, this.openInventory) = (openInvoices, openReport, openOrders, openRecord, openInventory);
+        refresh = AddAction(QuietRefresh(async (_, _) => await RefreshAsync()));
+        AddAction(Ui.Button("Xem báo cáo", (_, _) => openReport(from, to.AddDays(-1), "issued"), true)).Name = "openReports";
+        foreach (var (key, text) in new[] { ("7", "7 ngày"), ("30", "30 ngày"), ("month", "Tháng này") }) periods.Add(key, text);
+        periods.Select("month", false);
+        periods.Changed += async key => { SetPeriod(key); await RefreshAsync(); };
+        choosePeriod = Ui.Button("Đổi khoảng ngày", async (_, _) => await ChoosePeriodAsync());
+        choosePeriod.Name = "choosePeriod";
+        choosePeriod.Margin = Padding.Empty;
+
+        issued = stats.Add("openIssued", "Tổng hóa đơn phát hành", () => openInvoices(Window()));
+        issued.Short = "Hóa đơn phát hành";
+        adjusted = stats.Add("openAdjustments", "Điều chỉnh giảm", () => openReport(from, to.AddDays(-1), "adjustments"));
+        net = stats.Add("openNet", "Ròng phát sinh kỳ", () => openReport(from, to.AddDays(-1), "net"));
+        waiting = stats.Add("openDecisions", "Cần quyết định", () => { scroll.ToTop(); decisions.Focus(); });
+
+        decisions.AddColumn("Kind", "Loại việc", 31, 150);
+        decisions.AddColumn("Content", "Nội dung", 42, 150);
+        decisions.AddColumn("Amount", "Giá trị", 17, 122);
+        decisions.AddColumn("Wait", "Đã chờ", 10, 92, true);
+        decisions.AddColumn("Open", "", 3, 32, true, false);
+        decisions.RowOpened += async x => { if (x is Decision item) await openRecord(item.Module, item.Id); };
+        decisionCard.Controls.AddRange([partial, decisions, empty]);
+        decisionCard.Layout += (_, _) => ArrangeDecisions();
+
+        chartCard.SetBody(chart);
+        var explain = Kit.Plain("Giải thích số liệu", "Giải thích số liệu", async (_, _) => { using var dialog = new OverviewMetricsDialog(metricDetails, period); await dialog.ShowDialogAsync(FindForm() ?? (IWin32Window)this); });
+        explain.Name = "explainMetrics";
+        chartCard.SetAction(explain);
+        chart.AccessibleName = "Giá trị hóa đơn theo thời gian";
+        chart.Opened += point => { if (point.Value != 0 && point.Key.Split('|') is [var start, var end]) openInvoices(new InvoiceQuery { FromInclusive = start, ToExclusive = end, Lifecycle = "issued" }); };
+
+        stock.AddColumn("Product", "", 66, 130, sortable: false);
+        stock.AddColumn("Left", "", 34, 92, sortable: false);
+        stock.RowOpened += x => { if (x is string id) openInventory("low", id); };
+        var allStock = Kit.Plain("Xem kho", "Mở danh sách sắp hết hàng", (_, _) => openInventory("low", ""));
+        allStock.Name = "openLowStock";
+        stockCard.SetAction(allStock);
+        stockCard.Controls.AddRange([stock, stockEmpty]);
+        stockCard.Layout += (_, _) => { var area = new Rectangle(this.S(2), this.S(48), Math.Max(0, stockCard.Width - this.S(4)), Math.Max(0, stockCard.Height - this.S(56))); stock.Bounds = stockEmpty.Bounds = area; };
+
+        var allOrders = Kit.Plain("Tất cả đơn hàng", "Tất cả đơn hàng", (_, _) => openOrders(""));
+        allOrders.Name = "openOrders";
+        orderCard.SetAction(allOrders);
+        foreach (var (state, title, _) in Stages) stages[state] = pipeline.Add("openStage_" + state, title, () => openOrders(state));
+        orderCard.SetBody(pipeline);
+
+        scroll.Body.Controls.AddRange([stats, decisionCard, orderCard, chartCard, stockCard]);
+        Controls.AddRange([periods, choosePeriod, scroll]);
+        periods.BringToFront();
+        choosePeriod.BringToFront();
+        empty.Set("Đang tải việc cần quyết định…", "");
+        empty.Visible = true;
+        empty.BringToFront();
+        SetPeriod("month");
     }
-    private void OpenOrders(string state){if(openOrders is not null)openOrders(state);else navigate("orders");}
-    private void Adapt()
+
+    // ------------------------------------------------------------------ layout
+    protected override void Arrange(Rectangle area)
     {
-        var scale=DeviceDpi/96f;var compact=ClientSize.Width/scale<930;
-        metrics.Height=(int)((compact?112:144)*scale);visuals.Height=(int)((compact?630:330)*scale);
-        foreach(TableLayoutPanel card in metrics.Controls){card.Padding=new Padding((int)((compact?12:18)*scale));var value=card.Controls[1];var desired=compact?17f:22f;if(Math.Abs(value.Font.SizeInPoints-desired)>.1f){var old=value.Font;value.Font=new Font("Segoe UI Semibold",desired);old.Dispose();}card.Controls[2].Visible=!compact;card.RowStyles[0].Height=28*scale;card.RowStyles[2].Height=compact?0:36*scale;}
-        if(Controls[0] is TableLayoutPanel outer&&outer.Controls[0] is PageHeading heading)heading.CompactDescription(compact);
-        visuals.SuspendLayout();visuals.Controls.Remove(stock);visuals.RowStyles.Clear();visuals.ColumnStyles[0].Width=compact?100:55;visuals.ColumnStyles[1].Width=compact?0:45;
-        visuals.RowCount=compact?2:1;visuals.RowStyles.Add(new RowStyle(SizeType.Percent,compact?50:100));if(compact)visuals.RowStyles.Add(new RowStyle(SizeType.Percent,50));visuals.Controls.Add(stock,compact?0:1,compact?1:0);visuals.ResumeLayout();
-    }
-    public override Task RefreshAsync()=>LoadLatestAsync(async token=>
-    {
-        var overview=await Api.GetAsync<JsonElement>("api/admin/overview",token);var values=new List<InvoiceStatisticsResult>();JsonElement purchases=default;
-        if(actor.Role=="owner")foreach(var metric in new[]{"issued","adjustments","net"})values.Add(await Api.PostAsync<InvoiceStatisticsResult>("api/admin/reports/invoices",new ReportRequest{Metric=metric,Query=new(){FromInclusive=from.Value.Date.ToString("yyyy-MM-dd"),ToExclusive=to.Value.Date.ToString("yyyy-MM-dd")}},token));
-        else purchases=await Api.GetAsync<JsonElement>("api/admin/data/purchases?page=1&pageSize=20",token);
-        return(overview,values,purchases);
-    },data=>
-    {
-        foreach(Control c in metrics.Controls.Cast<Control>().ToArray())c.Dispose();foreach(Control c in nextWork.Controls.Cast<Control>().ToArray())c.Dispose();
-        var low=Ui.Rows(data.overview,"lowStock");var owner=actor.Role=="owner";
-        period.Text=owner?$"Số tiền trong kỳ {from.Value:dd/MM} – {to.Value.AddDays(-1):dd/MM/yyyy}":"Tình hình nhận hàng và tồn kho hiện tại";
-        var states=owner?Ui.Rows(data.overview,"orders").Select(x=>new InsightPoint(OrdersView.StateLabel(Ui.Text(x,"order_status")),InsightCards.Number(x,"count"),Ui.Text(x,"order_status"))).ToList():Ui.Rows(data.purchases).GroupBy(x=>Ui.Text(x,"status")).Select(g=>new InsightPoint(ModuleView.ValueLabel("status",g.Key),g.Count(),g.Key)).ToList();
-        distribution.Kind=owner?InsightKind.Donut:InsightKind.Bars;
-        distribution.SetPoints(states,owner?"Đơn hàng hiện tại · mọi thời điểm":"20 phiếu nhập gần đây",owner?"đơn":"phiếu");
-        stock.SetPoints(low.Select(x=>new InsightPoint(Ui.Text(x,"sku"),InsightCards.Number(x,"available"))),$"Hàng sắp hết · {low.Count} mã dưới 5 sản phẩm","sản phẩm");
-        if(owner)
+        var gap = this.S(Compact ? 8 : 12);
+        var narrow = this.Logical(area.Width) < 860;
+        var tabs = periods.PreferredWidth;
+        var pick = Kit.Fit(choosePeriod);
+        var line = this.S(36);
+        var top = area.Top;
+        if (narrow)
         {
-            string[] titles=["Giá trị hóa đơn","Đã điều chỉnh giảm","Còn lại sau điều chỉnh"],notes=["Hóa đơn phát hành trong kỳ","Chứng từ giảm phát sinh trong kỳ","Có thể âm nếu giảm của kỳ trước"];
-            for(var i=0;i<3;i++)metrics.Controls.Add(InsightCards.Metric(titles[i],Ui.Money(data.values[i].TotalVnd),notes[i]),i,0);
-            string[] explanations=["Giá trị các hóa đơn được phát hành trong kỳ đã chọn.","Số tiền giảm theo chứng từ điều chỉnh phát sinh trong kỳ.","Giá trị hóa đơn trừ khoản điều chỉnh giảm của kỳ. Có thể âm nếu điều chỉnh hóa đơn từ kỳ trước."];
-            metricDetails=data.values.Select((v,i)=>new OverviewMetric(titles[i],Ui.Money(v.TotalVnd),explanations[i])).ToArray();metricPeriod=period.Text;
-            nextWork.Controls.Add(Ui.Button("Tất cả đơn hàng",(_,_)=>OpenOrders("")));
-            foreach(var state in new[]{"pending","confirmed","reconciliation"}) {var count=states.FirstOrDefault(x=>x.Key==state)?.Value??0;if(count>0)nextWork.Controls.Add(Ui.Button($"{OrdersView.StateLabel(state)} · {count:N0}",(_,_)=>OpenOrders(state),state=="pending"));}
-            nextWork.Controls.Add(Ui.Button("Bổ sung hàng",(_,_)=>navigate("purchases")));
+            periods.SetBounds(area.Left, top, tabs, line);
+            choosePeriod.SetBounds(periods.Right + this.S(8), top + (line - pick.Height) / 2, pick.Width, pick.Height);
+            top += line + gap;
         }
         else
         {
-            metrics.Controls.Add(InsightCards.Metric("Phiếu đã tải",Ui.Rows(data.purchases).Count.ToString(),"20 phiếu gần đây nhất"),0,0);
-            metrics.Controls.Add(InsightCards.Metric("Cần bổ sung",low.Count.ToString(),"Mã hàng còn dưới 5 sản phẩm"),1,0);
-            metrics.Controls.Add(InsightCards.Metric("Đang nhận dở",states.Where(x=>x.Key=="part_received").Sum(x=>x.Value).ToString(),"Trong các phiếu đã tải"),2,0);
-            nextWork.Controls.AddRange([Ui.Button("Nhận hàng",(_,_)=>navigate("purchases"),true),Ui.Button("Bàn giao đơn",(_,_)=>navigate("orders")),Ui.Button("Kiểm kê",(_,_)=>navigate("stock_adjustments"))]);
+            choosePeriod.SetBounds(refresh.Left - this.S(16) - pick.Width, refresh.Top, pick.Width, pick.Height);
+            periods.SetBounds(choosePeriod.Left - this.S(8) - tabs, refresh.Top + (refresh.Height - line) / 2, tabs, line);
         }
-        Status.Text="Mũi tên chọn mục trong biểu đồ · Enter mở danh sách liên quan · Cập nhật "+DateTime.Now.ToString("HH:mm");Adapt();
-    });
+        // The thin scroll bar lives in the page margin, so the cards keep their full width.
+        scroll.SetBounds(area.Left, top, area.Width + this.S(14), Math.Max(this.S(80), area.Bottom - top));
+        var width = area.Width;
+        var strip = stats.PreferredHeight(Compact || narrow);
+        stats.SetBounds(0, 0, width, strip);
+        var y = strip + gap;
+        var room = scroll.Height - y;
+        var flow = this.S(126);
+        if (narrow)
+        {
+            Place(decisionCard, 0, width, Math.Max(this.S(260), room - this.S(40)));
+            Place(orderCard, 0, width, flow);
+            Place(chartCard, 0, width, this.S(280));
+            Place(stockCard, 0, width, this.S(56 + 50 * 4));
+            scroll.SetHeight(y - gap);
+            return;
+        }
+        var right = Math.Clamp((int)(width * .37), this.S(360), this.S(520));
+        var left = width - right - gap;
+        if (room >= this.S(430))
+        {
+            decisionCard.SetBounds(0, y, left, room - flow - gap);
+            orderCard.SetBounds(0, y + room - flow, left, flow);
+            var low = Math.Max(this.S(56 + 50 * 3), (int)(room * .42));
+            chartCard.SetBounds(left + gap, y, right, room - low - gap);
+            stockCard.SetBounds(left + gap, y + room - low, right, low);
+            scroll.SetHeight(scroll.Height);
+            return;
+        }
+        var first = Math.Max(this.S(220), room - gap - this.S(14)); // the next row of cards stays in sight
+        var second = this.S(56 + 50 * 2);
+        decisionCard.SetBounds(0, y, left, first);
+        chartCard.SetBounds(left + gap, y, right, first);
+        orderCard.SetBounds(0, y + first + gap, left, second);
+        stockCard.SetBounds(left + gap, y + first + gap, right, second);
+        scroll.SetHeight(y + first + gap + second);
+
+        void Place(Control control, int x, int w, int height) { control.SetBounds(x, y, w, height); y += height + gap; }
+    }
+    private void ArrangeDecisions()
+    {
+        var y = this.S(48);
+        var inner = Math.Max(60, decisionCard.Width - this.S(28));
+        var note = partial.Measure(inner);
+        if (note > 0) { partial.SetBounds(this.S(14), y, inner, note); y += note + this.S(6); }
+        decisions.Bounds = empty.Bounds = new Rectangle(this.S(2), y, Math.Max(0, decisionCard.Width - this.S(4)), Math.Max(0, decisionCard.Height - y - this.S(8)));
+        var logical = this.Logical(decisionCard.Width);
+        decisions.Columns["Wait"]!.Visible = logical >= 520;
+    }
+
+    // ------------------------------------------------------------------ period
+    private static DateTime Today => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).Date;
+    private static string Iso(DateTime day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private InvoiceQuery Window() => new() { FromInclusive = Iso(from), ToExclusive = Iso(to), Lifecycle = "issued" };
+    private void SetPeriod(string key)
+    {
+        (from, periodName) = Preset(key);
+        to = Today.AddDays(1);
+        Describe(null);
+    }
+    private static (DateTime From, string Name) Preset(string key) => key switch { "7" => (Today.AddDays(-6), "7 ngày gần đây"), "30" => (Today.AddDays(-29), "30 ngày gần đây"), _ => (new DateTime(Today.Year, Today.Month, 1), "Tháng này") };
+    private void Describe(DateTime? updated)
+    {
+        var last = to.AddDays(-1);
+        period = $"{periodName} ({(from.Year == last.Year ? from.ToString("dd/MM") : from.ToString("dd/MM/yyyy"))} – {last:dd/MM/yyyy})";
+        Subtitle = period + " · VND" + (updated is null ? "" : $" · Cập nhật {updated:HH:mm}");
+    }
     private async Task ChoosePeriodAsync()
     {
-        using var dialog=new OverviewPeriodDialog(from.Value,to.Value.AddDays(-1));
-        if(await dialog.ShowDialogAsync(FindForm()??(IWin32Window)this)==DialogResult.OK){from.Value=dialog.StartDate;to.Value=dialog.EndDate.AddDays(1);await RefreshAsync();}
+        using var dialog = new OverviewPeriodDialog(from, to.AddDays(-1));
+        if (await dialog.ShowDialogAsync(FindForm() ?? (IWin32Window)this) != DialogResult.OK) return;
+        from = dialog.StartDate;
+        to = dialog.EndDate.AddDays(1);
+        // A range that equals one of the tabs is shown as that tab.
+        if (to == Today.AddDays(1) && new[] { "month", "7", "30" }.FirstOrDefault(x => Preset(x).From == from) is { } key) { periods.Select(key, false); periodName = Preset(key).Name; }
+        else { periods.Clear(); periodName = "Tùy chọn"; }
+        Describe(null);
+        await RefreshAsync();
+    }
+
+    // ------------------------------------------------------------------ data
+    public override async Task RefreshAsync()
+    {
+        var (first, end) = (from, to);
+        await LoadLatestAsync(async token =>
+        {
+            var overview = Api.GetAsync<JsonElement>("api/admin/overview", token);
+            var money = MoneyAsync(first, end, token);
+            // Each secondary source may fail alone; a failed one is named on screen and never counted as zero.
+            Task<List<JsonElement>?> Part(string module, string q = "", int pages = 5) => Kit.Optional(() => Kit.AllRows(Api, module, q, pages, token));
+            var counts = Part("stock_adjustments", "requested");
+            var purchases = Part("purchases", "draft");
+            var returns = Part("returns", "inspected");
+            var trades = Part("trade_ins");
+            var warranty = Part("warranty", "replace");
+            var refunds = Part("refunds", "", 10);
+            var staff = Part("staff");
+            var catalogue = Part("catalogue");
+            var lookups = Kit.Optional(async () => new Box<JsonElement>(await Api.GetAsync<JsonElement>("api/admin/lookups", token)));
+            await Task.WhenAll(overview, money, counts, purchases, returns, trades, warranty, refunds, staff, catalogue, lookups);
+            var inspected = await returns;
+            var numbers = new Dictionary<string, string>();
+            foreach (var id in (inspected ?? []).Where(x => Ui.Text(x, "state") == "inspected").Select(x => Ui.Text(x, "order_id")).Distinct().Take(10))
+                if (await Kit.Optional(() => Kit.AllRows(Api, "orders", id, 1, token)) is { } found && found.FirstOrDefault(x => Ui.Text(x, "id") == id) is { ValueKind: JsonValueKind.Object } order) numbers[id] = Ui.Text(order, "order_no");
+            return (overview: await overview, money: await money, counts: await counts, purchases: await purchases, returns: inspected, trades: await trades, warranty: await warranty, refunds: await refunds, staff: await staff, catalogue: await catalogue, lookups: await lookups, numbers);
+        }, data =>
+        {
+            if ((first, end) != (from, to)) return;
+            BindMoney(data.money.issued, data.money.adjusted, data.money.net, data.money.invoices);
+            BindOrders(data.overview);
+            var products = (data.catalogue ?? []).DistinctBy(x => Ui.Text(x, "sku")).ToDictionary(x => Ui.Text(x, "sku"), x => Ui.Text(x, "name"));
+            BindStock(Ui.Rows(data.overview, "lowStock"), products);
+            BindDecisions(data.counts, data.purchases, data.returns, data.trades, data.warranty, data.refunds, data.staff, data.lookups?.Value, products, data.numbers);
+            Describe(DateTime.Now);
+            Status.ForeColor = Ui.Muted;
+            Status.Text = $"Số tiền theo kỳ đã chọn; việc cần quyết định, đơn hàng và tồn kho là tình hình hiện tại · Cập nhật {DateTime.Now:HH:mm} · F5 làm mới";
+            Rearrange();
+        });
+        if (HasLoadError && !HasLoaded && !IsDisposed)
+        {
+            empty.Set("Chưa tải được tổng quan", Status.Text, "Thử lại", async () => await RefreshAsync());
+            empty.Visible = true;
+            empty.BringToFront();
+            chart.Set([], "Chưa tải được số liệu hóa đơn.");
+            stockEmpty.Set("Chưa tải được tồn kho", "");
+            stockEmpty.Visible = true;
+            stockEmpty.BringToFront();
+        }
+    }
+    private async Task<(InvoiceStatisticsResult? issued, InvoiceStatisticsResult? adjusted, InvoiceStatisticsResult? net, List<InvoiceListItemDto>? invoices)> MoneyAsync(DateTime first, DateTime end, CancellationToken token)
+    {
+        var query = new InvoiceQuery { FromInclusive = Iso(first), ToExclusive = Iso(end) };
+        async Task<InvoiceStatisticsResult?> Total(string metric) => await Kit.Optional(() => Api.PostAsync<InvoiceStatisticsResult>("api/admin/reports/invoices", new ReportRequest { Metric = metric, Query = query }, token));
+        var sum = await Total("issued");
+        var less = await Total("adjustments");
+        var rest = await Total("net");
+        // The reports API groups by month at the finest, so short periods are grouped by day from the invoice list.
+        var daily = (end - first).TotalDays <= 62 ? await Kit.Optional(async () =>
+        {
+            var found = new List<InvoiceListItemDto>();
+            for (var page = 1; page <= 5; page++)
+            {
+                var batch = await Api.PostAsync<InvoiceListResult>("api/admin/invoices/search", query with { Lifecycle = "issued", Page = page, PageSize = 100 }, token);
+                found.AddRange(batch.Items);
+                if (found.Count >= batch.MatchedCount) return new Box<List<InvoiceListItemDto>?>(found);
+            }
+            return new Box<List<InvoiceListItemDto>?>(null);
+        }) : null;
+        return (sum, less, rest, daily?.Value);
+    }
+    private static decimal Amount(string? text) => decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : 0;
+    private void BindMoney(InvoiceStatisticsResult? sum, InvoiceStatisticsResult? less, InvoiceStatisticsResult? rest, List<InvoiceListItemDto>? invoices)
+    {
+        Show(issued, sum, sum is null ? "" : $"{Kit.N(sum.Rows.Sum(x => x.InvoiceCount))} hóa đơn trong kỳ", Tone.Neutral);
+        Show(adjusted, less, less is null ? "" : Amount(less.TotalVnd) == 0 ? "không có chứng từ giảm" : $"trên {Kit.N(less.Rows.Sum(x => x.InvoiceCount))} hóa đơn", Tone.Neutral);
+        Show(net, rest, "phát hành trừ điều chỉnh giảm", rest is not null && Amount(rest.TotalVnd) < 0 ? Tone.Bad : Tone.Neutral);
+        void Show(StatTile tile, InvoiceStatisticsResult? value, string detail, Tone tone) { if (value is null) tile.Set("—", "Không tải được · bấm Làm mới", Tone.Bad); else tile.Set(Ui.Money(value.TotalVnd), detail, tone); }
+        string Figure(InvoiceStatisticsResult? value) => value is null ? "Không tải được" : Ui.Money(value.TotalVnd);
+        metricDetails =
+        [
+            new("Tổng hóa đơn phát hành", Figure(sum), "Giá trị các hóa đơn được phát hành trong kỳ đã chọn."),
+            new("Điều chỉnh giảm", Figure(less), "Số tiền giảm theo chứng từ điều chỉnh phát sinh trong kỳ."),
+            new("Ròng phát sinh kỳ", Figure(rest), "Giá trị hóa đơn trừ khoản điều chỉnh giảm của kỳ. Có thể âm nếu điều chỉnh hóa đơn từ kỳ trước.")
+        ];
+        if (invoices is not null)
+        {
+            var days = invoices.Where(x => x.IssuedAt is not null).GroupBy(x => x.IssuedAt!.Value.ToOffset(TimeSpan.FromHours(7)).Date).ToDictionary(x => x.Key, x => (total: x.Sum(i => Amount(i.GrandTotalVnd)), count: x.Count()));
+            chart.Set(Enumerable.Range(0, (int)(to - from).TotalDays).Select(i => from.AddDays(i)).Select(day =>
+            {
+                var (total, count) = days.GetValueOrDefault(day);
+                return new TrendPoint(day.ToString("dd/MM"), char.ToUpper(day.ToString("dddd", Vi)[0], Vi) + day.ToString("dddd, dd/MM/yyyy", Vi)[1..], total, $"{Kit.N(count)} hóa đơn", Iso(day) + "|" + Iso(day.AddDays(1)));
+            }), "Chưa có hóa đơn phát hành trong kỳ này.");
+            chartCard.Title = "Giá trị hóa đơn theo ngày";
+        }
+        else if (sum is not null)
+        {
+            var months = sum.Rows.Select(x => (ok: DateTime.TryParse(x.Period, CultureInfo.InvariantCulture, DateTimeStyles.None, out var month), month, row: x)).Where(x => x.ok).OrderBy(x => x.month);
+            chart.Set(months.Select(x =>
+            {
+                var start = x.month < from ? from : x.month;
+                var end = x.month.AddMonths(1) > to ? to : x.month.AddMonths(1);
+                return new TrendPoint(x.month.ToString("MM/yyyy"), $"Tháng {x.month:MM/yyyy}", Amount(x.row.TotalVnd), $"{Kit.N(x.row.InvoiceCount)} hóa đơn", Iso(start) + "|" + Iso(end));
+            }), "Chưa có hóa đơn phát hành trong kỳ này.");
+            chartCard.Title = "Giá trị hóa đơn theo tháng";
+        }
+        else chart.Set([], "Không tải được số liệu hóa đơn. Bấm Làm mới để thử lại.");
+    }
+    private void BindOrders(JsonElement overview)
+    {
+        var counts = Ui.Rows(overview, "orders").ToDictionary(x => Ui.Text(x, "order_status"), x => Kit.Int(x, "count"));
+        foreach (var (state, _, detail) in Stages)
+        {
+            var number = counts.GetValueOrDefault(state);
+            stages[state].Set(Kit.N(number), number == 0 ? "không có đơn" : detail, number == 0 || state is "confirmed" or "handed_off" ? Tone.Neutral : state == "reconciliation" ? Tone.Bad : Tone.Accent);
+        }
+        pipeline.Invalidate();
+    }
+    private void BindStock(List<JsonElement> low, Dictionary<string, string> products)
+    {
+        stockCard.SetPill($"{Kit.N(low.Count)} mã dưới 5", low.Count > 0 ? Tone.Warn : Tone.Good);
+        stock.Fill(low.OrderBy(x => Amount(Ui.Text(x, "available"))).ThenBy(x => Ui.Text(x, "sku")).Select(x =>
+        {
+            var sku = Ui.Text(x, "sku");
+            var left = Amount(Ui.Text(x, "available"));
+            var name = products.GetValueOrDefault(sku) is { Length: > 0 } found ? found : sku;
+            return new KitRow(Ui.Text(x, "id"), Ui.Text(x, "id"), new KitCell(name, name == sku ? "" : sku, Bold: true), new KitCell(left <= 0 ? "Hết hàng" : "Còn " + Kit.N(left), Color: left <= 0 ? Ui.Danger : Ui.Ink, Meter: (float)left / 5f));
+        }).ToList());
+        stockEmpty.Visible = low.Count == 0;
+        if (low.Count == 0) { stockEmpty.Set("Tồn kho ổn", "Mọi sản phẩm đang bán còn từ 5 trở lên."); stockEmpty.BringToFront(); }
+    }
+    private void BindDecisions(List<JsonElement>? counts, List<JsonElement>? purchases, List<JsonElement>? returns, List<JsonElement>? trades, List<JsonElement>? warranty, List<JsonElement>? refunds, List<JsonElement>? staff, JsonElement? lookups, Dictionary<string, string> products, Dictionary<string, string> numbers)
+    {
+        if (disposing) return;
+        var people = (staff ?? []).DistinctBy(x => Ui.Text(x, "id")).ToDictionary(x => Ui.Text(x, "id"), x => Ui.Text(x, "name"));
+        string Person(string id) => id.Length == 0 ? "—" : people.GetValueOrDefault(id) is { Length: > 0 } name ? name : "Nhân viên kho";
+        var missing = new List<string>();
+        var items = new List<Decision>();
+        Each(counts, "kiểm kê", x => Ui.Text(x, "status") == "requested", x =>
+        {
+            var delta = Kit.Int(x, "quantity_delta");
+            var sku = Ui.Text(x, "sku");
+            Add("Duyệt kiểm kê", "stock_adjustments", x, "Phiếu " + Kit.ShortId(Ui.Text(x, "id")), products.GetValueOrDefault(sku) is { Length: > 0 } name ? name : sku, Ui.Text(x, "reason"), StockCount.Signed(delta) + " sản phẩm", delta < 0 ? Tone.Bad : Tone.Warn, Person(Ui.Text(x, "requested_by")));
+        });
+        Each(purchases, "nhập hàng", x => Ui.Text(x, "status") == "draft", x =>
+        {
+            var ordered = lookups is { } all ? Ui.Rows(all, "purchaseItems").Where(i => Ui.Text(i, "purchaseOrderId") == Ui.Text(x, "id")).Sum(i => Kit.Int(i, "quantity")) : 0;
+            Add("Duyệt phiếu nhập", "purchases", x, Ui.Text(x, "code"), Ui.Text(x, "supplier"), "Nhà cung cấp", ordered > 0 ? $"{Kit.N(ordered)} sản phẩm" : "—", Tone.Info, "—");
+        });
+        Each(returns, "trả hàng", x => Ui.Text(x, "state") == "inspected", x =>
+        {
+            var eligible = Inspection(x, out var condition);
+            var order = numbers.GetValueOrDefault(Ui.Text(x, "order_id")) is { Length: > 0 } number ? "Đơn " + number : "Đơn " + Kit.ShortId(Ui.Text(x, "order_id"));
+            Add("Duyệt trả hàng", "returns", x, "Trả hàng " + Kit.ShortId(Ui.Text(x, "id")), order, string.Join(" · ", new[] { ModuleView.ValueLabel("reason", Ui.Text(x, "reason")), condition }.Where(t => t.Length > 0)), eligible is null ? "—" : eligible == true ? "Đủ điều kiện" : "Không đủ điều kiện", eligible switch { true => Tone.Good, false => Tone.Bad, _ => Tone.Neutral }, Person(Ui.Text(x, "inspected_by")));
+        });
+        var quotes = lookups is { } found ? Ui.Rows(found, "tradeInQuotes").Where(x => Ui.Text(x, "status") == "awaiting_approval").Select(x => Ui.Text(x, "requestId")).ToHashSet() : null;
+        // A completed request can keep an older quote that was never approved.
+        Each(quotes is null ? null : trades, "thu cũ", x => quotes!.Contains(Ui.Text(x, "id")) && Ui.Text(x, "state") is not ("completed" or "cancelled" or "rejected" or "closed"), x =>
+            Add("Duyệt giá thu cũ", "trade_ins", x, "Thu cũ " + Kit.ShortId(Ui.Text(x, "id")), "Báo giá mới chờ duyệt", ModuleView.ValueLabel("reception_method", Ui.Text(x, "reception_method")), "—", Tone.Info, "—"));
+        // A swap the owner already approved is the warehouse's to hand over, unless nothing is left to swap in (D16).
+        Each(warranty, "bảo hành", x => Ui.Text(x, "state") == "replace" && (!CareCase.Flag(x, "approved") || Kit.Int(x, "available") <= 0), x =>
+        {
+            var care = new CareCase(x);
+            var by = Ui.Text(care.Last("unrepairable"), "by");
+            Add(care.Approved ? "Hoàn tiền Care" : "Duyệt đổi máy", "warranty", x, care.OrderNo, care.Product, care.Description, !CareCase.Current(x) ? "—" : care.OutOfStock ? "Hết máy để đổi" : $"Còn {Kit.N(care.Available)} máy", Tone.Warn, by.Length > 0 ? Person(by) : "Nhân viên kho");
+        });
+        // A failed try stops being work once the same credit note, or the same cancelled order, is refunded.
+        static string Case(JsonElement x) => Ui.Text(x, "order_id") + ":" + Ui.Text(x, "credit_note_id");
+        var paid = (refunds ?? []).Where(x => Ui.Text(x, "status") == "completed").Select(Case).ToHashSet();
+        Each(refunds, "hoàn tiền", x => Ui.Text(x, "status") == "failed" && !paid.Contains(Case(x)), x =>
+            Add("Hoàn tiền chưa xong", "refunds", x, "Hoàn tiền " + Kit.ShortId(Ui.Text(x, "id")), "Đơn " + Ui.Text(x, "order_no"), "Lần hoàn tiền trước bị lỗi", Ui.Money(Ui.Text(x, "amount_vnd")), Tone.Bad, Person(Ui.Text(x, "approved_by"))));
+
+        items = items.OrderBy(x => x.Since ?? DateTimeOffset.MaxValue).ToList();
+        decisions.Fill(items.Select(x => new KitRow(x.Module + ":" + x.Id, x,
+            new KitCell(x.Kind, x.Code, Bold: true), new KitCell(x.Content, x.By == "—" ? x.Detail : x.By + " · " + x.Detail), new KitCell(x.Amount, Color: x.Tone == Tone.Info ? null : Kit.Ink(x.Tone), Bold: true),
+            new KitCell(Kit.Waiting(x.Since) is { Length: > 0 } waited ? waited : "—", Color: Ui.Muted, Order: x.Since is null ? 0 : -x.Since.Value.ToUnixTimeSeconds()), new KitCell("›"))).ToList());
+        partial.Show(missing.Count == 0 ? "" : $"Chưa tải được: {string.Join(", ", missing)}. Danh sách có thể thiếu việc, hãy bấm Làm mới.", Tone.Warn);
+        decisionCard.SetPill(missing.Count > 0 ? $"{items.Count}+ việc" : items.Count == 0 ? "Đã xong" : $"{items.Count} việc", missing.Count > 0 ? Tone.Warn : items.Count == 0 ? Tone.Good : Tone.Accent);
+        decisionCard.Note = items.Count > 1 ? "Chờ lâu nhất ở trên" : "";
+        var oldest = items.FirstOrDefault(x => x.Since is not null);
+        if (missing.Count > 0) waiting.Set(items.Count > 0 ? Kit.N(items.Count) + "+" : "—", "Chưa tải đủ · bấm Làm mới", Tone.Bad);
+        else waiting.Set(Kit.N(items.Count), oldest is null ? "không có việc chờ" : "chờ lâu nhất " + Kit.Waiting(oldest.Since), items.Count > 0 ? Tone.Accent : Tone.Good);
+        empty.Visible = items.Count == 0;
+        if (items.Count == 0)
+        {
+            if (missing.Count > 0) empty.Set("Chưa tải được việc cần quyết định", "Bấm thử lại để tải đầy đủ.", "Thử lại", async () => await RefreshAsync());
+            else empty.Set("Không có việc chờ quyết định", "Đề nghị kiểm kê, phiếu nhập, trả hàng, thu cũ và bảo hành cần bạn duyệt sẽ hiện ở đây.");
+            empty.BringToFront();
+        }
+        ArrangeDecisions();
+
+        void Each(List<JsonElement>? rows, string label, Func<JsonElement, bool> match, Action<JsonElement> add)
+        {
+            if (rows is null) { missing.Add(label); return; }
+            foreach (var row in rows.Where(match)) add(row);
+        }
+        void Add(string kind, string module, JsonElement row, string code, string content, string detail, string amount, Tone tone, string by) => items.Add(new Decision(kind, module, Ui.Text(row, "id"), code, content, detail, amount, tone, by, Kit.When(row, "created_at")));
+    }
+    private static bool? Inspection(JsonElement row, out string condition)
+    {
+        condition = "";
+        try
+        {
+            if (!row.TryGetProperty("inspection_result", out var value)) return null;
+            using var parsed = value.ValueKind == JsonValueKind.String ? JsonDocument.Parse(value.GetString() ?? "{}") : null;
+            var result = parsed?.RootElement ?? value;
+            if (result.ValueKind != JsonValueKind.Object) return null;
+            condition = Ui.Text(result, "condition") switch { "new" => "Nguyên trạng", "opened" => "Đã mở hộp", "used" => "Đã sử dụng", "faulty" => "Lỗi", var other => other };
+            return result.TryGetProperty("eligible", out var eligible) ? eligible.ValueKind == JsonValueKind.True : null;
+        }
+        catch (JsonException) { return null; }
+    }
+    protected override void Dispose(bool managed) { if (managed) disposing = true; base.Dispose(managed); }
+
+    /// <summary>The steps an order goes through, in order. Each step opens its own list.</summary>
+    private sealed class Pipeline : Panel
+    {
+        private readonly List<StatTile> steps = [];
+        internal Pipeline() { DoubleBuffered = true; ResizeRedraw = true; BackColor = Ui.Surface; }
+        internal StatTile Add(string name, string caption, Action open)
+        {
+            var tile = new StatTile(name, caption);
+            tile.Click += (_, _) => open();
+            steps.Add(tile);
+            Controls.Add(tile);
+            return tile;
+        }
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            if (steps.Count == 0) return;
+            var between = this.S(14);
+            var width = (Width - between * (steps.Count - 1)) / (float)steps.Count;
+            for (var i = 0; i < steps.Count; i++)
+            {
+                steps[i].Compact = Height < this.S(88);
+                steps[i].SetBounds((int)(i * (width + between)), 0, (int)width, Height);
+            }
+            Invalidate();
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            foreach (var step in steps.Skip(1)) Kit.Chevron(e.Graphics, this, step.Left - this.S(5), Math.Min(Height / 2, this.S(42)), Ui.Muted);
+        }
     }
 }

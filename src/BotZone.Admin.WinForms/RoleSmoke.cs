@@ -15,10 +15,11 @@ internal static class RoleSmoke
             if(form.CurrentPage?.HasLoadError!=false)throw new InvalidOperationException(expectedRole+": "+form.CurrentPage?.StatusMessage);
             if(module=="landing")
             {
-                foreach(var controlName in new[]{"saveLanding","publishLanding","restoreLanding"})
+                foreach(var controlName in new[]{"saveLanding","publishLanding"})
                 {
                     var control=form.Controls.Find(controlName,true).Single();if(control.Enabled!=(expectedRole=="content_staff"))throw new InvalidOperationException(expectedRole+" CMS button has wrong enabled state: "+controlName);
                 }
+                var restore=form.Controls.Find("restoreLanding",true).Single();var canRestore=expectedRole=="content_staff"&&All(form).OfType<ListBox>().Single(x=>x.AccessibleName=="Phiên bản đã xuất bản").SelectedItem is not null;static IEnumerable<Control> All(Control root)=>root.Controls.Cast<Control>().SelectMany(x=>All(x).Prepend(x));if(restore.Enabled!=canRestore)throw new InvalidOperationException(expectedRole+" CMS restore must follow the role and the selected version.");
                 if(expectedRole=="content_staff"&&form.CurrentPage is LandingView landing)
                 {
                     var before=landing.CurrentRevision;((Button)form.Controls.Find("saveLanding",true).Single()).PerformClick();var deadline=DateTime.UtcNow.AddSeconds(15);

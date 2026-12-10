@@ -48,7 +48,7 @@ internal sealed class NativeCommandForm : Form
         }
         else if(sections.Count>1)
         {
-            formSections=Ui.Tabs();foreach(var section in sections){var page=new TabPage(section.Key);page.Controls.Add(FieldArea(section.Value));formSections.TabPages.Add(page);foreach(var item in controlSections.Where(x=>x.Value==section.Key))inputPages[item.Key]=page;}fields=formSections;Size=new Size(900,660);status.Text="Điền từng mục. Các trường có * là bắt buộc.";
+            formSections=Ui.Tabs();foreach(var section in sections){var page=new TabPage(section.Key.Replace("&","&&"));page.Controls.Add(FieldArea(section.Value));formSections.TabPages.Add(page);foreach(var item in controlSections.Where(x=>x.Value==section.Key))inputPages[item.Key]=page;}fields=formSections;Size=new Size(900,660);status.Text="Điền từng mục. Các trường có * là bắt buộc.";
         }
         else
         {
@@ -61,8 +61,18 @@ internal sealed class NativeCommandForm : Form
         buttons.FlowDirection=FlowDirection.RightToLeft;status.ForeColor=Ui.Muted;status.Font=new Font("Segoe UI",9.5f);status.Margin=new Padding(0,0,0,10);
         if(action.Command=="update_translation")buttons.Controls.Add(Ui.Button("Xuất bản",async(sender,_)=>{if(submitting)return;if(MessageBox.Show(this,"Xuất bản nội dung sản phẩm ở ngôn ngữ đang chọn?","Xuất bản sản phẩm",MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;SetPublication("published");using var busy=Ui.Busy((Control)sender!,"Đang xuất bản…");await SubmitAsync();}));
         var identity=Ui.Text(row,"order_no","code","sku","name","display_name","staff_code");
+        if (action.Command == "request_stock_adjustment")
+        {
+            identity = RecordPresentation.InventoryLotLabel(row);
+            Height = Math.Min(630, Screen.FromControl(this).WorkingArea.Height);
+            submit.Text = "&Gửi đề nghị";
+            submit.AccessibleName = "Gửi đề nghị";
+            status.Text = "Chủ cửa hàng sẽ duyệt đề nghị trước khi số lượng trong lô thay đổi.";
+        }
         var contextActions=new List<Control>();if(row.ValueKind==JsonValueKind.Object&&row.EnumerateObject().Any())contextActions.Add(Ui.Button("Xem hồ sơ",async(_,_)=>{using var detail=new RecordDetailForm(row,"Hồ sơ đang thao tác");await detail.ShowDialogAsync(this);}));
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4,Padding=new Padding(20),BackColor=Ui.Paper };panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));panel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); panel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));panel.Controls.Add(Ui.PageHeader(action.Label,identity,contextActions.ToArray()),0,0); panel.Controls.Add(fields, 0, 1); panel.Controls.Add(status, 0, 2); panel.Controls.Add(buttons, 0, 3);foreach(Control c in panel.Controls)c.Dock=DockStyle.Fill;Controls.Add(panel);
+        // A confirmation without fields starts on its own action; Enter must not open the record instead.
+        if(inputs.Count==0)Shown+=(_,_)=>{if(submit.Enabled)ActiveControl=submit;};
         FormClosing+=(_,e)=>{if(Completed)return;if(submitting){if(MessageBox.Show(this,"Thao tác đang gửi. Đóng cửa sổ không hủy giao dịch tại máy chủ. Sau đó hãy tải lại hồ sơ để kiểm tra kết quả.\n\nĐóng cửa sổ này?","Thao tác đang xử lý",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)e.Cancel=true;}else if(dirty&&MessageBox.Show(this,"Bỏ các thay đổi chưa gửi và đóng biểu mẫu?","Chưa lưu thay đổi",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)e.Cancel=true;};
         Ui.Prepare(this);
     }

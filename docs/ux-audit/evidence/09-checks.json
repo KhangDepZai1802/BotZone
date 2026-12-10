@@ -1,0 +1,266 @@
+{
+  "date": "2026-12-08",
+  "module": "09 Nhập hàng, kèm đường đọc phiếu nhập (D21), phần tìm lại số máy trùng (D22) và phiếu đã nhận đủ mà còn mở (D23)",
+  "database": "botzone_baseline_test_claude_ux",
+  "commitBaseline": "ab96df9 + thay đổi cục bộ chưa commit",
+  "assemblySha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037",
+  "uxChecksAssemblySha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037",
+  "publishedTo": "artifacts/admin/win-x64",
+  "publishedDllSha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037",
+  "publishedExeSha256": "485805A1391A33FD9ACAF62050AA1D822538103A8E121E34C218D536701D4268",
+  "testApi": {
+    "url": "http://127.0.0.1:18572",
+    "infrastructureDllSha256": "397561307B2AFDFA9E549D88BEA36EA8832581E456A9600A928C36A20E9F357E",
+    "sourceInfrastructureDllSha256": "397561307B2AFDFA9E549D88BEA36EA8832581E456A9600A928C36A20E9F357E",
+    "note": "DLL máy chủ của API thử trùng mã băm với bản build Release từ mã nguồn hiện tại, khi build từ đường dẫn c:\\… như lúc dựng API thử. Build từ C:\\… cho mã băm khác (BC4E9341…), vì chữ ổ đĩa đi vào đường dẫn PDB và vào tên kiểu do bộ sinh Regex tạo; 262 byte khác đều nằm ở hai chỗ đó. API 18574 chạy mã trước D21 (và trước D19), chỉ dùng để thử trang báo cần cập nhật API."
+  },
+  "dpi": 120,
+  "monitor": "1920x1080 (1536x864 logic ở 125%)",
+  "build": {
+    "solution": "Release --no-incremental",
+    "errors": 0,
+    "warnings": 0,
+    "uxChecksProject": "Release, 0 lỗi 0 cảnh báo, cùng DLL"
+  },
+  "uxChecks": [
+    {
+      "suite": "purchases",
+      "passed": true,
+      "checks": 50,
+      "failed": 0,
+      "loadedSha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037"
+    },
+    {
+      "suite": "trade-ins",
+      "passed": true,
+      "checks": 43,
+      "failed": 0,
+      "loadedSha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037"
+    },
+    {
+      "suite": "care",
+      "passed": true,
+      "checks": 43,
+      "failed": 0,
+      "loadedSha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037"
+    },
+    {
+      "suite": "lot-selection",
+      "passed": true,
+      "checks": 39,
+      "failed": 0,
+      "loadedSha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037"
+    },
+    {
+      "suite": "returns",
+      "passed": true,
+      "checks": 37,
+      "failed": 0,
+      "loadedSha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037"
+    },
+    {
+      "suite": "refunds",
+      "passed": true,
+      "checks": 21,
+      "failed": 0,
+      "loadedSha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037"
+    },
+    {
+      "suite": "payments",
+      "passed": true,
+      "checks": 17,
+      "failed": 0,
+      "loadedSha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037"
+    },
+    {
+      "suite": "stock-counts",
+      "passed": true,
+      "checks": 29,
+      "failed": 0,
+      "loadedSha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037"
+    },
+    {
+      "suite": "order-queue",
+      "passed": true,
+      "checks": 68,
+      "failed": 0,
+      "loadedSha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037"
+    },
+    {
+      "suite": "overview-dialogs",
+      "passed": true,
+      "checks": 31,
+      "failed": 0,
+      "loadedSha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037"
+    },
+    {
+      "suite": "products",
+      "passed": true,
+      "checks": 52,
+      "failed": 0,
+      "loadedSha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037"
+    },
+    {
+      "suite": "full",
+      "passed": true,
+      "checks": 343,
+      "failed": 0,
+      "loadedSha256": "DC7F014CFCEBC63ACA170F98EF701DC63D4D43CCAAE04A095108FDBA9AAD0037"
+    }
+  ],
+  "smoke": [
+    {
+      "mode": "default",
+      "passed": true,
+      "checks": 35
+    },
+    {
+      "mode": "redesign-only",
+      "passed": true,
+      "checks": 60
+    },
+    {
+      "mode": "roles-only",
+      "passed": true,
+      "checks": 16
+    },
+    {
+      "mode": "inventory-only",
+      "passed": true,
+      "checks": 13
+    }
+  ],
+  "mutationTests": [
+    {
+      "change": "Ngưỡng ẩn cột Hàng về lại 560 (trước khi sửa) và bỏ phần từ chối mã đã nhận ở lần trước của phiếu",
+      "result": "purchase-owner-1366-columns-fit và purchase-warehouse_staff-1366-columns-fit trượt (745 > 695 px), purchase-receipt-refuses-earlier-serial trượt (trang báo 'đã có trong kho' thay vì 'đã nhận ở lần nhận trước của phiếu này'); đã khôi phục mã và DLL của bộ kiểm"
+    },
+    {
+      "change": "Bỏ phần nhận ra phiếu đã nhận đủ mà còn mở (D23): PurchaseOrder.Unclosed luôn false (DLL C621D111…)",
+      "result": "47/49 (không đặt BOTZONE_OLD_API_URL nên thiếu kiểm API cũ): purchase-owner-received-but-open-flagged và purchase-warehouse_staff-received-but-open-flagged trượt; hai phiếu ghi '25 ngày · từ lần nhận cuối' và 'Phiếu đã đổi trạng thái. Bấm Làm mới.'. Đã khôi phục mã nguồn và DLL của bộ kiểm (DC7F014C…)"
+    }
+  ],
+  "regressionChecks": "BotZone.RegressionChecks Release: 6/6 PASS",
+  "uxChecksRetries": "Lượt đầu trên DLL cuối: lot-selection trượt 6 kiểm bấm tiêu đề cột; overview-dialogs, products và full dừng vì 'not foreground'. Lúc đó Claude đang chạy lệnh song song. Kịch bản chạy lại riêng phần trượt khi máy rảnh: lượt 2, lot-selection 39/39 và overview-dialogs 31/31; lượt 3, products 52/52 và full 343/343. Kết quả ghi dưới đây là lượt cuối của mỗi bộ.",
+  "publishedExeSmoke": "artifacts/admin/win-x64/BotZone.Admin.WinForms.exe --smoke --roles-only trên API thử: 16/16 PASS",
+  "serverChanges": [
+    "PurchaseOrders.cs (mới): câu đọc phiếu nhập theo vai trò: dòng hàng (đặt, đã nhận, còn), lần nhận (người, giờ, lô, số máy), người lập, người duyệt, giờ duyệt; giá nhập chỉ cho chủ",
+    "ReadService.cs: route purchases dùng PurchaseOrders.Query, quyền giữ nguyên (owner, warehouse_staff)"
+  ],
+  "noChange": [
+    "quyền",
+    "schema database",
+    "lệnh và dữ liệu đầu vào của lệnh",
+    "dependency"
+  ],
+  "proposalsNotApplied": [
+    "cancel_purchase: chủ từ chối phiếu nháp hoặc hủy phiếu đã duyệt chưa nhận, lý do ghi nhật ký",
+    "DUPLICATE_IDENTIFIER nêu mã bị trùng",
+    "Lần thử thêm hai việc này bị kiểm tra quyền chặn vì là đổi logic nghiệp vụ; không có gì được ghi. Chờ Khang duyệt."
+  ],
+  "serverGuards": [
+    {
+      "case": "Kho approve_purchase trên phiếu nháp PO-261207150902-2274F4CC",
+      "response": "403 FORBIDDEN",
+      "writes": "không: phiếu vẫn draft"
+    },
+    {
+      "case": "Chủ receive_goods trên PO-261207144200-33BF2979",
+      "response": "403 FORBIDDEN",
+      "writes": "không: phiếu vẫn approved"
+    },
+    {
+      "case": "Nhân viên đơn đọc api/admin/data/purchases",
+      "response": "403 FORBIDDEN",
+      "writes": "không"
+    },
+    {
+      "case": "PO-261207150121-66162426: nhận 352242016224431 sau khi phiên khác đã nhận mã này theo PO-261207150447-C61202FC",
+      "response": "DUPLICATE_IDENTIFIER, không nêu mã",
+      "writes": "không: không thêm phiếu nhận"
+    },
+    {
+      "case": "PO-261207150121-66162426: nhận 2 sạc khi phiên khác vừa nhận 1 (còn 1)",
+      "response": "RECEIPT_EXCEEDS_PURCHASE",
+      "writes": "không"
+    }
+  ],
+  "reads": {
+    "route": "api/admin/data/purchases?page=1&pageSize=100",
+    "rows": 69,
+    "msPerRead": {
+      "owner": [
+        35,
+        28,
+        30,
+        28,
+        27
+      ],
+      "warehouse_staff": [
+        25,
+        33,
+        34,
+        27,
+        30
+      ]
+    },
+    "unitCost": {
+      "owner": true,
+      "warehouse_staff": false
+    },
+    "forbidden": [
+      "order_staff",
+      "content_staff"
+    ]
+  },
+  "liveWrites": [
+    {
+      "role": "warehouse_staff",
+      "case": "PO-261207144200-35228A90 lần nhận thứ 2: 3 IMEI mới, 3 sạc",
+      "result": "GR-261207150033-4E063C46; iPhone 5/5, sạc 8/10, 3 IMEI trong kho, 4 lô, phiếu part_received"
+    },
+    {
+      "role": "warehouse_staff",
+      "case": "PO-261207150121-66162426: số máy trùng do phiên khác, bỏ mã, quét máy khác",
+      "result": "lần đầu không ghi; lần sau GR-261207150509-CFB9F634, 4/7"
+    },
+    {
+      "role": "warehouse_staff",
+      "case": "PO-261207150121-66162426: xung đột số lượng, sửa 2 thành 1",
+      "result": "lần đầu không ghi; lần sau GR-261207151320-99B98C7F, phiếu received, trang chọn phiếu kế tiếp"
+    },
+    {
+      "role": "warehouse_staff",
+      "case": "PO-261207150121-09B5691A qua proxy cắt phản hồi, rồi Gửi lại",
+      "result": "đúng 1 phiếu nhận GR-261207151204-3E7A767D, phiếu received"
+    },
+    {
+      "role": "owner",
+      "case": "PO-261207144200-33BF2979 bấm đúp Duyệt phiếu",
+      "result": "approved, đúng 1 sự kiện approve_purchase"
+    },
+    {
+      "role": "warehouse_staff",
+      "case": "Tạo phiếu nháp hai dòng",
+      "result": "PO-261207150902-2274F4CC draft: P17E-128-BLACK 4 × 14.500.000, POWER20-DEMO 10 × 450.000"
+    },
+    {
+      "role": "owner",
+      "case": "Tạo phiếu bằng giá lô gần nhất rồi duyệt",
+      "result": "PO-261207150937-97AC22B9 approved, 16.840.000 ₫"
+    }
+  ],
+  "fixturesLeftForKhang": [
+    "PO-261207152027-F39D3328: nhận dở 1/3 máy, 2/6 sạc (bộ --purchases cần một phiếu như vậy)",
+    "PO-261207144200-35228A90: nhận dở 13/15",
+    "PO-261207144200-33BF2979: đã duyệt, chưa nhận, 25 sản phẩm",
+    "PO-261207150902-2274F4CC và PO-261207151034-5C229FEF: chờ chủ duyệt",
+    "Bốn phiếu CONC-… cũ: bài kiểm đồng thời nhận đủ chúng bằng lệnh thật, rồi tệp fixture của một đợt trước (chỉ chạy trên bản sao) sửa thẳng trạng thái. Hai phiếu thành nháp nên ghi 'Đã nhận' dù chưa duyệt. PO-261113083919-0DFE09A5 (1/1, approved) và PO-261113083920-6A73B279 (2/2, part_received) đã nhận đủ mà còn mở; trang ghi 'Đủ hàng, chưa đóng' (D23). Không phải lỗi máy chủ"
+  ],
+  "notRun": [
+    "DPI 100/150/200% và tương phản cao",
+    "nhân viên kho thật với máy quét mã vạch thật",
+    "kho có hơn 1.000 thiết bị (kiểm 'đã có trong kho' lúc quét dựa trên danh sách tra cứu giới hạn 1.000; máy chủ vẫn kiểm khi gửi)",
+    "IntegrationTests (không đổi lệnh nào)"
+  ]
+}

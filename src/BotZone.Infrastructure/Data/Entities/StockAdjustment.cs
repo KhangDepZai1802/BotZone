@@ -21,6 +21,11 @@ public partial class StockAdjustment
 
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>The owner's note when approving or rejecting, so the warehouse can read why.</summary>
+    public string? DecisionNote { get; set; }
+
+    public DateTime? DecidedAt { get; set; }
+
     public virtual User? ApprovedByNavigation { get; set; }
 
     public virtual InventoryLot Lot { get; set; } = null!;

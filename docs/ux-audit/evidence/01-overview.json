@@ -1,0 +1,799 @@
+{
+    "database":  "botzone_baseline_test_ux01",
+    "backup":  "botzone-20261113-153319-9685ef00",
+    "capture":  "DrawToBitmap of the live WinForms page",
+    "before":  {
+                   "passed":  false,
+                   "failed":  5,
+                   "checks":  22,
+                   "finished":  "2026-12-02T09:28:47.896994+00:00",
+                   "sha256":  "C628B4051BD307FA694F45B0DFF24D9007BCE3C740F261092AE786676A9E3C6E",
+                   "noBusinessWrites":  true,
+                   "dpi":  120,
+                   "assertions":  [
+                                      {
+                                          "name":  "exact-published-assembly",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "sidebar-light-surface",
+                                          "pass":  true,
+                                          "data":  {
+                                                       "color":  "#FFFFFF"
+                                                   }
+                                      },
+                                      {
+                                          "name":  "real-owner-session",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "owner-overview-loaded",
+                                          "pass":  true,
+                                          "data":  {
+                                                       "page":  "OverviewView",
+                                                       "routes":  [
+                                                                      "/api/session",
+                                                                      "/api/admin/overview",
+                                                                      "/api/admin/reports/invoices"
+                                                                  ],
+                                                       "elapsedMs":  250
+                                                   }
+                                      },
+                                      {
+                                          "name":  "owner-purchase-permission",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "owner-orders-field-scope",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "owner-three-invoice-metrics",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "warehouse_staff-overview-loaded",
+                                          "pass":  true,
+                                          "data":  {
+                                                       "page":  "OverviewView",
+                                                       "routes":  [
+                                                                      "/api/session",
+                                                                      "/api/admin/overview",
+                                                                      "/api/admin/data/purchases"
+                                                                  ],
+                                                       "elapsedMs":  133
+                                                   }
+                                      },
+                                      {
+                                          "name":  "warehouse_staff-purchase-permission",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "warehouse_staff-orders-field-scope",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "warehouse-purchase-scope",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "content_staff-overview-loaded",
+                                          "pass":  true,
+                                          "data":  {
+                                                       "page":  "ContentHomeView",
+                                                       "routes":  [
+                                                                      "/api/session",
+                                                                      "/api/admin/landing",
+                                                                      "/api/landing"
+                                                                  ],
+                                                       "elapsedMs":  220
+                                                   }
+                                      },
+                                      {
+                                          "name":  "content_staff-purchase-permission",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "content_staff-orders-forbidden",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "content-home",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "order_staff-overview-loaded",
+                                          "pass":  false,
+                                          "data":  {
+                                                       "page":  "OverviewView",
+                                                       "routes":  [
+                                                                      "/api/session",
+                                                                      "/api/admin/overview",
+                                                                      "/api/admin/data/purchases"
+                                                                  ],
+                                                       "elapsedMs":  95
+                                                   }
+                                      },
+                                      {
+                                          "name":  "order_staff-purchase-permission",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "order_staff-orders-field-scope",
+                                          "pass":  true
+                                      },
+                                      {
+                                          "name":  "order-staff-only-order-overview",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "order-staff-wide-queue-actions-visible",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "order-staff-compact-queue-actions-visible",
+                                          "pass":  false
+                                      },
+                                      {
+                                          "name":  "no-business-write-requests",
+                                          "pass":  true
+                                      }
+                                  ]
+               },
+    "after":  {
+                  "passed":  true,
+                  "failed":  0,
+                  "checks":  42,
+                  "finished":  "2026-12-02T09:28:52.6715262+00:00",
+                  "sha256":  "42F24DD73712282F2DF5F6E08FC0024E18DC3A3681DE4AA81D788226B96E9201",
+                  "noBusinessWrites":  true,
+                  "dpi":  120,
+                  "assertions":  [
+                                     {
+                                         "name":  "exact-published-assembly",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "sidebar-light-surface",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "color":  "#FFFFFF"
+                                                  }
+                                     },
+                                     {
+                                         "name":  "real-owner-session",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "owner-overview-loaded",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "page":  "OverviewView",
+                                                      "routes":  [
+                                                                     "/api/session",
+                                                                     "/api/admin/overview",
+                                                                     "/api/admin/reports/invoices"
+                                                                 ],
+                                                      "elapsedMs":  230
+                                                  }
+                                     },
+                                     {
+                                         "name":  "owner-purchase-permission",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "owner-orders-field-scope",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "owner-three-invoice-metrics",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "warehouse_staff-overview-loaded",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "page":  "OverviewView",
+                                                      "routes":  [
+                                                                     "/api/session",
+                                                                     "/api/admin/overview",
+                                                                     "/api/admin/data/purchases"
+                                                                 ],
+                                                      "elapsedMs":  138
+                                                  }
+                                     },
+                                     {
+                                         "name":  "warehouse_staff-purchase-permission",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "warehouse_staff-orders-field-scope",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "warehouse-purchase-scope",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "content_staff-overview-loaded",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "page":  "ContentHomeView",
+                                                      "routes":  [
+                                                                     "/api/session",
+                                                                     "/api/admin/landing",
+                                                                     "/api/landing"
+                                                                 ],
+                                                      "elapsedMs":  207
+                                                  }
+                                     },
+                                     {
+                                         "name":  "content_staff-purchase-permission",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "content_staff-orders-forbidden",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "content-home",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "order_staff-overview-loaded",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "page":  "OrderQueueView",
+                                                      "routes":  [
+                                                                     "/api/session",
+                                                                     "/api/admin/overview"
+                                                                 ],
+                                                      "elapsedMs":  84
+                                                  }
+                                     },
+                                     {
+                                         "name":  "order_staff-purchase-permission",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "order_staff-orders-field-scope",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "order-staff-only-order-overview",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "order-staff-wide-queue-actions-visible",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "order-staff-compact-queue-actions-visible",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "queue-count-pending",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "count":  59
+                                                  }
+                                     },
+                                     {
+                                         "name":  "queue-count-reconciliation",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "count":  2
+                                                  }
+                                     },
+                                     {
+                                         "name":  "queue-count-confirmed",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "count":  1
+                                                  }
+                                     },
+                                     {
+                                         "name":  "queue-count-handed_off",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "count":  81
+                                                  }
+                                     },
+                                     {
+                                         "name":  "historical-and-text-match-fixtures",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "pending-clean-filter",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "pending-all-and-only-matching-orders",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "rows":  59,
+                                                      "batches":  2
+                                                  }
+                                     },
+                                     {
+                                         "name":  "older-orders-included-and-text-decoys-excluded",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "older":  59,
+                                                      "decoys":  1
+                                                  }
+                                     },
+                                     {
+                                         "name":  "matching-order-detail",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "return-keeps-status",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "return-keeps-loaded-pages-and-order",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "reconciliation-clean-filter",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "reconciliation-all-and-only-matching-orders",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "rows":  2,
+                                                      "batches":  1
+                                                  }
+                                     },
+                                     {
+                                         "name":  "confirmed-clean-filter",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "confirmed-all-and-only-matching-orders",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "rows":  1,
+                                                      "batches":  1
+                                                  }
+                                     },
+                                     {
+                                         "name":  "handed_off-clean-filter",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "handed_off-all-and-only-matching-orders",
+                                         "pass":  true,
+                                         "data":  {
+                                                      "rows":  81,
+                                                      "batches":  2
+                                                  }
+                                     },
+                                     {
+                                         "name":  "recent-list-preserved",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "refresh-error-keeps-last-known-count",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "refresh-recovers-on-authenticated-session",
+                                         "pass":  true
+                                     },
+                                     {
+                                         "name":  "no-business-write-requests",
+                                         "pass":  true
+                                     }
+                                 ]
+              },
+    "zeroConfirmed":  {
+                          "passed":  true,
+                          "failed":  0,
+                          "checks":  36,
+                          "finished":  "2026-12-02T09:25:43.9140129+00:00",
+                          "sha256":  "42F24DD73712282F2DF5F6E08FC0024E18DC3A3681DE4AA81D788226B96E9201",
+                          "noBusinessWrites":  true,
+                          "dpi":  120,
+                          "assertions":  [
+                                             {
+                                                 "name":  "exact-published-assembly",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "sidebar-light-surface",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "color":  "#FFFFFF"
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "real-owner-session",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "owner-overview-loaded",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "page":  "OverviewView",
+                                                              "routes":  [
+                                                                             "/api/session",
+                                                                             "/api/admin/overview",
+                                                                             "/api/admin/reports/invoices"
+                                                                         ]
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "owner-purchase-permission",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "owner-three-invoice-metrics",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "warehouse_staff-overview-loaded",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "page":  "OverviewView",
+                                                              "routes":  [
+                                                                             "/api/session",
+                                                                             "/api/admin/overview",
+                                                                             "/api/admin/data/purchases"
+                                                                         ]
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "warehouse_staff-purchase-permission",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "warehouse-purchase-scope",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "content_staff-overview-loaded",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "page":  "ContentHomeView",
+                                                              "routes":  [
+                                                                             "/api/session",
+                                                                             "/api/admin/landing",
+                                                                             "/api/landing"
+                                                                         ]
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "content_staff-purchase-permission",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "content-home",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "order_staff-overview-loaded",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "page":  "OrderQueueView",
+                                                              "routes":  [
+                                                                             "/api/session",
+                                                                             "/api/admin/overview"
+                                                                         ]
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "order_staff-purchase-permission",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "order-staff-only-order-overview",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "order-staff-wide-queue-actions-visible",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "order-staff-compact-queue-actions-visible",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "queue-count-pending",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "count":  60
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "queue-count-reconciliation",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "count":  2
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "queue-count-confirmed",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "count":  0
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "queue-count-handed_off",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "count":  81
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "historical-fixture-outside-200",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "pending-clean-filter",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "pending-all-and-only-matching-orders",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "rows":  60,
+                                                              "batches":  2
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "older-order-included-and-text-decoy-excluded",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "matching-order-detail",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "return-keeps-status",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "return-keeps-loaded-pages-and-order",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "reconciliation-clean-filter",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "reconciliation-all-and-only-matching-orders",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "rows":  2,
+                                                              "batches":  1
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "handed_off-clean-filter",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "handed_off-all-and-only-matching-orders",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "rows":  81,
+                                                              "batches":  2
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "recent-list-preserved",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "refresh-error-keeps-last-known-count",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "refresh-recovers-on-authenticated-session",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "no-business-write-requests",
+                                                 "pass":  true
+                                             }
+                                         ]
+                      },
+    "lotRegression":  {
+                          "passed":  true,
+                          "failed":  0,
+                          "checks":  42,
+                          "finished":  "2026-12-02T09:26:57.232462+00:00",
+                          "sha256":  "42F24DD73712282F2DF5F6E08FC0024E18DC3A3681DE4AA81D788226B96E9201",
+                          "noBusinessWrites":  true,
+                          "dpi":  120,
+                          "assertions":  [
+                                             {
+                                                 "name":  "exact-published-assembly",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "sidebar-light-surface",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "color":  "#FFFFFF"
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "real-owner-session",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "owner-reads-inventory-without-request-action",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "catalogue-each-bound-row",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "rows":  20,
+                                                              "mismatches":  0
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "catalogue-click-header",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "catalogue-selection-after-sort",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "catalogue-selection-after-f5",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "catalogue-click-header",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "catalogue-selection-after-sort",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "catalogue-selection-after-f5",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "warranty-each-bound-row",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "rows":  2,
+                                                              "mismatches":  0
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "warranty-click-header",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "warranty-selection-after-sort",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "warranty-selection-after-f5",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "warranty-click-header",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "warranty-selection-after-sort",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "warranty-selection-after-f5",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "warehouse_staff-inventory-menu",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "warehouse_staff-inventory-read",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "inventory-each-bound-row",
+                                                 "pass":  true,
+                                                 "data":  {
+                                                              "rows":  20,
+                                                              "mismatches":  0
+                                                          }
+                                             },
+                                             {
+                                                 "name":  "inventory-click-header",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "inventory-selection-after-sort",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "inventory-selection-after-f5",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "lot-first-lot-in-selection",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "lot-first-target-and-label",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "lot-first-owned-by-inventory",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "lot-first-reason-fully-visible",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "lot-first-cancel-keeps-row",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "inventory-click-header",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "inventory-selection-after-sort",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "inventory-selection-after-f5",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "lot-second-lot-in-selection",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "lot-second-target-and-label",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "lot-second-owned-by-inventory",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "lot-second-reason-fully-visible",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "lot-second-cancel-keeps-row",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "order_staff-inventory-menu",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "order_staff-inventory-forbidden",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "content_staff-inventory-menu",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "content_staff-inventory-forbidden",
+                                                 "pass":  true
+                                             },
+                                             {
+                                                 "name":  "no-business-write-requests",
+                                                 "pass":  true
+                                             }
+                                         ]
+                      }
+}

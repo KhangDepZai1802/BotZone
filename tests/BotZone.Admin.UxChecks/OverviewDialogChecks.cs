@@ -27,8 +27,8 @@ internal sealed partial class Harness
     private async Task OverviewDialogs(Form main)
     {
         await Call(main,"NavigateAsync","overview",null);var page=(Control)Property(main,"CurrentPage")!;
-        var from=Field<DateTimePicker>(page,"from");var to=Field<DateTimePicker>(page,"to");var originalFrom=from.Value;var originalTo=to.Value;
-        var period=Field<Label>(page,"period");var originalPeriod=period.Text;
+        DateTime From()=>Field<DateTime>(page,"from");DateTime To()=>Field<DateTime>(page,"to");var originalFrom=From();var originalTo=To();
+        string Period()=>Field<string>(page,"period");var originalPeriod=Period();
         using(var dialog=await OpenOverviewDialog(main,page,"Đổi khoảng ngày","overviewPeriodDialog"))
         {
             var start=dialog.Controls.Find("periodStart",true).OfType<DateTimePicker>().Single();var end=dialog.Controls.Find("periodEnd",true).OfType<DateTimePicker>().Single();
@@ -40,18 +40,18 @@ internal sealed partial class Harness
             FooterVisible(dialog,"period-invalid");await Capture(dialog,"period-invalid");
             Invoke(dialog,"ProcessDialogKey",Keys.Escape);await Until(()=>!dialog.Visible,"Escape did not close date dialog.");
         }
-        Check("cancel-date-edit-preserves-period",from.Value==originalFrom&&to.Value==originalTo&&period.Text==originalPeriod);
+        Check("cancel-date-edit-preserves-period",From()==originalFrom&&To()==originalTo&&Period()==originalPeriod);
         using(var dialog=await OpenOverviewDialog(main,page,"Đổi khoảng ngày","overviewPeriodDialog"))
         {
             var start=dialog.Controls.Find("periodStart",true).OfType<DateTimePicker>().Single();var end=dialog.Controls.Find("periodEnd",true).OfType<DateTimePicker>().Single();end.Value=start.Value;
             dialog.Controls.Find("periodApply",true).OfType<Button>().Single().PerformClick();
-            await Until(()=>!dialog.Visible&&to.Value.Date==originalFrom.Date.AddDays(1)&&period.Text!=originalPeriod,"Single-day period did not apply.");
-            Check("single-day-period-remains-inclusive",from.Value.Date==originalFrom.Date&&to.Value.Date==originalFrom.Date.AddDays(1));
+            await Until(()=>!dialog.Visible&&To().Date==originalFrom.Date.AddDays(1)&&Period()!=originalPeriod,"Single-day period did not apply.");
+            Check("single-day-period-remains-inclusive",From().Date==originalFrom.Date&&To().Date==originalFrom.Date.AddDays(1));
         }
         using(var dialog=await OpenOverviewDialog(main,page,"Đổi khoảng ngày","overviewPeriodDialog"))
         {
             dialog.Controls.Find("periodStart",true).OfType<DateTimePicker>().Single().Value=originalFrom;dialog.Controls.Find("periodEnd",true).OfType<DateTimePicker>().Single().Value=originalTo.AddDays(-1);
-            dialog.Controls.Find("periodApply",true).OfType<Button>().Single().PerformClick();await Until(()=>!dialog.Visible&&period.Text==originalPeriod,"Original period was not restored.");
+            dialog.Controls.Find("periodApply",true).OfType<Button>().Single().PerformClick();await Until(()=>!dialog.Visible&&Period()==originalPeriod,"Original period was not restored.");
         }
         using(var dialog=await OpenOverviewDialog(main,page,"Giải thích số liệu","overviewMetricsDialog"))
         {

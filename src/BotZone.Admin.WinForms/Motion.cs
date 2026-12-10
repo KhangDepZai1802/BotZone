@@ -141,4 +141,19 @@ internal sealed class BzTabControl : TabControl
     }
     protected override void Dispose(bool disposing){if(disposing)timer.Dispose();base.Dispose(disposing);}
 }
-internal sealed class BzDataGrid : DataGridView { internal BzDataGrid(){DoubleBuffered=true;} }
+internal sealed class BzDataGrid : DataGridView
+{
+    internal BzDataGrid() { DoubleBuffered = true; }
+    [System.ComponentModel.DefaultValue(false)]
+    internal bool KeepBoundRowOnSort { get; set; }
+
+    public override void Sort(DataGridViewColumn column, System.ComponentModel.ListSortDirection direction)
+    {
+        var item = KeepBoundRowOnSort ? CurrentRow?.DataBoundItem : null;
+        var cellColumn = CurrentCell?.OwningColumn;
+        base.Sort(column, direction);
+        if (item is null || cellColumn is not { Visible: true } || DataSource is not BindingSource source) return;
+        var position = source.IndexOf(item);
+        if (position >= 0) CurrentCell = Rows[position].Cells[cellColumn.Index];
+    }
+}

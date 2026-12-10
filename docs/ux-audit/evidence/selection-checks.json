@@ -1,0 +1,24 @@
+[
+  {
+    "module": "inventory",
+    "checkedRows": 20,
+    "mismatches": 2,
+    "commandSent": false
+  },
+  {
+    "module": "catalogue",
+    "recordHasName": true,
+    "blank": [
+      "name",
+      "description",
+      "seoTitle"
+    ],
+    "commandSent": false
+  },
+  {
+    "module": "payments",
+    "terminalRows": 18,
+    "enabled": 18,
+    "commandSent": false
+  }
+]

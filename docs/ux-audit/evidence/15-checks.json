@@ -1,0 +1,324 @@
+{
+  "date": "2026-12-07",
+  "module": "15 Thu cũ & số dư, kèm đường đọc và giá trần dùng chung (D19)",
+  "database": "botzone_baseline_test_claude_ux",
+  "commitBaseline": "ab96df9 + thay đổi cục bộ chưa commit",
+  "assemblySha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B",
+  "uxChecksAssemblySha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B",
+  "publishedTo": "artifacts/admin/win-x64",
+  "publishedDllSha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B",
+  "publishedExeSha256": "485805A1391A33FD9ACAF62050AA1D822538103A8E121E34C218D536701D4268",
+  "testApi": {
+    "url": "http://127.0.0.1:18572",
+    "infrastructureDllSha256": "3EF8A99FA102D19B88B47AE5A1E0CB3E2B93E0583C6E30646FFD00B95956EA94",
+    "apiDllSha256": "004B8C4BA4A9805AFDF9B08423F0A1BB22FC33D86D3D41F523637E102E701C83",
+    "sourceInfrastructureDllSha256": "3EF8A99FA102D19B88B47AE5A1E0CB3E2B93E0583C6E30646FFD00B95956EA94",
+    "note": "DLL máy chủ của API thử trùng mã băm với bản build Release từ mã nguồn hiện tại. API 18574 là bản chạy mã trước D19, chỉ dùng để thử trang báo cần cập nhật API."
+  },
+  "dpi": 120,
+  "monitor": "1920x1080 (1536x864 logic ở 125%)",
+  "build": {
+    "solution": "Release --no-incremental",
+    "errors": 0,
+    "warnings": 0,
+    "uxChecksProject": "Release, 0 lỗi 0 cảnh báo, cùng DLL",
+    "packagesLock": "không đổi sau khi xuất bản"
+  },
+  "uxChecks": [
+    {
+      "suite": "trade-ins",
+      "passed": true,
+      "checks": 43,
+      "failed": 0,
+      "loadedSha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B"
+    },
+    {
+      "suite": "care",
+      "passed": true,
+      "checks": 43,
+      "failed": 0,
+      "loadedSha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B"
+    },
+    {
+      "suite": "lot-selection",
+      "passed": true,
+      "checks": 39,
+      "failed": 0,
+      "loadedSha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B"
+    },
+    {
+      "suite": "returns",
+      "passed": true,
+      "checks": 37,
+      "failed": 0,
+      "loadedSha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B"
+    },
+    {
+      "suite": "refunds",
+      "passed": true,
+      "checks": 21,
+      "failed": 0,
+      "loadedSha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B"
+    },
+    {
+      "suite": "payments",
+      "passed": true,
+      "checks": 17,
+      "failed": 0,
+      "loadedSha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B"
+    },
+    {
+      "suite": "stock-counts",
+      "passed": true,
+      "checks": 29,
+      "failed": 0,
+      "loadedSha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B"
+    },
+    {
+      "suite": "order-queue",
+      "passed": true,
+      "checks": 68,
+      "failed": 0,
+      "loadedSha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B"
+    },
+    {
+      "suite": "overview-dialogs",
+      "passed": true,
+      "checks": 31,
+      "failed": 0,
+      "loadedSha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B"
+    },
+    {
+      "suite": "products",
+      "passed": true,
+      "checks": 52,
+      "failed": 0,
+      "loadedSha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B"
+    },
+    {
+      "suite": "full",
+      "passed": true,
+      "checks": 343,
+      "failed": 0,
+      "loadedSha256": "CDE5F64D5896D497BA80FDB2CFB47869D5D4E45E44B2B4B1BEABD914590BDC0B"
+    }
+  ],
+  "smoke": [
+    {
+      "mode": "default",
+      "passed": true,
+      "checks": 35
+    },
+    {
+      "mode": "redesign-only",
+      "passed": true,
+      "checks": 60
+    },
+    {
+      "mode": "roles-only",
+      "passed": true,
+      "checks": 16
+    },
+    {
+      "mode": "inventory-only",
+      "passed": true,
+      "checks": 13
+    }
+  ],
+  "mutationTests": [
+    {
+      "change": "Bỏ phần chặn tự chọn khi nhận focus trong SegmentTabs",
+      "result": "trade-inspect-focus-does-not-choose trượt: mỗi nhóm tự nhảy sang lựa chọn cuối (not_working, cracked, locked, no, D); đã khôi phục mã, DLL build lại trùng mã băm trước đó"
+    }
+  ],
+  "serverChanges": [
+    "TradeInCases.cs (mới): câu đọc hồ sơ thu cũ theo vai trò và hàm Cap tính giá trần",
+    "ReadService.cs: route trade_ins dùng TradeInCases.Query và gắn giá trần cho chủ và nhân viên đơn",
+    "AfterSalesTradeIn.cs: quote_trade_in gọi TradeInCases.Cap thay đoạn tính giá trần riêng"
+  ],
+  "noChange": [
+    "quyền",
+    "schema database",
+    "lệnh và dữ liệu đầu vào của lệnh",
+    "dependency"
+  ],
+  "serverGuards": [
+    {
+      "case": "E3437457 (từ xa, đã nhận): inspect_trade_in kèm ảnh riêng gắn hồ sơ EF7F9A03",
+      "response": "409 STATE_CONFLICT \"Ảnh bằng chứng không thuộc hồ sơ nguồn.\"",
+      "writes": "không: 0 lần kiểm định, hồ sơ vẫn received"
+    },
+    {
+      "case": "E3437457: inspect_trade_in không ảnh",
+      "response": "400 VALIDATION_ERROR \"Kiện gửi từ xa cần ảnh tình trạng khi nhận.\"",
+      "writes": "không"
+    },
+    {
+      "case": "Quyền: kho quote_trade_in và finalize_trade_in; nhân viên đơn approve_trade_in_quote, inspect_trade_in, receive_trade_in",
+      "response": "403 FORBIDDEN cả năm",
+      "writes": "không: số báo giá, kiểm định, số dư và lần duyệt giữ nguyên (11, 16, 4, 10)"
+    },
+    {
+      "case": "F04A1477: chủ duyệt v2 sau khi nhân viên đơn lập v3 ở phiên khác",
+      "response": "409 STATE_CONFLICT \"Chỉ duyệt phiên bản mới nhất.\"",
+      "writes": "không: v1–v3 chưa duyệt, 0 sự kiện duyệt"
+    }
+  ],
+  "reads": {
+    "route": "api/admin/data/trade_ins?page=1&pageSize=100",
+    "rows": 15,
+    "msPerRead": {
+      "owner": [
+        14,
+        16,
+        13,
+        13,
+        18
+      ],
+      "order_staff": [
+        18,
+        16,
+        17,
+        14,
+        31
+      ],
+      "warehouse_staff": [
+        14,
+        14,
+        15,
+        14,
+        13
+      ]
+    },
+    "amounts": {
+      "owner": true,
+      "order_staff": true,
+      "warehouse_staff": false
+    },
+    "forbidden": [
+      "content_staff"
+    ]
+  },
+  "liveWrites": [
+    {
+      "role": "warehouse_staff",
+      "case": "Nhận máy tại quầy 5327D1FE",
+      "result": "hồ sơ received"
+    },
+    {
+      "role": "warehouse_staff",
+      "case": "Xác nhận kiện từ xa 9400A086",
+      "result": "hồ sơ received, vận đơn gửi về delivered"
+    },
+    {
+      "role": "warehouse_staff",
+      "case": "Kiểm định từ xa 6D482767, hai máy, 4 và 1 ảnh",
+      "result": "hồ sơ inspected, ảnh riêng gắn đúng lần kiểm định"
+    },
+    {
+      "role": "warehouse_staff",
+      "case": "Kiểm định từ xa E3437457, 3 ảnh (DLL 5A357D79)",
+      "result": "1 lần kiểm định: scratched, 87%, B, iCloud đã gỡ, số máy khớp; 3 ảnh riêng"
+    },
+    {
+      "role": "warehouse_staff",
+      "case": "Kiểm định tại quầy E466283A, không ảnh",
+      "result": "hồ sơ inspected"
+    },
+    {
+      "role": "order_staff",
+      "case": "Báo giá trong trần 6D482767",
+      "result": "v1 10.500.000 ₫, approved_by nhân viên đơn"
+    },
+    {
+      "role": "order_staff",
+      "case": "Báo giá trong trần E3437457 (bản gần cuối)",
+      "result": "v1 6.500.000 ₫, có hiệu lực ngay, hạn 14/12"
+    },
+    {
+      "role": "order_staff",
+      "case": "Báo giá vượt trần 76011264",
+      "result": "v1 7.000.000 ₫ (trần 6.500.000 ₫), chưa duyệt"
+    },
+    {
+      "role": "owner",
+      "case": "Duyệt 76011264",
+      "result": "bấm khi chưa ghi chú bị chặn, không gửi; sau đó approved_by chủ"
+    },
+    {
+      "role": "owner",
+      "case": "Báo giá lại FF9C5824 đã hết hạn, 30 ngày",
+      "result": "v2, hạn 06/01/2027"
+    },
+    {
+      "role": "order_staff",
+      "case": "Cấp số dư 8870E6D9, bấm hai lần liền",
+      "result": "đúng 1 dòng store_credit_entries 6.300.000 ₫"
+    },
+    {
+      "role": "warehouse_staff",
+      "case": "Trả máy tại quầy 8870E6D9",
+      "result": "máy returned, hồ sơ completed"
+    },
+    {
+      "role": "order_staff",
+      "case": "Gửi trả kiện 91E5DC0E",
+      "result": "in_transit rồi delivered, hồ sơ returned"
+    },
+    {
+      "role": "order_staff, owner",
+      "case": "Ngoại lệ vận đơn EF7F9A03",
+      "result": "tiếp tục vận chuyển, chủ đóng ngoại lệ, hồ sơ requested"
+    },
+    {
+      "role": "order_staff",
+      "case": "Mất phản hồi khi cấp số dư 7951B009",
+      "result": "bấm lại: đúng 1 dòng số dư 5.200.000 ₫"
+    },
+    {
+      "role": "warehouse_staff",
+      "case": "Mất phản hồi khi kiểm định 5327D1FE, trước khi sửa",
+      "result": "LỖI: 2 lần kiểm định cách 4 giây, scratched rồi intact; đã sửa SegmentTabs"
+    },
+    {
+      "role": "warehouse_staff",
+      "case": "Mất phản hồi khi kiểm định 9400A086, sau khi sửa",
+      "result": "1 lần kiểm định, scratched"
+    },
+    {
+      "role": "warehouse_staff",
+      "case": "Mất phản hồi khi kiểm định B7771AA7, DLL cuối, 2 ảnh",
+      "result": "1 lần kiểm định, scratched, 85%, 2 ảnh"
+    },
+    {
+      "role": "owner, order_staff",
+      "case": "Xung đột F04A1477, DLL cuối",
+      "result": "không duyệt gì; trang hiện v3 và báo phiên bản mới"
+    }
+  ],
+  "fixturesLeftForKhang": [
+    "F04A1477: báo giá v3 9.400.000 ₫ vượt trần 9.000.000 ₫, chờ chủ duyệt",
+    "45584B65: kiện từ xa đã tới, chờ kho kiểm định, cần ảnh",
+    "8C42EB5B (tại quầy) và EF7F9A03 (từ xa): chờ nhận máy",
+    "5327D1FE, E466283A, 9400A086, B7771AA7: chờ báo giá; 5327D1FE còn hai lần kiểm định do lỗi đã sửa",
+    "E3437457: 3 ảnh kho chụp, báo giá 6.500.000 ₫ chờ khách chọn",
+    "8870E6D9: đã cấp số dư một máy, trả lại máy kia; 91E5DC0E: đã gửi trả kiện",
+    "Ảnh riêng thử chặn gắn EF7F9A03 nhưng không thuộc lần kiểm định nào"
+  ],
+  "notRun": [
+    "DPI 100/150/200% và tương phản cao",
+    "Nhân viên thật dùng thử",
+    "AfterSalesChecks.cs (tích hợp hậu mãi)",
+    "Báo giá ghi thật cho máy không có giá trần",
+    "Phía khách trên web; dữ liệu thử dùng lệnh của khách qua API",
+    "Yêu cầu thu cũ cho máy theo số lượng"
+  ],
+  "regression": {
+    "passed": 6,
+    "total": 6
+  },
+  "interrupted": [
+    "Lần chạy đầu trên DLL cuối: --lot-selection trượt 6 phép bấm tiêu đề cột; --overview-dialogs, --products và bộ đầy đủ dừng vì cửa sổ thử mất focus (Khang đang dùng VS Code). Chạy lại khi máy rảnh ít nhất 2 phút thì cả bốn đạt.",
+    "Bộ đầy đủ cũng đạt 343/343 trên DLL 5A357D79 trước các lần sửa chữ cuối."
+  ]
+}

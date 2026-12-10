@@ -32,3 +32,6 @@ artifacts/
 
 config/backend.local.json
 config/legacy.env
+
+# Local demo accounts and passwords
+role.md

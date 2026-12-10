@@ -3,89 +3,338 @@ using BotZone.Contracts;
 
 namespace BotZone.Admin.WinForms;
 
-internal sealed class OrdersView : PageView
+/// <summary>
+/// Module 02 as an order journal (D61): the states of an order with their counts on the left, the orders of the chosen
+/// state day by day in the middle and the chosen order beside it. The code search reads every order the role may see,
+/// not only the 200 newest (F02, D62).
+/// </summary>
+internal sealed class OrdersView : WorkspacePage
 {
-    private readonly DataGridView grid=Ui.Grid();private readonly BindingSource binding=new();private List<JsonElement> rows=[];private readonly Button detail;
-    private readonly Button confirm;private bool confirming;
-    private readonly TextBox search=new(){Width=280,PlaceholderText="Tìm mã đơn trong danh sách đã tải…",AccessibleName="Tìm mã đơn"};
-    private readonly ComboBox view=Ui.Combo(new("","Tất cả"),new("pending","Chờ xác nhận"),new("confirmed","Chờ kho"),new("handed_off","Đã bàn giao"),new("completed","Hoàn tất"),new("reconciliation","Cần kiểm tra thanh toán"),new("expired","Hết hạn"),new("cancelled","Đã hủy"));
-    private readonly Panel listHost=new(){Dock=DockStyle.Fill};
-    private readonly Label preview=new BusyLabel{Text="Chọn một đơn để xem thanh toán, giao nhận và việc tiếp theo.",AutoSize=true,Padding=new Padding(18,0,0,0),ForeColor=Ui.Muted};
-    private readonly Panel previewPanel=new(){Dock=DockStyle.Fill,BackColor=Color.White,Padding=new Padding(20)};
-    private readonly TableLayoutPanel work=new(){Name="OrderWorkspace",Dock=DockStyle.Fill,ColumnCount=2,RowCount=2};
-    private readonly DataGridView itemGrid=Ui.Grid();
-    private readonly Label customer=Ui.Label("Chọn đơn để xem người nhận và mặt hàng.");
-    private readonly Panel itemPanel=new(){Dock=DockStyle.Fill,BackColor=Color.White,Padding=new Padding(16),Margin=new Padding(0,12,12,0)};
-    private readonly Label actionHint=Ui.Label("Duyệt nhanh nhận xử lý đơn; kho bàn giao và phát hành hóa đơn ở bước sau.");
-    private CancellationTokenSource? previewCancellation;private long previewGeneration;private bool bindingRows,disposingView;
-    private string? selectionId;
-    internal OrderDetailForm? ActiveDetail{get;private set;}
-    public OrdersView(ApiClient api):base(api)
+    /// <summary>The fewest characters a code search sends to the server; fewer only filter the orders already on screen.</summary>
+    internal const int SearchFrom = 3;
+    private const int StatePages = 10, SearchPages = 5;
+    private readonly bool money, approver, warehouse;
+    private readonly OrderStates states = new("orderStates");
+    private readonly Card listCard = new() { Name = "orderJournalCard" };
+    private readonly OrderJournal journal = new("orderJournal", "Sổ đơn hàng");
+    private readonly EmptyPanel empty = new("ordersEmpty");
+    private readonly SearchField search = new("orderSearch", "Tra mã đơn trong toàn bộ đơn");
+    private readonly FixedHost searchHost;
+    private readonly OrderPreview preview;
+    private readonly Button confirm, open;
+    private readonly System.Windows.Forms.Timer typing = new() { Interval = 350 };
+    private List<JsonElement> recent = [], stateRows = [], found = [];
+    private Dictionary<string, int?> counts = [];
+    private string state = "", loadedState = "", foundQuery = "", sent = "";
+    private bool stateCut, foundCut, searching, confirming, detailOpen, stacked, disposing;
+    private List<Control> covered = [];
+    internal OrderDetailForm? ActiveDetail { get; private set; }
+    /// <summary>Set by the main window for roles that may record payments.</summary>
+    internal Func<string, Task>? OpenPayment;
+    /// <summary>The state picked has not been read yet (the main window then refreshes on arrival).</summary>
+    internal bool NeedsQueueLoad => Query.Length < SearchFrom && loadedState != state;
+    internal string ActiveState => state;
+    internal string Query => search.Box.Text.Trim();
+    /// <summary>The query the last full search answered, and whether it stopped before the end of the matches.</summary>
+    internal (string Query, bool Cut) Search => (foundQuery, foundCut);
+    internal bool DetailOpen => detailOpen;
+
+    public OrdersView(ApiClient api) : this(api, null) { }
+    internal OrdersView(ApiClient api, string? queueState) : base(api, api.Actor?.Role == "warehouse_staff" ? "Phiếu xuất hàng" : "Sổ đơn hàng")
     {
-        Dock=DockStyle.Fill;grid.AutoGenerateColumns=true;grid.DataSource=binding;
-        var refresh=Ui.Button("Làm mới",async(_,_)=>await RefreshAsync());detail=Ui.Button("Xem chi tiết",async(_,_)=>await Detail());
-        work.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,62));work.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,38));
-        work.RowStyles.Add(new RowStyle(SizeType.Percent,48));work.RowStyles.Add(new RowStyle(SizeType.Percent,52));work.Controls.Add(grid,0,0);work.SetColumnSpan(grid,2);
-        itemGrid.AutoGenerateColumns=false;Ui.Column(itemGrid,"Product","Sản phẩm / phiên bản",220);Ui.Column(itemGrid,"Quantity","SL",50);
-        if(api.Actor?.Role!="warehouse_staff")Ui.Column(itemGrid,"Amount","Thành tiền",130);
-        itemGrid.Columns["Product"]!.AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill;
-        customer.MaximumSize=new Size(650,0);var itemBody=Ui.Vertical(customer,itemGrid);itemBody.Padding=Padding.Empty;itemBody.BackColor=Color.White;itemPanel.Controls.Add(itemBody);work.Controls.Add(itemPanel,0,1);
-        confirm=Ui.Button("Duyệt nhanh",async(_,_)=>await ConfirmSelectedAsync(),true);confirm.Visible=api.Actor?.Role is "owner" or "order_staff";confirm.Enabled=false;
-        preview.Padding=Padding.Empty;preview.MaximumSize=new Size(360,0);actionHint.MaximumSize=new Size(360,0);actionHint.ForeColor=Ui.Muted;
-        var previewBody=Ui.Vertical(preview,Ui.Bar(confirm,detail),actionHint,new Panel());previewBody.Padding=Padding.Empty;previewBody.BackColor=Color.White;previewPanel.Controls.Add(previewBody);previewPanel.Margin=new Padding(0,12,0,0);previewPanel.AutoScroll=true;work.Controls.Add(previewPanel,1,1);
-        view.AccessibleName="Lọc trạng thái đơn";var toolbar=Ui.Bar(Ui.FrameInput(search),view);Status.Padding=new Padding(0,4,0,6);
-        var layout=Ui.Vertical(Ui.PageHeader(api.Actor?.Role=="warehouse_staff"?"Phiếu xuất hàng":"Xử lý đơn hàng","",refresh),toolbar,Status,work);layout.Padding=new Padding(16);listHost.Controls.Add(layout);Controls.Add(listHost);
-        grid.CellContentClick+=async(_,e)=>{if(e.RowIndex<0||e.ColumnIndex<0||confirming)return;var column=grid.Columns[e.ColumnIndex].Name;if(column is "QuickApprove" or "OpenDetail"){grid.CurrentCell=grid.Rows[e.RowIndex].Cells[e.ColumnIndex];if(column=="QuickApprove"){if(grid.CurrentRow?.DataBoundItem is System.Data.DataRowView row&&Convert.ToString(row["order_status"])=="pending")await ConfirmSelectedAsync();}else await Detail();}};
-        grid.CellFormatting+=(_,e)=>{if(e.RowIndex<0||e.ColumnIndex<0)return;var column=grid.Columns[e.ColumnIndex].Name;if(column=="OpenDetail"){e.Value="Chi tiết";e.FormattingApplied=true;}else if(column=="QuickApprove"&&grid.Rows[e.RowIndex].DataBoundItem is System.Data.DataRowView row){e.Value=Convert.ToString(row["order_status"])=="pending"?"Duyệt nhanh":"—";e.FormattingApplied=true;}};
-        grid.CellDoubleClick+=async(_,e)=>{if(!confirming&&e.RowIndex>=0&&e.ColumnIndex>=0&&grid.Columns[e.ColumnIndex].Name is not ("QuickApprove" or "OpenDetail"))await Detail();};grid.KeyDown+=async(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;if(!confirming)await Detail();}};
-        grid.CellFormatting+=(_,e)=>{if(e.ColumnIndex>=0&&grid.Columns[e.ColumnIndex].Name=="order_status"){e.Value=StateLabel(Convert.ToString(e.Value)??"");e.FormattingApplied=true;}else if(e.ColumnIndex>=0&&grid.Columns[e.ColumnIndex].Name=="payment_method"){e.Value=ModuleView.ValueLabel("payment_method",Convert.ToString(e.Value)??"");e.FormattingApplied=true;}};
-        grid.SelectionChanged+=async(_,_)=>{if(!bindingRows&&!disposingView&&!Disposing&&!IsDisposed)await PreviewAsync();};search.TextChanged+=(_,_)=>BindRows();view.SelectedIndexChanged+=(_,_)=>{Ui.Pulse(work);BindRows();};
-        SizeChanged+=(_,_)=>{var compact=ClientSize.Height*96/Math.Max(96,DeviceDpi)<600;work.RowStyles[0].Height=compact?34:48;work.RowStyles[1].Height=compact?66:52;actionHint.Visible=!compact;previewPanel.Padding=new Padding(compact?12:20);preview.MaximumSize=new Size(Math.Max(180,previewPanel.ClientSize.Width-previewPanel.Padding.Horizontal),0);actionHint.MaximumSize=preview.MaximumSize;customer.MaximumSize=new Size(Math.Max(220,itemPanel.ClientSize.Width-32),0);};
-        VisibleChanged+=(_,_)=>{if(!Visible){previewCancellation?.Cancel();++previewGeneration;((BusyLabel)preview).IsBusy=false;}};
+        var role = api.Actor?.Role;
+        money = role != "warehouse_staff";
+        warehouse = role == "warehouse_staff";
+        approver = role is "owner" or "order_staff";
+        Subtitle = warehouse ? "Đơn chờ bàn giao theo ngày, mới nhất ở trên. Bàn giao trong chi tiết đơn; tra mã để mở đơn bất kỳ." : "Đơn theo ngày, mới nhất ở trên, với bước đơn đã đi tới. Tra mã để mở cả đơn cũ ngoài 200 đơn gần đây.";
+        search.Box.AccessibleName = "Tìm mã đơn";
+        search.Box.AccessibleDescription = $"Từ {SearchFrom} ký tự, tra trong toàn bộ đơn bạn được xem";
+        searchHost = AddAction(new FixedHost(search, 330, 38, share: .3f) { Name = "orderSearchHost" });
+        AddAction(QuietRefresh(async (_, _) => await RefreshAsync()));
+        states.Set(Items());
+        states.Changed += async key => await SelectStateAsync(key);
+        // The warehouse opens on its own work: the orders waiting for handoff (D61).
+        if (queueState is { Length: > 0 }) state = queueState;
+        else if (warehouse) state = "confirmed";
+        states.Select(state);
+
+        listCard.Controls.AddRange([journal, empty]);
+        listCard.Layout += (_, _) => ArrangeList();
+        journal.Picked += async x => { await PreviewAsync(x); if (stacked && journal.ByMouse) { detailOpen = true; Rearrange(); } };
+        journal.Opened += async _ => await OpenAsync();
+        journal.Approve += async x => await ConfirmAsync(x.Id);
+
+        preview = new OrderPreview(api, "orderPreview");
+        preview.ShowEmpty("Chưa chọn đơn", "Chọn một đơn để xem người nhận, hàng và thanh toán.");
+        preview.SetBackText("← Sổ đơn");
+        confirm = preview.Footer.Add(Ui.Button("Duyệt nhanh", async (_, _) => { if (journal.SelectedKey is { } id) await ConfirmAsync(id); }, true));
+        confirm.Name = "confirmOrder";
+        open = preview.Footer.Add(Ui.Button("Mở chi tiết", async (_, _) => await OpenAsync()));
+        open.Name = "openOrderDetail";
+        preview.Loaded += ShowNextStep;
+        preview.BackRequested += () => { detailOpen = false; Rearrange(); journal.Focus(); };
+
+        search.Box.TextChanged += (_, _) => { typing.Stop(); Bind(); if (Query.Length >= SearchFrom && Query != foundQuery) typing.Start(); };
+        search.Submitted += async () => { typing.Stop(); if (Query.Length >= SearchFrom && Query != foundQuery) await LoadAsync(false); if (journal.Orders.Count > 0) journal.Focus(); };
+        typing.Tick += async (_, _) => { typing.Stop(); await LoadAsync(false); };
+        Controls.AddRange([states, listCard, preview]);
+        VisibleChanged += (_, _) => { if (!base.Visible) { typing.Stop(); preview.Stop(); } };
     }
-    public override Task RefreshAsync()=>LoadLatestAsync(t=>Api.GetAsync<JsonElement>("api/orders",t),data=>{rows=Ui.Rows(data,"orders");BindRows();});
-    private void BindRows()
+
+    // ------------------------------------------------------------------ states
+    private List<OrderStates.Item> Items() => warehouse
+        ? [new("", "Gần đây", Tone.Neutral), new("confirmed", "Chờ bàn giao", Tone.Info), new("handed_off", "Đã bàn giao", Tone.Accent), new("completed", "Hoàn tất", Tone.Good), new("cancelled", "Đã hủy", Tone.Neutral, true)]
+        : [new("", "Gần đây", Tone.Neutral), new("pending", "Chờ xác nhận", Tone.Warn), new("confirmed", "Chờ kho bàn giao", Tone.Info, false, "Chờ kho"), new("reconciliation", "Cần đối soát", Tone.Bad), new("handed_off", "Đã bàn giao", Tone.Accent), new("completed", "Hoàn tất", Tone.Good), new("expired", "Hết hạn", Tone.Neutral, true), new("cancelled", "Đã hủy", Tone.Neutral)];
+    private string Title(string key) => key.Length == 0 ? "Đơn gần đây" : key == "reconciliation" ? "Cần kiểm tra thanh toán" : states.Items.FirstOrDefault(x => x.Key == key)?.Title ?? OrdersView.StateLabel(key);
+    internal void SetState(string value) { state = value; states.Select(Query.Length > 0 ? null : value); Bind(); }
+    private async Task SelectStateAsync(string key)
     {
-        if(IsDisposed||disposingView)return;var id=SelectedId()??selectionId;var scroll=grid.FirstDisplayedScrollingRowIndex;var sortColumn=grid.SortedColumn?.Name;var sortOrder=grid.SortOrder;bindingRows=true;
-        var q=search.Text.Trim();var state=Ui.Selected(view);var visible=rows.Where(x=>(state.Length==0||Ui.Text(x,"order_status")==state)&&(q.Length==0||Ui.Text(x,"order_no").Contains(q,StringComparison.CurrentCultureIgnoreCase))).ToList();
-        binding.DataSource=Ui.Table(visible);
-        foreach(DataGridViewColumn column in grid.Columns){column.MinimumWidth=column.Name=="order_no"?160:130;if(column.Name=="payment_method")column.HeaderText="Phương thức";}
-        RecordPresentation.ApplyColumns(grid,RecordPresentation.Columns("orders",grid));
-        AddRowActions();
-        if(sortColumn is not null&&grid.Columns[sortColumn] is {} sorted&&sortOrder!=SortOrder.None)grid.Sort(sorted,sortOrder==SortOrder.Ascending?System.ComponentModel.ListSortDirection.Ascending:System.ComponentModel.ListSortDirection.Descending);
-        foreach(DataGridViewRow item in grid.Rows)if(item.DataBoundItem is System.Data.DataRowView row&&Convert.ToString(row["id"])==id){grid.CurrentCell=item.Cells.Cast<DataGridViewCell>().First(c=>c.Visible);item.Selected=true;break;}
-        if(grid.CurrentCell is null&&grid.Rows.Count>0)grid.CurrentCell=grid.Rows[0].Cells.Cast<DataGridViewCell>().FirstOrDefault(c=>c.Visible);
-        if(scroll>=0&&scroll<grid.Rows.Count)grid.FirstDisplayedScrollingRowIndex=scroll;bindingRows=false;detail.Enabled=visible.Count>0;
-        Status.Text=$"{visible.Count} / {rows.Count} đơn đã tải · Phạm vi: tối đa 200 đơn mới nhất. Lọc trong danh sách này.";
-        if(visible.Count==0){++previewGeneration;previewCancellation?.Cancel();preview.Text="Không có đơn phù hợp. Xóa từ khóa hoặc chọn Tất cả.";customer.Text="Chưa chọn đơn hàng.";itemGrid.DataSource=null;confirm.Enabled=false;}else _=PreviewAsync();
+        if (confirming) { states.Select(state); return; }
+        state = key;
+        sent = "";
+        detailOpen = false;
+        typing.Stop();
+        // A state chosen while a code is typed means "show me that state": the code search ends.
+        if (search.Box.TextLength > 0) search.Box.Clear();
+        Bind();
+        Rearrange();
+        if (loadedState != state) await LoadAsync(false);
     }
-    private void AddRowActions()
+
+    // ------------------------------------------------------------------ data
+    public override Task RefreshAsync() => LoadAsync(true);
+    /// <summary>
+    /// Reads the 200 newest orders and the count of every state (when <paramref name="all"/> or never read), then what the
+    /// screen asks for: every order matching the code typed, or every order of the state picked.
+    /// </summary>
+    private async Task LoadAsync(bool all)
     {
-        foreach(var (name,label) in new[]{("QuickApprove","Duyệt nhanh"),("OpenDetail","Chi tiết")})
+        var q = Query; var key = state; var wide = all || !HasLoaded;
+        searching = q.Length >= SearchFrom;
+        if (searching) Bind();
+        await LoadLatestAsync(async token =>
         {
-            if(!grid.Columns.Contains(name))grid.Columns.Add(new DataGridViewButtonColumn{Name=name,HeaderText=label,Text=label,UseColumnTextForButtonValue=false,FlatStyle=FlatStyle.Flat,MinimumWidth=120,Width=140,AutoSizeMode=DataGridViewAutoSizeColumnMode.None});
-            grid.Columns[name]!.Visible=name!="QuickApprove"||Api.Actor?.Role is "owner" or "order_staff";
-            grid.Columns[name]!.DisplayIndex=name=="QuickApprove"?0:1;
-        }
-        foreach(DataGridViewRow item in grid.Rows)if(item.DataBoundItem is System.Data.DataRowView row){item.Cells["QuickApprove"].Value=Convert.ToString(row["order_status"])=="pending"?"Duyệt nhanh":"—";item.Cells["OpenDetail"].Value="Chi tiết";}
+            var latest = wide ? Api.GetAsync<JsonElement>("api/orders", token) : null;
+            var tally = wide ? Kit.Optional(() => Counts(token)) : null;
+            bool cut = false;
+            Task<List<JsonElement>>? rows = null;
+            // The server matches the words anywhere in an order (its code, a state, a date), so the code is checked here
+            // again; an order still being built by a customer is not an order yet and stays out, as in the newest 200.
+            if (q.Length >= SearchFrom) rows = Kit.AllRows(Api, "orders", q, SearchPages, token, x => cut = x);
+            else if (key.Length > 0) rows = Kit.AllRows(Api, "orders", key, StatePages, token, x => cut = x);
+            await Task.WhenAll(new Task?[] { latest, tally, rows }.OfType<Task>());
+            var list = rows is null ? null : (await rows).Where(x => q.Length >= SearchFrom ? Ui.Text(x, "order_no").Contains(q, StringComparison.OrdinalIgnoreCase) && Ui.Text(x, "order_status") != "building" : Ui.Text(x, "order_status") == key).DistinctBy(x => Ui.Text(x, "id")).ToList();
+            return (latest: latest is null ? null : Ui.Rows(await latest, "orders"), tally: tally is null ? null : await tally, list, cut);
+        }, data =>
+        {
+            if (data.latest is not null) recent = data.latest;
+            if (data.tally is not null) counts = data.tally;
+            else if (data.latest is not null) counts = counts.ToDictionary(x => x.Key, _ => (int?)null);
+            counts[""] = recent.Count;
+            if (data.list is not null && q.Length >= SearchFrom) { found = data.list; foundQuery = q; foundCut = data.cut; }
+            else if (data.list is not null) { stateRows = data.list; loadedState = key; stateCut = data.cut; }
+            else if (key.Length == 0) loadedState = "";
+            states.SetCounts(counts);
+            // A full refresh also reads the chosen order again: its state may have moved on.
+            Bind(wide);
+        });
+        searching = false;
+        if (!IsDisposed && HasLoadError) { Bind(); if (!HasLoaded) ShowEmpty("Chưa tải được đơn hàng", Status.Text, "Thử lại", async () => await RefreshAsync()); }
     }
-    private string? SelectedId(){if(disposingView||IsDisposed||Disposing)return null;var index=grid.CurrentRow?.Index??-1;return index>=0&&index<binding.Count&&binding[index] is System.Data.DataRowView row&&row.Row.Table.Columns.Contains("id")?Convert.ToString(row["id"]):null;}
-    internal void SetState(string state){for(var i=0;i<view.Items.Count;i++)if(((Choice)view.Items[i]!).Value==state){view.SelectedIndex=i;return;}}
-    private async Task PreviewAsync()
+    /// <summary>How many orders are in each state now, over every order the role may see.</summary>
+    private async Task<Dictionary<string, int?>> Counts(CancellationToken token)
     {
-        var id=SelectedId();selectionId=id;confirm.Enabled=false;previewCancellation?.Cancel();previewCancellation?.Dispose();previewCancellation=new();var token=previewCancellation.Token;var generation=++previewGeneration;if(id is null)return;
-        itemGrid.DataSource=null;customer.Text="Đang tải người nhận và mặt hàng…";
-        preview.Text="Đang mở thông tin đơn…";preview.ForeColor=Ui.Muted;((BusyLabel)preview).IsBusy=true;
-        try{var data=await Api.GetAsync<JsonElement>("api/orders/"+id,token);if(IsDisposed||generation!=previewGeneration)return;var order=data.GetProperty("order");var state=Ui.Text(order,"order_status");var shipment=Ui.Rows(data,"shipments").LastOrDefault();
-            var eligible=ApprovalIssue(data);confirm.Enabled=!confirming&&eligible is null&&Api.Actor?.Role is "owner" or "order_staff";var lines=new List<string>{Ui.Text(order,"order_no"),StateLabel(state)};
-            actionHint.Text=state=="pending"?(eligible??"Sẵn sàng duyệt. Kho sẽ chọn serial, bàn giao và phát hành hóa đơn ở bước sau."):"Xem chi tiết để xử lý giao nhận, thanh toán hoặc mở hóa đơn của đơn này.";
-            var address=order.TryGetProperty("address_snapshot",out var a)?a:default;
-            customer.Text=string.Join(" · ",new[]{Ui.Text(address,"recipient"),Ui.Text(address,"phone"),Ui.Text(address,"addressLine","address_line"),Ui.Text(address,"ward"),Ui.Text(address,"province")}.Where(x=>x.Length>0));
-            itemGrid.DataSource=Ui.Rows(data,"items").Select(item=>{var snapshot=item.TryGetProperty("snapshot",out var value)?value:default;return new{Product=Ui.Text(snapshot,"name") is {Length:>0} name?name+" · "+Ui.Text(snapshot,"sku"):Ui.Text(item,"product_name","sku"),Quantity=Ui.Text(item,"quantity"),Amount=Ui.Money(Ui.Text(item,"net_amount_vnd"))};}).ToList();
-            if(Api.Actor?.Role!="warehouse_staff")lines.Add(Ui.Money(Ui.Text(order,"total_vnd"))+" · "+ModuleView.ValueLabel("payment_method",Ui.Text(order,"payment_method")));
-            if(Ui.Text(shipment,"status").Length>0)lines.Add("Giao nhận: "+StateLabel(Ui.Text(shipment,"status")));
-            preview.Text=string.Join(Environment.NewLine,lines);preview.ForeColor=Ui.Ink;
-        }catch(OperationCanceledException){}catch(Exception ex){if(!IsDisposed&&generation==previewGeneration){preview.Text=Ui.Error(ex)+"\nChọn lại đơn để thử lại.";preview.ForeColor=Ui.Danger;}}finally{if(!IsDisposed&&generation==previewGeneration)((BusyLabel)preview).IsBusy=false;}
+        if (!warehouse)
+        {
+            var overview = await Api.GetAsync<JsonElement>("api/admin/overview", token);
+            var all = Ui.Rows(overview, "orders").ToDictionary(x => Ui.Text(x, "order_status"), x => Kit.Int(x, "count"));
+            return Items().Where(x => x.Key.Length > 0).ToDictionary(x => x.Key, x => (int?)all.GetValueOrDefault(x.Key));
+        }
+        // The warehouse has no order figures on its overview: ask the order list for each state's total. A state word
+        // appears in no other field the warehouse receives, so the total is exact.
+        var keys = Items().Where(x => x.Key.Length > 0).Select(x => x.Key).ToList();
+        var totals = await Task.WhenAll(keys.Select(k => Api.GetAsync<JsonElement>($"api/admin/data/orders?q={Uri.EscapeDataString(k)}&page=1&pageSize=1", token)));
+        return keys.Select((k, i) => (k, n: Kit.Int(totals[i], "totalCount"))).ToDictionary(x => x.k, x => (int?)x.n);
+    }
+    /// <summary>The orders for the screen as it stands, newest first. A row of the newest 200 carries more (hold and delivery times) and wins over the same order read elsewhere.</summary>
+    private List<JournalOrder> Shown()
+    {
+        var q = Query;
+        IEnumerable<JsonElement> pool;
+        if (q.Length > 0)
+        {
+            // While the full search runs (or under three characters) the newest orders answer at once; the search adds the rest.
+            var wider = foundQuery.Length > 0 && q.Contains(foundQuery, StringComparison.OrdinalIgnoreCase) ? found : [];
+            pool = recent.Concat(wider).Where(x => Ui.Text(x, "order_no").Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+        else if (state.Length > 0) pool = loadedState == state ? recent.Where(x => Ui.Text(x, "order_status") == state).Concat(stateRows) : recent.Where(x => Ui.Text(x, "order_status") == state);
+        else pool = recent;
+        return pool.DistinctBy(x => Ui.Text(x, "id")).Select(JournalOrder.From).OrderByDescending(x => x.Created ?? DateTimeOffset.MinValue).ThenBy(x => x.Code, StringComparer.Ordinal).ToList();
+    }
+    private void Bind(bool reloadPreview = false)
+    {
+        if (disposing || IsDisposed) return;
+        var q = Query;
+        var list = Shown();
+        states.Select(q.Length > 0 ? null : state);
+        journal.Fill(list, money, approver);
+        // The search box tells what it read: a complete search, one still on its way, or too few characters to send.
+        var whole = q.Length >= SearchFrom && foundQuery == q;
+        if (q.Length > 0)
+        {
+            listCard.Title = $"Tra mã «{(q.Length > 24 ? q[..24] + "…" : q)}»";
+            listCard.SetPill(Kit.N(list.Count) + " đơn", Tone.Info);
+            listCard.Note = q.Length < SearchFrom ? $"trong {Kit.N(recent.Count)} đơn gần đây · gõ từ {SearchFrom} ký tự để tra tất cả" : whole ? (foundCut ? "quá nhiều kết quả · gõ thêm ký tự" : "trong toàn bộ đơn bạn được xem") : "đang tra toàn bộ đơn…";
+        }
+        else
+        {
+            var number = state.Length == 0 ? recent.Count : states.Count(state) ?? list.Count;
+            listCard.Title = Title(state);
+            listCard.SetPill(Kit.N(number) + " đơn", state.Length == 0 ? Tone.Neutral : OrderPreview.ToneOf(state));
+            listCard.Note = state.Length == 0 ? "200 đơn mới nhất · mới nhất ở trên" : loadedState != state ? "đang tải…" : stateCut ? $"đang hiện {Kit.N(list.Count)} đơn · tra mã để mở đơn khác" : "mới nhất ở trên";
+        }
+        empty.Visible = list.Count == 0 && HasLoaded;
+        if (empty.Visible)
+        {
+            if (q.Length > 0 && (whole || q.Length < SearchFrom)) empty.Set("Không có đơn mang mã này", q.Length < SearchFrom ? $"Chưa thấy trong {Kit.N(recent.Count)} đơn gần đây. Gõ đủ {SearchFrom} ký tự trở lên để tra trong toàn bộ đơn." : "Đã tra trong toàn bộ đơn bạn được xem. Kiểm tra lại mã trên hóa đơn hoặc tin nhắn của khách.", "Xóa từ khóa", () => search.Box.Clear());
+            else if (q.Length > 0) empty.Set("Đang tra mã đơn…", "Đang tìm trong toàn bộ đơn bạn được xem.");
+            else empty.Set("Không có đơn " + Title(state).ToLowerInvariant(), state.Length == 0 ? "Đơn mới sẽ hiện ở đây. Bấm F5 để cập nhật." : "Nhóm này đang trống.", state.Length == 0 ? "" : "Xem đơn gần đây", state.Length == 0 ? null : async () => { states.Select(""); await SelectStateAsync(""); });
+            empty.BringToFront();
+        }
+        if (journal.Current is { } current) { if (reloadPreview || preview.OrderId != current.Id) _ = PreviewAsync(current); }
+        else { _ = preview.ShowAsync(null); preview.ShowEmpty("Chưa chọn đơn", list.Count == 0 ? "Không có đơn trong danh sách bên trái." : "Chọn một đơn để xem người nhận, hàng và thanh toán."); }
+        if (sent.Length > 0) { Status.ForeColor = sentWarning ? Ui.Warning : Ui.Success; Status.Text = sent; }
+        else if (!HasLoadError) { Status.ForeColor = Ui.Muted; Status.Text = (HasLoaded ? $"Cập nhật {DateTime.Now:HH:mm} · " : "") + "↑↓ chọn đơn · Enter mở chi tiết · Ctrl+F tra mã · F5 làm mới"; }
+        ArrangeList();
+    }
+    private bool sentWarning;
+    private void ShowEmpty(string heading, string text, string action = "", Action? run = null) { empty.Set(heading, text, action, run); empty.Visible = true; empty.BringToFront(); }
+
+    // ------------------------------------------------------------------ layout
+    protected override void Arrange(Rectangle area)
+    {
+        // While an order is open over the page, nothing under it is laid out or reachable.
+        if (ActiveDetail is not null) { foreach (var c in new Control[] { states, listCard, preview }) c.Visible = false; return; }
+        var gap = this.S(Compact ? 8 : 12);
+        var width = this.Logical(area.Width);
+        stacked = width < 860;
+        // The state column sits on the paper beside the journal; on a narrow page it folds into one button above it.
+        states.Collapsed = stacked;
+        var rail = stacked ? 0 : this.S(width >= 1400 ? 212 : width >= 1180 ? 204 : 172);
+        // At 1536 points (1920 at 125%) a 400 panel leaves the journal room for a long code and its total on one line.
+        var side = this.S(width >= 1400 ? 420 : width >= 1180 ? 400 : 350);
+        var top = area.Top;
+        if (stacked)
+        {
+            states.Visible = !detailOpen;
+            states.SetBounds(area.Left, top, Math.Min(area.Width, Math.Max(this.S(200), states.CollapsedWidth)), this.S(38));
+            top += this.S(38) + gap;
+        }
+        else
+        {
+            states.Visible = true;
+            states.SetBounds(area.Left, area.Top, rail, Math.Min(area.Height, states.PreferredHeight));
+        }
+        var listLeft = stacked ? area.Left : area.Left + rail + gap;
+        var listWidth = stacked ? area.Width : area.Width - rail - side - gap * 2;
+        listCard.Visible = !stacked || !detailOpen;
+        preview.Visible = !stacked || detailOpen;
+        preview.SetStacked(stacked);
+        listCard.SetBounds(listLeft, top, listWidth, Math.Max(this.S(120), area.Bottom - top));
+        preview.SetBounds(stacked ? area.Left : area.Right - side, stacked ? area.Top : area.Top, stacked ? area.Width : side, stacked ? area.Height : area.Height);
+        FitHint();
+    }
+    private void FitHint()
+    {
+        var room = search.Box.ClientSize.Width - this.S(4);
+        var hint = new[] { "Tra mã đơn trong toàn bộ đơn", "Tra mã đơn", "Tìm" }.First(x => x == "Tìm" || TextRenderer.MeasureText(x, search.Box.Font).Width <= room);
+        if (search.Box.PlaceholderText != hint) search.Box.PlaceholderText = hint;
+    }
+    private void ArrangeList()
+    {
+        var header = this.S(48);
+        var inner = new Rectangle(this.S(2), header, listCard.Width - this.S(4), Math.Max(0, listCard.Height - header - this.S(4)));
+        journal.Bounds = empty.Bounds = inner;
+    }
+
+    // ------------------------------------------------------------------ the chosen order
+    private async Task PreviewAsync(JournalOrder? order)
+    {
+        if (disposing) return;
+        if (order is null) { await preview.ShowAsync(null); return; }
+        await preview.ShowAsync(order.Id);
+    }
+    private void ShowNextStep()
+    {
+        if (preview.Data is not { } data) return;
+        var status = preview.State;
+        var issue = status == "pending" ? ApprovalIssue(data) : null;
+        var (text, tone) = status switch
+        {
+            "pending" when warehouse => ("Chờ nhân viên đơn xác nhận. Kho bàn giao sau khi đơn được xác nhận.", Tone.Info),
+            "pending" => issue is null ? ("Đủ điều kiện xác nhận đơn.", Tone.Good) : (issue, Tone.Warn),
+            "reconciliation" => ("Tiền thu chưa khớp đơn. Mở chi tiết để đối soát khoản thu.", Tone.Bad),
+            "confirmed" when warehouse => ("Đơn đã xác nhận, đang chờ kho bàn giao.", Tone.Info),
+            "confirmed" => ("Đang chờ kho bàn giao. Bạn có thể mở chi tiết để theo dõi.", Tone.Info),
+            "handed_off" when warehouse => ("Kho đã bàn giao. Nhân viên đơn cập nhật giao hàng và thu tiền.", Tone.Accent),
+            "handed_off" => ("Kho đã bàn giao. Mở chi tiết để cập nhật giao hàng và thu tiền.", Tone.Accent),
+            "completed" => ("Đơn đã hoàn tất. Mở chi tiết để xem hóa đơn và lịch sử giao nhận.", Tone.Good),
+            "cancelled" => ("Đơn đã hủy trước bàn giao.", Tone.Neutral),
+            "expired" => ("Đơn hết hạn giữ hàng trước khi được xác nhận.", Tone.Neutral),
+            _ => ("Mở chi tiết để xem đơn.", Tone.Neutral)
+        };
+        preview.Footer.Notice.Show(text, tone);
+        preview.Footer.Show(confirm, status == "pending" && approver);
+        confirm.Enabled = issue is null && !confirming;
+        preview.Footer.Show(open, true);
+        open.Text = open.AccessibleName = status switch { "reconciliation" when approver => "Kiểm tra thanh toán", "handed_off" when approver => "Cập nhật giao hàng", "confirmed" when warehouse => "Bàn giao hàng", _ => "Mở chi tiết" };
+        preview.Refit();
+    }
+    private async Task OpenAsync()
+    {
+        if (confirming || journal.SelectedKey is not { } id) return;
+        if (stacked && !detailOpen) { detailOpen = true; Rearrange(); return; }
+        await OpenOrder(id);
+    }
+    private async Task ConfirmAsync(string id)
+    {
+        if (confirming || !approver) return;
+        confirming = true; journal.Busy = true;
+        string? next = null;
+        var done = false;
+        using (Ui.Busy(confirm, "Đang duyệt…"))
+        {
+            try
+            {
+                // Read again so the decision uses the latest state, with the same guard as the order screen.
+                var data = await Api.GetAsync<JsonElement>("api/orders/" + id);
+                if (IsDisposed) return;
+                var number = Ui.Text(data.GetProperty("order"), "order_no");
+                if (ApprovalIssue(data) is { } issue) { sent = number + ": " + issue; sentWarning = true; preview.Footer.Notice.Show(issue, Tone.Bad); preview.Refit(); Status.ForeColor = Ui.Warning; Status.Text = sent; }
+                else
+                {
+                    var input = new { orderId = id };
+                    await Api.CommandAsync("confirm_order", input, Api.PendingCommands.For("confirm_order", input));
+                    Api.PendingCommands.Succeeded("confirm_order", input);
+                    // In the pending group the order leaves the list: the work moves to the next one. Elsewhere it stays, one step further.
+                    next = state == "pending" && Query.Length == 0 ? journal.Neighbour : id;
+                    sent = $"Đã duyệt {number}. Kho sẽ chọn số máy, bàn giao và phát hành hóa đơn ở bước sau.";
+                    sentWarning = false;
+                    done = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (IsDisposed) return;
+                preview.Footer.Notice.Show(Ui.Error(ex) + (ex is HttpRequestException or OperationCanceledException ? " Chưa xác định kết quả, hãy làm mới trước khi thử lại." : ""), Tone.Bad);
+                preview.Refit();
+            }
+            finally { confirming = false; if (!IsDisposed) journal.Busy = false; }
+        }
+        if (IsDisposed || !done) return;
+        if (next is not null) journal.SelectKey(next);
+        await RefreshAsync();
+        if (!IsDisposed) { if (next is not null) journal.SelectKey(next, true); journal.Focus(); }
     }
     internal static string? ApprovalIssue(JsonElement data)
     {
@@ -99,31 +348,47 @@ internal sealed class OrdersView : PageView
         return due==paid?null:"Chưa thu đủ tiền thanh toán trước. Mở chi tiết để đối soát.";
     }
     internal static string StateLabel(string state)=>state switch{"pending"=>"Chờ xử lý","confirmed"=>"Đã xác nhận","handed_off"=>"Đã bàn giao","in_transit"=>"Đang giao","delivered"=>"Đã giao","completed"=>"Hoàn tất","reconciliation"=>"Cần kiểm tra thanh toán","cancelled"=>"Đã hủy","failed"=>"Thất bại","returned"=>"Đã thu hồi","success"=>"Thành công","expired"=>"Hết hạn",""=>"Chưa ghi nhận",_=>state};
-    internal void SelectAndOpen(string orderId){foreach(DataGridViewRow item in grid.Rows)if(item.DataBoundItem is System.Data.DataRowView row&&Convert.ToString(row["id"])==orderId){grid.CurrentCell=item.Cells.Cast<DataGridViewCell>().First(c=>c.Visible);item.Selected=true;detail.PerformClick();return;}throw new InvalidOperationException("Order is absent from the native list or outside staff scope: "+orderId);}
-    private async Task ConfirmSelectedAsync()
+    /// <summary>Chooses an order already in the journal and opens it; for checks and links that know the order is listed.</summary>
+    internal void SelectAndOpen(string orderId)
     {
-        var id=SelectedId();if(id is null||confirming||Api.Actor?.Role is not ("owner" or "order_staff"))return;confirming=true;
-        using(var busy=Ui.Busy(confirm,"Đang duyệt…"))
-        try
+        if (!journal.SelectKey(orderId)) throw new InvalidOperationException("Order is absent from the native list or outside staff scope: " + orderId);
+        _ = OpenOrder(orderId);
+    }
+    // Also used by links from other screens, where the order may not be in the loaded list.
+    internal Task OpenOrder(string id)
+    {
+        if (ActiveDetail is not null) return Task.CompletedTask;
+        typing.Stop();
+        preview.Stop();
+        var form = new OrderDetailForm(Api, id) { TopLevel = false, FormBorderStyle = FormBorderStyle.None, Dock = DockStyle.Fill };
+        ActiveDetail = form;
+        if (OpenPayment is { } go) form.OpenPayments = async orderId => { form.Close(); await go(orderId); };
+        // The order covers the whole page; what was under it comes back as it was, the search and the chosen order included.
+        covered = Controls.Cast<Control>().Where(c => c.Visible).ToList();
+        foreach (var c in covered) c.Visible = false;
+        Controls.Add(form); form.BringToFront();
+        form.FormClosed += async (_, _) =>
         {
-            var data=await Api.GetAsync<JsonElement>("api/orders/"+id);if(IsDisposed||!Visible)return;var order=data.GetProperty("order");
-            if(ApprovalIssue(data) is {} issue){Status.Text=issue;Status.ForeColor=Ui.Danger;return;}
-            var input=new{orderId=id};await Api.CommandAsync("confirm_order",input,Api.PendingCommands.For("confirm_order",input));Api.PendingCommands.Succeeded("confirm_order",input);
-            if(!IsDisposed){await RefreshAsync();Status.ForeColor=Ui.Success;Status.Text="Đã duyệt "+Ui.Text(order,"order_no")+". Chọn đơn tiếp theo để tiếp tục.";}
-        }
-        catch(Exception ex){if(!IsDisposed){Status.Text=Ui.Error(ex);Status.ForeColor=Ui.Danger;}}
-        finally{confirming=false;}
-        if(!IsDisposed)await PreviewAsync();
+            ActiveDetail = null; Controls.Remove(form); form.Dispose();
+            if (IsDisposed) return;
+            foreach (var c in covered.Except([states, listCard, preview])) c.Visible = true;
+            covered = [];
+            detailOpen = false; Rearrange(); Ui.Pulse(this);
+            await RefreshAsync();
+            if (!IsDisposed) journal.Focus();
+        };
+        form.Show(); Ui.Pulse(form);
+        return Task.CompletedTask;
     }
-    private Task Detail()
+    internal override bool CanLeave() => !confirming && ActiveDetail?.ActiveCommand is null;
+    internal override bool HasPendingWrite => confirming;
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        var id=SelectedId();if(id is null||ActiveDetail is not null)return Task.CompletedTask;
-        previewCancellation?.Cancel();var form=new OrderDetailForm(Api,id){TopLevel=false,FormBorderStyle=FormBorderStyle.None,Dock=DockStyle.Fill};ActiveDetail=form;
-        listHost.Visible=false;Controls.Add(form);form.BringToFront();form.FormClosed+=async(_,_)=>{ActiveDetail=null;Controls.Remove(form);form.Dispose();if(IsDisposed)return;listHost.Visible=true;Ui.Pulse(listHost);await RefreshAsync();grid.Focus();};form.Show();Ui.Pulse(form);return Task.CompletedTask;
+        if (keyData == (Keys.Control | Keys.F) && ActiveDetail is null) { search.Box.Focus(); search.Box.SelectAll(); return true; }
+        if (keyData == Keys.Escape && ActiveDetail is not null) { ActiveDetail.Close(); return true; }
+        return base.ProcessCmdKey(ref msg, keyData);
     }
-    internal override bool CanLeave()=>!confirming&&ActiveDetail?.ActiveCommand is null;
-    protected override bool ProcessCmdKey(ref Message msg,Keys keyData){if(keyData==(Keys.Control|Keys.F)&&ActiveDetail is null){search.Focus();return true;}if(keyData==Keys.Escape&&ActiveDetail is not null){ActiveDetail.Close();return true;}return base.ProcessCmdKey(ref msg,keyData);}
-    protected override void Dispose(bool disposing){if(disposing&&!disposingView){disposingView=true;++previewGeneration;previewCancellation?.Cancel();previewCancellation?.Dispose();previewCancellation=null;grid.DataSource=null;binding.Dispose();}base.Dispose(disposing);}
+    protected override void Dispose(bool managed) { if (managed && !disposing) { disposing = true; typing.Stop(); typing.Dispose(); } base.Dispose(managed); }
 }
 
 internal sealed class OrderDetailForm:Form
@@ -133,6 +398,8 @@ internal sealed class OrderDetailForm:Form
     private CancellationTokenSource? pendingRead;private long generation;private JsonElement currentOrder;private bool cleaned;
     internal NativeCommandForm? ActiveCommand{get;private set;}
     internal string? CurrentState{get;private set;}
+    /// <summary>Opens the payments page on this order. Unset where the order is shown over another dialog: there is no page to go to.</summary>
+    internal Func<string,Task>? OpenPayments;
     internal string StatusText=>header.Text;
     public OrderDetailForm(ApiClient api,string orderId){this.api=api;keys=api.PendingCommands;this.orderId=orderId;Text="Chi tiết / xử lý đơn";Size=new Size(1100,730);MinimumSize=new Size(680,430);AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterParent;actions.Controls.Add(Ui.Button("← Quay lại",(_,_)=>Close()));actions.Controls.Add(Ui.Button("Làm mới",async(_,_)=>await LoadAsync()));Controls.Add(Ui.Vertical(Ui.PageHeader("Chi tiết đơn hàng",""),header,progress,actions,tabs));Shown+=async(_,_)=>await LoadAsync();Ui.Prepare(this);}
     protected override void Dispose(bool disposing){if(disposing&&!cleaned){cleaned=true;++generation;cancel.Cancel();pendingRead?.Cancel();pendingRead?.Dispose();pendingRead=null;cancel.Dispose();}base.Dispose(disposing);}
@@ -155,7 +422,10 @@ internal sealed class OrderDetailForm:Form
                 if(shipping=="in_transit")Action("Giao thành công demo","shipment_event",new{orderId,status="delivered"});
                 if(shipping is "handed_off" or "in_transit")Action("Giao thất bại demo","shipment_event",new{orderId,status="failed"});
                 if(shipping=="failed")Action("Hàng giao thất bại đã thu hồi","shipment_event",new{orderId,status="returned"});
-                if(Ui.Text(order,"paymentMethod","payment_method") is "cod" or "banking"&&state is not("cancelled" or "completed")&&(Ui.Text(order,"paymentMethod","payment_method")!="cod"||!string.IsNullOrEmpty(Ui.Text(order,"delivered_at"))))actions.Controls.Add(Ui.Button("Đối soát khoản thu",async(sender,_)=>await PaymentAsync(data,(Control)sender!)));
+                // Money is recorded on the payments page, never here: this opens it on this order's attempt or on the order itself.
+                // Same checks as the server: COD only once delivered, and nothing once a receipt has paid the order.
+                var method=Ui.Text(order,"paymentMethod","payment_method");var paid=Ui.Rows(data,"receipts").Any(r=>Ui.Text(r,"tender_kind")=="cash_demo");
+                if(OpenPayments is {} openPayments&&method is "cod" or "banking"&&state is not("cancelled" or "completed")&&(method!="cod"||!string.IsNullOrEmpty(Ui.Text(order,"delivered_at")))&&!paid){var reconcile=Ui.Button("Đối soát khoản thu",async(_,_)=>await openPayments(orderId));reconcile.Name="reconcileOrderPayment";reconcile.AccessibleDescription="Mở trang Thanh toán, chọn sẵn khoản của đơn này";actions.Controls.Add(reconcile);}
             }
             if(role=="warehouse_staff"&&state=="confirmed")Action("Bàn giao hàng","handoff",new{orderId});
             if(role=="owner"&&state=="cancelled")Action("Hoàn tiền đơn đã hủy","execute_refund",new{orderId,outcome="success"});
@@ -177,7 +447,7 @@ internal sealed class OrderDetailForm:Form
             var amount=receipts.Sum(x=>decimal.TryParse(Ui.Text(x,"amount_vnd"),out var value)?value:0);
             var summary=Ui.Label(ModuleView.ValueLabel("payment_method",Ui.Text(order,"payment_method","paymentMethod"))+" · "+(receipts.Count==0?"Chưa ghi nhận khoản thu":$"{receipts.Count} khoản thu · {Ui.Money(amount.ToString(System.Globalization.CultureInfo.InvariantCulture))}"));
             var history=Ui.Button($"Lần thanh toán ({attempts.Count})",async(_,_)=>await OpenRecords("Lần thanh toán","attempts",attempts));history.Enabled=attempts.Count>0;
-            var help=Ui.Button("Cách đối soát",(_,_)=>Ui.ShowInformation(DialogOwner,"Đối soát khoản thu","Khoản thu được ghi nhận riêng với trạng thái giao hàng. Với COD, chỉ đối soát sau khi đã giao; trạng thái bàn giao không xác nhận đã thu tiền."));
+            var help=Ui.Button("Cách đối soát",(_,_)=>Ui.ShowInformation(DialogOwner,"Đối soát khoản thu","Khoản thu được ghi ở Đơn & thanh toán › Thanh toán mô phỏng, riêng với trạng thái giao hàng. Nút «Đối soát khoản thu» mở trang đó và chọn sẵn khoản của đơn này. Với COD, chỉ đối soát sau khi đã giao; trạng thái bàn giao không xác nhận đã thu tiền."));
             Add("Thanh toán",summary,Ui.Bar(history,help),receipts.Count>0?OrderGrid("receipts",receipts):new Panel{BackColor=Ui.Paper});
         }
         var shipments=Ui.Rows(data,"shipments");var events=shipments.SelectMany(x=>x.TryGetProperty("events",out var value)&&value.ValueKind==JsonValueKind.Array?value.EnumerateArray().Select(e=>e.Clone()):Enumerable.Empty<JsonElement>()).ToList();
@@ -228,15 +498,5 @@ internal sealed class OrderDetailForm:Form
     {
         if(busy)return;busy=true;actions.Enabled=false;
         try{var context=JsonSerializer.Deserialize<Dictionary<string,object?>>(JsonSerializer.Serialize(input))!;var spec=new ActionSpec(label,command,[api.Actor!.Role],_=>context,[]);using var form=new NativeCommandForm(api,spec,currentOrder,default);ActiveCommand=form;if(await form.ShowDialogAsync(DialogOwner)==DialogResult.OK&&!IsDisposed)await LoadAsync();}catch(Exception ex){if(!IsDisposed)Ui.ShowError(this,ex);}finally{ActiveCommand=null;busy=false;if(!IsDisposed)actions.Enabled=true;}
-    }
-    private async Task PaymentAsync(JsonElement data,Control sourceButton)
-    {
-        if(busy)return;busy=true;using var indicator=Ui.Busy(sourceButton,"Đang đối soát…");
-        try
-        {
-            var pending=Ui.Rows(data,"attempts").FirstOrDefault(r=>Ui.Text(r,"status")=="pending");
-            if(pending.ValueKind!=JsonValueKind.Object){await api.CommandAsync("start_payment",new{orderId},keys.For("start_payment",new{orderId}));keys.Succeeded("start_payment",new{orderId});if(IsDisposed)return;await LoadAsync();if(!IsDisposed)header.Text+="\nĐã tạo lần thanh toán. Chọn đối soát lại để xác nhận số tiền.";return;}
-            var lookups=await api.GetAsync<JsonElement>("api/admin/lookups",cancel.Token);using var form=new NativeCommandForm(api,ModuleActions.For("payments")[0],pending,lookups);if(await form.ShowDialogAsync(DialogOwner)==DialogResult.OK&&!IsDisposed)await LoadAsync();
-        }catch(Exception ex){if(!IsDisposed)Ui.ShowError(this,ex);}finally{busy=false;}
     }
 }

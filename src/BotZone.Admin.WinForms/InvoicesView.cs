@@ -224,7 +224,11 @@ internal sealed class ExportProgressForm : Form
         }
         catch (Exception ex) { if (!IsDisposed) { status.Text = Ui.Error(ex); status.ForeColor = Ui.Danger; } }
     }
-    private void Open(string filename) { try { Process.Start(new ProcessStartInfo(filename) { UseShellExecute = true }); } catch (Exception ex) { status.Text = Ui.Error(ex); } }
+    private void Open(string filename)
+    {
+        try { var application=DocumentLauncher.Open(filename);status.ForeColor=Ui.Muted;status.Text=$"Đã lưu tại {filename}\nĐã gửi yêu cầu mở bằng {application}."; }
+        catch(Exception ex){status.ForeColor=Ui.Danger;status.Text=$"Tệp đã lưu tại {filename}\n{ex.Message}";}
+    }
     protected override void Dispose(bool disposing) { if (disposing&&!resourcesDisposed) { resourcesDisposed=true;cancellation.Cancel(); cancellation.Dispose(); } base.Dispose(disposing); }
 }
 

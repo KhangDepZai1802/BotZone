@@ -1,0 +1,265 @@
+{
+ "date": "2026-12-05",
+ "module": "16 BotZone Care, kèm mở rộng đường đọc D16",
+ "database": "botzone_baseline_test_claude_ux",
+ "commitBaseline": "ab96df9 + thay đổi cục bộ chưa commit",
+ "assemblySha256": "B9A825542F4401ECEA20852C046FA8048F35EC986C3D5C39BFF78BC39E5C55FE",
+ "uxChecksAssemblySha256": "B9A825542F4401ECEA20852C046FA8048F35EC986C3D5C39BFF78BC39E5C55FE",
+ "publishedTo": "artifacts/admin/win-x64",
+ "publishedDllSha256": "B9A825542F4401ECEA20852C046FA8048F35EC986C3D5C39BFF78BC39E5C55FE",
+ "publishedExeSha256": "485805A1391A33FD9ACAF62050AA1D822538103A8E121E34C218D536701D4268",
+ "testApi": {
+  "url": "http://127.0.0.1:18572",
+  "infrastructureDllSha256": "F9D3653D4FF45E5248E4E946330E2AAFF7EE71657B5823A42E9B9F005BC24BF6",
+  "apiDllSha256": "BD3CF530F65FDCAEBF6C82AE2EF98D0868C5FBC243DB5437FED1D9BCD1B54713",
+  "sourceInfrastructureDllSha256": "F9D3653D4FF45E5248E4E946330E2AAFF7EE71657B5823A42E9B9F005BC24BF6",
+  "note": "DLL máy chủ của API thử trùng mã băm với bản build Release từ mã nguồn hiện tại. API 18571 (đợt 14) và 5080 (của Khang) chạy mã cũ, chưa có D16."
+ },
+ "dpi": 120,
+ "monitor": "1920x1080",
+ "build": {
+  "solution": "Release --no-incremental",
+  "errors": 0,
+  "warnings": 0,
+  "uxChecksProject": "Release, 0 lỗi 0 cảnh báo, cùng DLL",
+  "rebuiltOn": "2026-12-07, sau khi máy khởi động lại: DLL không đổi, RegressionChecks 6/6, xuất bản lại artifacts/admin/win-x64"
+ },
+ "uxChecks": [
+  {
+   "suite": "care",
+   "passed": true,
+   "checks": 43,
+   "failed": 0,
+   "loadedSha256": "B9A825542F4401ECEA20852C046FA8048F35EC986C3D5C39BFF78BC39E5C55FE"
+  },
+  {
+   "suite": "lot-selection",
+   "passed": true,
+   "checks": 41,
+   "failed": 0,
+   "loadedSha256": "B9A825542F4401ECEA20852C046FA8048F35EC986C3D5C39BFF78BC39E5C55FE"
+  },
+  {
+   "suite": "returns",
+   "passed": true,
+   "checks": 37,
+   "failed": 0,
+   "loadedSha256": "B9A825542F4401ECEA20852C046FA8048F35EC986C3D5C39BFF78BC39E5C55FE"
+  },
+  {
+   "suite": "refunds",
+   "passed": true,
+   "checks": 21,
+   "failed": 0,
+   "loadedSha256": "B9A825542F4401ECEA20852C046FA8048F35EC986C3D5C39BFF78BC39E5C55FE"
+  },
+  {
+   "suite": "payments",
+   "passed": true,
+   "checks": 17,
+   "failed": 0,
+   "loadedSha256": "B9A825542F4401ECEA20852C046FA8048F35EC986C3D5C39BFF78BC39E5C55FE"
+  },
+  {
+   "suite": "stock-counts",
+   "passed": true,
+   "checks": 29,
+   "failed": 0,
+   "loadedSha256": "B9A825542F4401ECEA20852C046FA8048F35EC986C3D5C39BFF78BC39E5C55FE"
+  },
+  {
+   "suite": "order-queue",
+   "passed": true,
+   "checks": 68,
+   "failed": 0,
+   "loadedSha256": "B9A825542F4401ECEA20852C046FA8048F35EC986C3D5C39BFF78BC39E5C55FE"
+  },
+  {
+   "suite": "overview-dialogs",
+   "passed": true,
+   "checks": 31,
+   "failed": 0,
+   "loadedSha256": "B9A825542F4401ECEA20852C046FA8048F35EC986C3D5C39BFF78BC39E5C55FE"
+  },
+  {
+   "suite": "full (không cờ)",
+   "passed": true,
+   "checks": 341,
+   "failed": 0,
+   "loadedSha256": "B9A825542F4401ECEA20852C046FA8048F35EC986C3D5C39BFF78BC39E5C55FE"
+  }
+ ],
+ "smoke": [
+  {
+   "mode": "default",
+   "exe": "src bin Release (DLL cuối)",
+   "passed": true,
+   "checks": 35
+  },
+  {
+   "mode": "--redesign-only",
+   "exe": "src bin Release (DLL cuối)",
+   "passed": true,
+   "checks": 60
+  },
+  {
+   "mode": "--roles-only",
+   "exe": "src bin Release (DLL cuối)",
+   "passed": true,
+   "checks": 16
+  },
+  {
+   "mode": "--inventory-only",
+   "exe": "src bin Release (DLL cuối)",
+   "passed": true,
+   "checks": 13
+  }
+ ],
+ "regression": {
+  "passed": 6,
+  "total": 6
+ },
+ "mutationTests": [
+  {
+   "change": "Cho phương án Hoàn tiền luôn bật ở bước chủ quyết định",
+   "result": "care-owner-decision-follows-stock-and-approval trượt; đã khôi phục mã"
+  },
+  {
+   "change": "Coi máy chủ đã chọn luôn còn trong kho (PickGone luôn false)",
+   "result": "care-warehouse_staff-swap-units-match-server trượt với 6B3110 (câu báo \"Khác máy chủ đã chọn\" thay vì \"không còn trong kho\"); đã khôi phục mã"
+  }
+ ],
+ "serverChanges": [
+  "WarrantyCases.cs mới: Query (đường đọc warranty mở rộng theo D16) và Approved (câu SQL kiểm chủ đã duyệt đổi máy, dùng chung với process_warranty)",
+  "ReadService.cs: route warranty dùng WarrantyCases.Query(role); quyền đọc giữ nguyên owner, order_staff, warehouse_staff",
+  "AfterSalesWarranty.cs: bước replace dùng WarrantyCases.Approved thay câu SQL viết tại chỗ; kết quả không đổi"
+ ],
+ "noChange": [
+  "quyền",
+  "schema database",
+  "lệnh",
+  "dependency"
+ ],
+ "serverGuard": {
+  "case": "A7DAA4 (chủ chưa duyệt): kho gửi process_warranty replace qua API",
+  "response": "409 STATE_CONFLICT \"Cần owner duyệt phương án thay thế.\"",
+  "writes": "không: 4 sự kiện, 0 lần đổi máy trước và sau"
+ },
+ "reads": {
+  "route": "api/admin/data/warranty?page=1&pageSize=100",
+  "rows": 31,
+  "msPerRead": {
+   "owner": [
+    17,
+    17,
+    17,
+    15,
+    16
+   ],
+   "order_staff": [
+    15,
+    15,
+    15,
+    14,
+    14
+   ],
+   "warehouse_staff": [
+    15,
+    34,
+    24,
+    20,
+    32
+   ]
+  },
+  "candidates": {
+   "owner": "có",
+   "warehouse_staff": "có",
+   "order_staff": "không có trường candidates"
+  },
+  "forbidden": [
+   "content_staff"
+  ]
+ },
+ "liveWrites": [
+  {
+   "role": "order_staff",
+   "case": "Tiếp nhận 7B605D",
+   "result": "receive, hồ sơ received, khách nhận 1 thông báo"
+  },
+  {
+   "role": "warehouse_staff",
+   "case": "Kiểm định phần cứng 3ECF31; rơi vỡ 2BCD4C",
+   "result": "3ECF31 inspected; 2BCD4C rejected, nằm ở Chờ trao trả, nhân viên đơn đóng, máy về shipped"
+  },
+  {
+   "role": "warehouse_staff",
+   "case": "Bắt đầu sửa 1F1038, sửa xong CF43E4, không sửa được 3ECF31",
+   "result": "1F1038 repairing và gói Care used=true; CF43E4 repaired rồi closed, máy shipped; 3ECF31 replace"
+  },
+  {
+   "role": "owner",
+   "case": "Duyệt đổi máy C8DA93",
+   "result": "replace_approved của chủ; không thông báo khách ở bước này (4 thông báo cả hồ sơ)"
+  },
+  {
+   "role": "warehouse_staff",
+   "case": "Xuất máy thay F8BDAC, C8DA93 (máy thứ hai), 56B433 (máy chủ chọn)",
+   "result": "0014→0020, 0011→0004, 0030→0015; máy mới shipped, máy cũ quarantine/faulty, Care giữ nguyên"
+  },
+  {
+   "role": "owner",
+   "case": "Hết máy, đã trả: 1D0900 máy 1",
+   "result": "CN-20261205151029-681F0E87 49.000.000; hoàn 49.000.000 completed ở trang Hoàn tiền; hồ sơ refunded rồi closed"
+  },
+  {
+   "role": "owner",
+   "case": "Hết máy, đã trả: 1D0900 máy 2 (bản FC802E02)",
+   "result": "CN-20261205155008-40A26565 49.000.000; chưa hoàn, để Khang xem"
+  },
+  {
+   "role": "owner",
+   "case": "Hết máy, COD chưa trả: E59627",
+   "result": "CN-20261205151039-58FF53FE; Xác nhận không cần hoàn: refund_not_needed, 0 dòng refunds, khách nhận thông báo"
+  },
+  {
+   "role": "owner",
+   "case": "Từ chối 877B4F (đã tiếp nhận) và 3ECF31 (ở bước quyết định)",
+   "result": "rejected; nhân viên đơn đóng 877B4F"
+  },
+  {
+   "role": "order_staff",
+   "case": "Đóng hồ sơ đã sửa, đã đổi, đã hoàn, bị từ chối",
+   "result": "closed; máy sửa xong và máy bị từ chối về shipped"
+  },
+  {
+   "role": "warehouse_staff",
+   "case": "Xung đột 933C2F (DLL 53DDD458)",
+   "result": "một sự kiện inspect, của phiên kia; trang báo cạnh nút"
+  },
+  {
+   "role": "warehouse_staff",
+   "case": "Mất phản hồi qua proxy 18573, A142EA (DLL 53DDD458)",
+   "result": "bấm lại trả kết quả đã lưu; 1 inspect, 1 thông báo"
+  },
+  {
+   "role": "order_staff, owner, warehouse_staff, content_staff",
+   "case": "Quyền: D repair/unrepairable, O repair, K reject, C đọc",
+   "result": "403, không ghi sự kiện"
+  }
+ ],
+ "fixturesLeftForKhang": [
+  "A7DAA4 chờ chủ duyệt đổi máy (iPhone 13)",
+  "1D0900 máy 2: chứng từ 49.000.000 ₫ chờ hoàn ở trang Hoàn tiền",
+  "6B3110 chủ đã duyệt, máy chủ chọn (0007) đã bán: kho thấy cảnh báo",
+  "1F813A chủ đã duyệt, máy chủ chọn 0010 còn trong kho",
+  "4D5D92 có 2 ảnh khách và 1 ảnh kho",
+  "48BA96 đã sửa, chờ nhân viên đơn trả máy",
+  "Nhiều hồ sơ ở Kho xử lý: chờ kiểm định, chờ sửa, đang sửa"
+ ],
+ "notRun": [
+  "DPI 100/150/200%, tương phản cao",
+  "Nhân viên thật dùng thử",
+  "Kiểm thử tích hợp hậu mãi AfterSalesChecks (không chạy lại đợt này)",
+  "Care theo số lượng (không có số máy): bản sao không có sản phẩm như vậy"
+ ]
+}

@@ -71,9 +71,9 @@ public sealed partial class AfterSalesService
         foreach(var item in eligible)
         {
             State(await sql.Optional("SELECT id FROM trade_in_inspections WHERE item_id=$1",item.G("id")) is not null,"Mỗi món phải được kho kiểm định.");
-            var amount=items.Single(q=>q.Id("itemId")==item.G("id")).Money("offeredVnd");Valid(amount>0,"Giá đề nghị phải lớn hơn 0.");long? cap=null;
-            if(policy.TryGetProperty("prices",out var prices)&&prices.ValueKind==JsonValueKind.Object)
-                foreach(var code in new[]{item.S("variant_id"),item.S("product_id")})if(prices.TryGetProperty(code,out var v)&&long.TryParse(v.ToString(),out var value)&&value>0){cap=checked(value*item.I("qty"));break;}
+            var amount=items.Single(q=>q.Id("itemId")==item.G("id")).Money("offeredVnd");Valid(amount>0,"Giá đề nghị phải lớn hơn 0.");
+            // The admin reads the same cap (TradeInCases), so it can say before sending whether the owner must approve.
+            var cap=TradeInCases.Cap(policy,item.S("variant_id"),item.S("product_id"),item.I("qty"));
             if(cap is null||amount>cap)needsApproval=true;
         }
         var quote=await sql.One("INSERT INTO trade_in_quotes(request_id,version_no,expires_at,quoted_by,approved_by) SELECT $1,COALESCE(max(version_no),0)+1,$2,$3,$4 FROM trade_in_quotes WHERE request_id=$1 RETURNING id,version_no",request.G("id"),expires.UtcDateTime,actor.Id,actor.Role=="owner"||!needsApproval?actor.Id:null);

@@ -1,0 +1,57 @@
+{
+ "date": "2026-12-05",
+ "module": "04 Thanh toán mô phỏng, kèm phần bổ sung 10-A (lý do và thời điểm quyết định kiểm kê)",
+ "database": "botzone_baseline_test_claude_ux",
+ "commitBaseline": "ab96df9 + thay đổi cục bộ chưa commit",
+ "assemblySha256": "DA5EC4139BD0A6A6F151E769583260043A884F4567B880FB5E0EB41410C5EB4A",
+ "publishedTo": "artifacts/admin/win-x64",
+ "publishedDllSha256": "DA5EC4139BD0A6A6F151E769583260043A884F4567B880FB5E0EB41410C5EB4A",
+ "publishedExeSha256": "485805A1391A33FD9ACAF62050AA1D822538103A8E121E34C218D536701D4268",
+ "dpi": 120,
+ "monitor": "1920x1080",
+ "build": { "solution": "Release", "errors": 0, "warnings": 0 },
+ "migration": {
+  "name": "20261204180934_StockAdjustmentDecisionNote",
+  "appliedTo": ["botzone_baseline_test_claude_ux"],
+  "notAppliedTo": "botzone (vẫn ở 20261113080440; Khang chạy scripts/migrate-ef.ps1 khi muốn đưa vào)"
+ },
+ "uxChecks": [
+  { "suite": "payments", "passed": true, "checks": 13, "failed": 0, "dll": "DLL cuối",
+    "note": "Mới. 67/67 lần thanh toán mở ở đúng hàng đợi, nút ghi khớp điều kiện máy chủ, 4 lần bị chặn bấm thử không gửi lệnh. Lượt chạy lại đầu tiên thiếu fixture vì lần chờ cuối đã được ghi trong ca thử mất phản hồi; tạo thêm hai lần chờ rồi chạy lại đạt." },
+  { "suite": "stock-counts", "passed": true, "checks": 28, "failed": 0, "dll": "bản ngay trước DLL cuối",
+    "note": "22 phép cũ và 6 phép mới cho ghi chú, thời điểm quyết định (10-A)." },
+  { "suite": "lot-selection", "passed": true, "checks": 41, "failed": 0, "dll": "bản ngay trước DLL cuối" },
+  { "suite": "order-queue", "passed": true, "checks": 68, "failed": 0, "dll": "bản ngay trước DLL cuối" },
+  { "suite": "overview-dialogs", "passed": true, "checks": 31, "failed": 0, "dll": "bản ngay trước DLL cuối" },
+  { "suite": "full", "passed": true, "checks": 341, "failed": 0, "dll": "bản ngay trước DLL cuối", "finished": "2026-12-04T18:49:55Z" },
+  { "suite": "full", "passed": false, "checks": 4, "failed": 0, "dll": "DLL cuối",
+    "note": "Ba lần chạy đều dừng ở ảnh đầu (wide-overview), bị che tại {X=829,Y=580} bởi cửa sổ của PID 24132, 13796, 6964. Mỗi tiến trình tắt sau vài giây, trùng lúc Lenovo Vantage khởi động addin. Không phải lỗi ứng dụng, nhưng bộ đầy đủ chưa chạy hết trên DLL cuối." }
+ ],
+ "dllNote": "DLL cuối chỉ khác bản ngay trước ở PaymentsView.ArrangePreview (dòng đơn và một dòng lịch sử được tính khi xếp khung phải; lịch sử chỉ hiện trọn dòng).",
+ "smoke": [
+  { "mode": "default", "exe": "src bin Release (DLL cuối)", "passed": true, "checks": 35 },
+  { "mode": "redesign-only", "exe": "src bin Release (DLL cuối)", "passed": true, "checks": 62 },
+  { "mode": "roles-only", "exe": "src bin Release (DLL cuối)", "passed": true, "checks": 16 },
+  { "mode": "inventory-only", "exe": "src bin Release (DLL cuối)", "passed": true, "checks": 13 },
+  { "mode": "default", "exe": "artifacts/admin/win-x64", "passed": true, "checks": 35 },
+  { "mode": "redesign-only", "exe": "artifacts/admin/win-x64", "passed": true, "checks": 62 }
+ ],
+ "regression": { "passed": 6, "total": 6 },
+ "liveWrites": [
+  { "role": "order_staff", "case": "COD đã giao, Đã thu tiền (DEMO-PAG005, rồi DEMO-PAG003)", "result": "1 sự kiện, 1 biên nhận cash_demo đúng số yêu cầu, đơn sang completed" },
+  { "role": "order_staff", "case": "COD Không thu được, bấm đúp (DEMO-PAG006)", "result": "1 sự kiện, 0 biên nhận, đơn giữ handed_off" },
+  { "role": "order_staff", "case": "Chuyển khoản Không nhận được, bấm đúp", "result": "1 sự kiện, 0 biên nhận, đơn giữ pending" },
+  { "role": "order_staff", "case": "COD chưa giao (DEMO-PAG002), bấm nút đang tắt", "result": "0 sự kiện, nút tắt kèm lý do" },
+  { "role": "order_staff", "case": "Visa Khách hủy", "result": "Lần thanh toán cancelled, 0 biên nhận" },
+  { "role": "order_staff", "case": "Chuyển khoản Đã nhận tiền", "result": "1 biên nhận 530.000, đơn giữ pending chờ xác nhận" },
+  { "role": "order_staff", "case": "Visa thành công sau khi đơn quá hạn (lùi expires_at trên bản sao)", "result": "Lần thanh toán và đơn sang reconciliation, 1 biên nhận" },
+  { "role": "order_staff", "case": "nv02 ghi Thất bại qua API, nv01 bấm Xác nhận thu sau", "result": "STATE_CONFLICT, không ghi thêm (1 sự kiện), trang mở lần đó ở Không thành công và nói rõ" },
+  { "role": "order_staff", "case": "Proxy cắt kết nối sau khi chuyển lệnh, rồi bấm lại", "result": "Lần đầu: máy chủ đã ghi, trang báo Chưa rõ kết quả. Bấm lại cùng khóa: máy chủ trả kết quả cũ, vẫn 1 sự kiện, 1 biên nhận" },
+  { "role": "owner", "case": "Tiền về muộn: đơn còn đối soát và đơn đã đi tiếp", "result": "Chỉ đơn còn đối soát có Mở Hoàn tiền và cảnh báo; Mở Hoàn tiền mở trang Hoàn tiền nhưng chưa chọn sẵn đơn" },
+  { "role": "owner", "case": "10-A: Từ chối phiếu −1 (Cần đếm lại)", "result": "decision_note và decided_at được lưu, tồn giữ 7" },
+  { "role": "owner", "case": "10-A: Duyệt phiếu +1 (Đồng ý)", "result": "decision_note và decided_at được lưu, lô 3 → 4" },
+  { "role": "warehouse", "case": "10-A: Mở phiếu bị từ chối và phiếu cũ", "result": "Thấy ai quyết định, lúc nào, vì sao; phiếu cũ nói rõ chưa lưu ghi chú" }
+ ],
+ "testOnlyFixtures": "Trên bản sao: báo đã giao DEMO-PAG001/003/004 bằng shipment_event, đặt các đơn BZ-20261204* bằng khách demo, lùi expires_at của BZ-20261204185030-608A74.",
+ "notRun": ["Bộ UxChecks đầy đủ trên DLL cuối (bị che, xem trên)", "DPI 100/150/200%", "tương phản cao", "nhân viên thật dùng thử"]
+}

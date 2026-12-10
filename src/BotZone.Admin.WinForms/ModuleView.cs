@@ -7,7 +7,7 @@ internal sealed class ModuleView : PageView
 {
     private readonly string module;
     private readonly Actor actor;
-    private readonly DataGridView grid = Ui.Grid();
+    private readonly BzDataGrid grid = Ui.Grid();
     private readonly Panel gridHost = new(){Dock=DockStyle.Fill,BackColor=Ui.Surface};
     private readonly TableLayoutPanel emptyState = new(){Name="moduleEmptyState",Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,BackColor=Ui.Surface,Visible=false};
     private readonly Label emptyTitle=Ui.Label("Chưa có hồ sơ"),emptyGuidance=Ui.Label("");
@@ -32,6 +32,7 @@ internal sealed class ModuleView : PageView
     public ModuleView(ApiClient api, Actor actor, string module) : base(api)
     {
         this.module = module; this.actor = actor; Dock = DockStyle.Fill; grid.AutoGenerateColumns = true; grid.DataSource = binding;
+        grid.KeepBoundRowOnSort = true;
         grid.CellFormatting+=(_,e)=>
         {
             if(e.ColumnIndex<0||e.Value is null)return;var key=grid.Columns[e.ColumnIndex].Name;var raw=Convert.ToString(e.Value)??"";
@@ -69,20 +70,32 @@ internal sealed class ModuleView : PageView
         search.TextChanged += (_, _) => { debounce.Stop(); debounce.Start(); }; debounce.Tick += async (_, _) => { debounce.Stop(); page = 1; await RefreshAsync(); };
         search.KeyDown+=async(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;debounce.Stop();page=1;await RefreshAsync();}};
         grid.CellDoubleClick += async (_, e) => { if (e.RowIndex >= 0) await DetailAsync(); }; grid.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await DetailAsync(); } };
-        grid.SelectionChanged+=(_,_)=>UpdateActions();UpdateActions();
+        grid.CurrentCellChanged+=(_,_)=>UpdateActions();UpdateActions();
         VisibleChanged+=(_,_)=>{if(!Visible){debounce.Stop();actionRead?.Cancel();}};
     }
     public override Task RefreshAsync()
     {
         emptyState.Visible=false;Status.Visible=true;
-        var selectedId=Ui.Text(Selected(),"variant_id","id");var scroll=grid.FirstDisplayedScrollingRowIndex;var requestedPage=page;var sortColumn=grid.SortedColumn?.Name;var sortOrder=grid.SortOrder;
+        var requestedPage=page;
         return LoadLatestAsync(token => Api.GetAsync<JsonElement>($"api/admin/data/{Uri.EscapeDataString(module)}?q={Uri.EscapeDataString(search.Text.Trim())}&page={requestedPage}&pageSize=20", token), data =>
     {
+        var selectedId = Ui.Text(Selected(), RowKey);
+        var scroll = grid.FirstDisplayedScrollingRowIndex;
+        var sortColumn = grid.SortedColumn?.Name;
+        var sortOrder = grid.SortOrder;
         rows = Ui.Rows(data);var table=Ui.Table(rows);if(module=="settings"){table.Columns.Add("summary");for(var i=0;i<rows.Count;i++){var key=Ui.Text(rows[i],"id");var value=rows[i].GetProperty("value");table.Rows[i]["summary"]=key=="exchangeRateVnd"?Ui.Money(value.ToString())+" / USD":key=="commerce"?"Phí giao "+Ui.Money(Ui.Text(value,"shippingVnd"))+" · Trả hàng "+Ui.Text(value,"returnDays")+" ngày":"Mở hồ sơ để xem chính sách";}}binding.DataSource = table;total=int.TryParse(Ui.Text(data,"totalCount"),out var count)?count:rows.Count;
         foreach (DataGridViewColumn column in grid.Columns) { column.MinimumWidth = 110; column.HeaderText = column.Name=="id"?module=="settings"?"Thiết lập":module=="inventory"?"Lô hàng":"Mã hồ sơ":Labels.GetValueOrDefault(column.Name, RecordPresentation.Label(column.Name)); }
         RecordPresentation.ApplyColumns(grid,visibleColumns??RecordPresentation.Columns(module,grid));
         if(sortColumn is not null&&grid.Columns[sortColumn] is {} sorted&&sortOrder!=SortOrder.None)grid.Sort(sorted,sortOrder==SortOrder.Ascending?System.ComponentModel.ListSortDirection.Ascending:System.ComponentModel.ListSortDirection.Descending);
-        foreach(DataGridViewRow item in grid.Rows)if(item.DataBoundItem is System.Data.DataRowView row&&row.Row.Table.Columns.Contains("id")&&Convert.ToString(row[row.Row.Table.Columns.Contains("variant_id")?"variant_id":"id"])==selectedId){grid.CurrentCell=item.Cells.Cast<DataGridViewCell>().FirstOrDefault(c=>c.Visible);item.Selected=true;break;}
+        if (selectedId.Length > 0 && table.Columns.Contains(RowKey))
+        {
+            foreach (DataGridViewRow item in grid.Rows)
+            {
+                if (item.DataBoundItem is not System.Data.DataRowView row || row[RowKey].ToString() != selectedId) continue;
+                grid.CurrentCell = item.Cells.Cast<DataGridViewCell>().First(cell => cell.Visible);
+                break;
+            }
+        }
         if(grid.CurrentCell is null&&grid.Rows.Count>0)grid.CurrentCell=grid.Rows[0].Cells.Cast<DataGridViewCell>().FirstOrDefault(c=>c.Visible);
         if(scroll>=0&&scroll<grid.Rows.Count)grid.FirstDisplayedScrollingRowIndex=scroll;
         pagination.Text = total==0?"0 kết quả":$"Trang {requestedPage} · {(requestedPage-1)*20+1}–{(requestedPage-1)*20+rows.Count} / {total} kết quả";
@@ -96,14 +109,38 @@ internal sealed class ModuleView : PageView
         if(disposingView||IsDisposed||Disposing)return;var row=Selected();var selected=row.EnumerateObject().Any();detailButton.Enabled=selected&&!opening;
         foreach(var pair in actionButtons){var allowed=(!ModuleActions.RequiresSelection(pair.Value)||selected)&&ModuleActions.Available(pair.Value,row);pair.Key.Enabled=!opening&&allowed;pair.Key.AccessibleDescription=allowed?"Mở biểu mẫu "+pair.Value.Label:"Chọn hồ sơ ở bước phù hợp để thực hiện.";}
         var identity=Ui.Text(row,"sku","order_no","code","name","display_name","staff_code");if(identity.Length==0)identity=RecordPresentation.CellText("id",Ui.Text(row,"id"));
+        if (module == "inventory" && selected) identity = RecordPresentation.InventoryLotLabel(row);
         selectionInfo.Text=selected?"Đang chọn: "+identity:"Chọn một hồ sơ trong danh sách để xem, sửa hoặc duyệt.";
         workflow.Text=WorkflowGuide.For(module,Ui.Text(row,"state","status","business_status"));workflow.Visible=workflow.Text.Length>0&&ClientSize.Height*96/Math.Max(96,DeviceDpi)>=600;
     }
+    // A link from another screen lands on the exact record, on the page where it normally lives.
+    internal async Task FocusRecordAsync(string id)
+    {
+        if(search.TextLength>0)search.Clear();debounce.Stop();var found=false;
+        try
+        {
+            for(var p=1;p<=20&&!found;p++)
+            {
+                var data=await Api.GetAsync<JsonElement>($"api/admin/data/{Uri.EscapeDataString(module)}?q=&page={p}&pageSize=100");if(IsDisposed)return;
+                var index=Ui.Rows(data).FindIndex(x=>Ui.Text(x,RowKey)==id);if(index>=0){page=((p-1)*100+index)/20+1;found=true;}
+                if(p*100>=(int.TryParse(Ui.Text(data,"totalCount"),out var count)?count:0))break;
+            }
+            await RefreshAsync();if(IsDisposed)return;
+            foreach(DataGridViewRow item in grid.Rows)if(item.DataBoundItem is System.Data.DataRowView row&&row.Row.Table.Columns.Contains(RowKey)&&row[RowKey].ToString()==id){grid.CurrentCell=item.Cells.Cast<DataGridViewCell>().First(c=>c.Visible);grid.Focus();return;}
+            Status.Text="Hồ sơ vừa chọn không còn trong danh sách. Danh sách đã được làm mới.";Status.ForeColor=Ui.Warning;Status.Visible=true;
+        }
+        catch(Exception ex){if(!IsDisposed){Status.Text=Ui.Error(ex);Status.ForeColor=Ui.Danger;Status.Visible=true;}}
+    }
+    // Catalogue lists variants of a product. Other pages list records whose own key is id.
+    private string RowKey => module == "catalogue" ? "variant_id" : "id";
+
     private JsonElement Selected()
     {
-        var index=grid.CurrentRow?.Index??-1;
-        if(!disposingView&&!IsDisposed&&!Disposing&&index>=0&&index<binding.Count&&binding[index] is System.Data.DataRowView view&&view.Row.Table.Columns.Contains("id"))
-        {var key=view.Row.Table.Columns.Contains("variant_id")?"variant_id":"id";var id=Convert.ToString(view[key]);var row=rows.FirstOrDefault(x=>Ui.Text(x,key)==id);if(row.ValueKind==JsonValueKind.Object)return row;}
+        if (!disposingView && !IsDisposed && !Disposing && grid.CurrentRow?.DataBoundItem is System.Data.DataRowView view)
+        {
+            var sourceIndex = view.Row.Table.Rows.IndexOf(view.Row);
+            if (sourceIndex >= 0 && sourceIndex < rows.Count) return rows[sourceIndex];
+        }
         return JsonSerializer.SerializeToElement(new{});
     }
     private async Task DetailAsync()
@@ -133,6 +170,7 @@ internal sealed class ModuleView : PageView
     internal static string ValueLabel(string key,string value)
     {
         var translated=AdminVocabulary.Value(key,value);if(translated!=value)return translated;
+        if(key=="order_status")return OrdersView.StateLabel(value);
         if(key=="reason")return value switch{"defective"=>"Lỗi sản phẩm","wrong_item"=>"Giao sai sản phẩm",_=>value};
         if(key=="reception_method")return value switch{"store"=>"Tại cửa hàng","remote"=>"Gửi từ xa",_=>value};
         if(key=="damage_kind")return value switch{"hardware"=>"Lỗi phần cứng","accidental"=>"Rơi vỡ / va đập","liquid"=>"Vào nước",_=>value};
@@ -201,6 +239,7 @@ internal sealed class RecordDetailForm : Form
 
 internal static class RecordPresentation
 {
+    internal static string InventoryLotLabel(JsonElement row) => $"Lô {Ui.Text(row, "id")} · SKU\u00a0{Ui.Text(row, "sku")}";
     internal static bool Technical(string key)=>key=="id"||key.EndsWith("_id",StringComparison.OrdinalIgnoreCase)||key.EndsWith("Id",StringComparison.Ordinal)||key is "version" or "revision" or "snapshot" or "metadata";
     internal static int Priority(string key)=>Array.IndexOf(new[]{"order_no","code","name","display_name","sku","model_code","status","state","business_status","active","quantity","amount_vnd","total_vnd","net_amount_vnd","price_vnd","created_at"},key) is var index&&index>=0?index:100;
     internal static string Label(string key)=>key switch{"summary"=>"Nội dung chính","items"=>"Dòng hàng","units"=>"Thiết bị & phân bổ","snapshot"=>"Thông tin tại thời điểm giao dịch","address_snapshot"=>"Địa chỉ đã lưu","customer_snapshot"=>"Khách hàng đã lưu","options"=>"Thuộc tính phiên bản","identifiers"=>"Số máy / IMEI","events"=>"Lịch sử","attempts"=>"Lần thanh toán","receipts"=>"Khoản thu","shipments"=>"Giao nhận","max_uses"=>"Giới hạn lượt","max_uses_per_customer"=>"Lượt mỗi khách","version_no"=>"Phiên bản","requested_at"=>"Ngày đề nghị","description"=>"Mô tả","note"=>"Ghi chú","updated_at"=>"Cập nhật","approved_at"=>"Ngày duyệt","source_url"=>"Nguồn","license_note"=>"Quyền sử dụng","variant_id"=>"Mã phiên bản nội bộ","order_id"=>"Đơn liên quan","customer_id"=>"Mã khách hàng","reception_method"=>"Cách tiếp nhận","damage_kind"=>"Loại sự cố","inspection_result"=>"Kết quả kiểm tra","inspected_at"=>"Ngày kiểm tra","inspected_by"=>"Người kiểm tra","actor_user_id"=>"Người thực hiện","entity_id"=>"Hồ sơ liên quan","completed_at"=>"Ngày hoàn tất","fee_vnd"=>"Phí VND","lot_id"=>"Lô liên quan","approved_by"=>"Người duyệt","requested_by"=>"Người đề nghị",_=>ModuleView.FieldLabel(key)};

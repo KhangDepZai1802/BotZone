@@ -47,6 +47,7 @@ public sealed partial class AfterSalesService
         var returned=units.Where(u=>u.S("line_type")=="product").Sum(u=>u.L("net_amount_vnd"));
         if(returned>0)await sql.Exec("UPDATE loyalty_accounts SET net_spend_vnd=GREATEST(0,net_spend_vnd-$2) WHERE user_id=$1",order.S("customer_id"),returned);
     }
+    internal const string NothingToRefund="Hồ sơ đã xử lý xong; không có khoản thanh toán nào cần hoàn.";
     async Task<object> Refund(Actor actor,JsonElement p,string key)
     {
         Access.Require(actor,"owner");Access.Ensure(config.GetValue<bool>("DemoMode"),"FORBIDDEN","Công cụ hoàn mô phỏng đang tắt.",403);var outcome=p.Text("outcome","success");Valid(outcome is "success" or "failed","Kết quả hoàn không hợp lệ.");
@@ -60,14 +61,33 @@ public sealed partial class AfterSalesService
             State(await sql.Optional("SELECT id FROM invoices WHERE order_id=$1 AND lifecycle='issued'",orderId) is null,"Hóa đơn đã phát hành cần chứng từ giảm.");
             await commerce.Release(orderId);await commerce.RestorePoints(orderId);
         }
-        var funds=await sql.Rows("SELECT a.receipt_id,a.order_item_unit_amount_id,r.tender_kind,(a.amount_vnd-COALESCE((SELECT sum(ra.amount_vnd) FROM refund_allocations ra JOIN refunds rf ON rf.id=ra.refund_id WHERE ra.payment_receipt_id=a.receipt_id AND ra.order_item_unit_amount_id=a.order_item_unit_amount_id AND rf.status<>'failed'),0)) remaining FROM order_tender_allocations a JOIN payment_receipts r ON r.id=a.receipt_id WHERE r.order_id=$1 AND ($2::uuid IS NULL OR EXISTS(SELECT 1 FROM credit_note_item_units cu JOIN credit_note_items ci ON ci.id=cu.credit_note_item_id WHERE ci.credit_note_id=$2 AND cu.order_item_unit_amount_id=a.order_item_unit_amount_id)) ORDER BY a.order_item_unit_amount_id,a.receipt_id",orderId,cnId);
+        var funds=await sql.Rows(RefundCases.Funds,orderId,cnId);
         funds=funds.Where(f=>f.L("remaining")>0).ToList();var total=funds.Sum(f=>f.L("remaining"));
         if(cn is not null)
         {
             var already=await sql.One("SELECT COALESCE(sum(amount_vnd),0) amount FROM refunds WHERE credit_note_id=$1 AND status<>'failed'",cnId);
             State(total+already.L("amount")<=cn.L("total_vnd"),"Số hoàn vượt chứng từ được duyệt.");
         }
-        if(total==0)return new{refundId=(Guid?)null,status="no_payment_to_refund",totalVnd="0",creditVnd="0",cashVnd="0"};
+        if(total==0)
+        {
+            // Nothing was paid for these units, or all of it has gone back already. The owner's confirmation still
+            // finishes the case behind the credit note, the way a completed refund would; no refund row, no money moves.
+            Guid? closedReturn=null,closedClaim=null;
+            if(outcome=="success"&&cn?["return_request_id"] is Guid rid)
+            {
+                var r=await sql.One("SELECT state,inspection_result,customer_id FROM return_requests WHERE id=$1 FOR UPDATE",rid);
+                if(r.S("state")=="credited")
+                {
+                    await sql.Exec("UPDATE return_requests SET state='closed',inspection_result=$2 WHERE id=$1",rid,ReturnRecord.Add(r["inspection_result"],new{noRefund=new{by=actor.Id,at=DateTime.UtcNow,creditNoteId=cnId}}));
+                    await Notify(r.S("customer_id"),"return",NothingToRefund,rid);closedReturn=rid;
+                }
+            }
+            if(outcome=="success"&&cn?["warranty_claim_id"] is Guid wid&&await sql.Exec("UPDATE warranty_claims SET state='refunded' WHERE id=$1 AND state='refund'",wid)>0)
+            {
+                await WarrantyEvent(actor,wid,"refund_not_needed","Không có khoản thu để hoàn.");await Notify(order.S("customer_id"),"warranty",NothingToRefund,wid);closedClaim=wid;
+            }
+            return new{refundId=(Guid?)null,status="no_payment_to_refund",totalVnd="0",creditVnd="0",cashVnd="0",closedReturnId=closedReturn,closedClaimId=closedClaim};
+        }
         var id=Guid.NewGuid();var status=outcome=="success"?"completed":"failed";
         await sql.Exec("INSERT INTO refunds(id,order_id,credit_note_id,status,amount_vnd,approved_by,completed_at,idempotency_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",id,orderId,cnId,status,total,actor.Id,outcome=="success"?DateTime.UtcNow:null,key);
         long cash=0,credit=0;

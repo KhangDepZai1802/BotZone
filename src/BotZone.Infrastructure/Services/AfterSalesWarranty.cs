@@ -54,7 +54,7 @@ public sealed partial class AfterSalesService
                 await WarrantyEvent(actor,id,"replace_approved",Values.Json(new{replacementUnitId=p.MaybeId("replacementUnitId"),replacementLotId=p.MaybeId("replacementLotId"),note}));
                 return new{claimId=id,state="replace",requiresWarehouseHandoff=true};
             }
-            Access.Require(actor,"warehouse_staff");State(await sql.Optional("SELECT e.id FROM warranty_events e JOIN staff_profiles s ON s.user_id=e.actor_id WHERE e.claim_id=$1 AND e.event='replace_approved' AND s.role='owner'",id) is not null,"Cần owner duyệt phương án thay thế.");
+            Access.Require(actor,"warehouse_staff");State((await sql.One($"SELECT {WarrantyCases.Approved("$1")} ok",id)).B("ok"),"Cần owner duyệt phương án thay thế.");
             await ReplaceWarranty(actor,claim,entitlement,p,note);state="replaced";
         }
         else if(action=="refund")

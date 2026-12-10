@@ -1,0 +1,259 @@
+{
+ "date": "2026-12-07",
+ "module": "06 Sản phẩm & nội dung, kèm đường đọc products và trường expected của update_translation (D17)",
+ "database": "botzone_baseline_test_claude_ux",
+ "commitBaseline": "ab96df9 + thay đổi cục bộ chưa commit",
+ "assemblySha256": "755A2E41D51FD25500209CC6002238D87FD4B0C0915E5316194505E2CE5198D9",
+ "uxChecksAssemblySha256": "755A2E41D51FD25500209CC6002238D87FD4B0C0915E5316194505E2CE5198D9",
+ "publishedTo": "artifacts/admin/win-x64",
+ "publishedDllSha256": "755A2E41D51FD25500209CC6002238D87FD4B0C0915E5316194505E2CE5198D9",
+ "publishedExeSha256": "485805A1391A33FD9ACAF62050AA1D822538103A8E121E34C218D536701D4268",
+ "testApi": {
+  "url": "http://127.0.0.1:18572",
+  "lostReplyProxy": "http://127.0.0.1:18573 (drop.py, cắt phản hồi khi có tệp cờ)",
+  "infrastructureDllSha256": "29882DE6601CA3FCE43C570E60EF7AF3D6D330B2E6F36002D3A885613BDAB35A",
+  "apiDllSha256": "2EE1624633F5A0164964B9EB8ED9EF720CE0EE6AEB584FF56CCE325C01110C82",
+  "sourceInfrastructureDllSha256": "29882DE6601CA3FCE43C570E60EF7AF3D6D330B2E6F36002D3A885613BDAB35A",
+  "sourceApiDllSha256": "2EE1624633F5A0164964B9EB8ED9EF720CE0EE6AEB584FF56CCE325C01110C82",
+  "note": "DLL của API thử trùng mã băm với bản build Release từ mã nguồn hiện tại. API 5080 của Khang chạy mã cũ, chưa có D17. Thư mục API 18571 của đợt 14 hỏng sau khi máy khởi động lại (thiếu runtimeconfig.json), nên ảnh API cũ là ảnh chụp lúc 09:44 trên một bản build trong đợt."
+ },
+ "dpi": 120,
+ "monitor": "1920x1080",
+ "build": {
+  "solution": "Release --no-incremental",
+  "errors": 0,
+  "warnings": 0,
+  "uxChecksProject": "Release, 0 lỗi 0 cảnh báo, cùng DLL"
+ },
+ "uxChecks": [
+  {
+   "suite": "products",
+   "passed": true,
+   "checks": 52,
+   "failed": 0,
+   "loadedSha256": "755A2E41D51FD25500209CC6002238D87FD4B0C0915E5316194505E2CE5198D9"
+  },
+  {
+   "suite": "care",
+   "passed": true,
+   "checks": 43,
+   "failed": 0,
+   "loadedSha256": "755A2E41D51FD25500209CC6002238D87FD4B0C0915E5316194505E2CE5198D9"
+  },
+  {
+   "suite": "lot-selection",
+   "passed": true,
+   "checks": 39,
+   "failed": 0,
+   "loadedSha256": "755A2E41D51FD25500209CC6002238D87FD4B0C0915E5316194505E2CE5198D9"
+  },
+  {
+   "suite": "returns",
+   "passed": true,
+   "checks": 37,
+   "failed": 0,
+   "loadedSha256": "755A2E41D51FD25500209CC6002238D87FD4B0C0915E5316194505E2CE5198D9"
+  },
+  {
+   "suite": "refunds",
+   "passed": true,
+   "checks": 21,
+   "failed": 0,
+   "loadedSha256": "755A2E41D51FD25500209CC6002238D87FD4B0C0915E5316194505E2CE5198D9"
+  },
+  {
+   "suite": "payments",
+   "passed": true,
+   "checks": 17,
+   "failed": 0,
+   "loadedSha256": "755A2E41D51FD25500209CC6002238D87FD4B0C0915E5316194505E2CE5198D9"
+  },
+  {
+   "suite": "stock-counts",
+   "passed": true,
+   "checks": 29,
+   "failed": 0,
+   "loadedSha256": "755A2E41D51FD25500209CC6002238D87FD4B0C0915E5316194505E2CE5198D9"
+  },
+  {
+   "suite": "order-queue",
+   "passed": true,
+   "checks": 68,
+   "failed": 0,
+   "loadedSha256": "755A2E41D51FD25500209CC6002238D87FD4B0C0915E5316194505E2CE5198D9"
+  },
+  {
+   "suite": "overview-dialogs",
+   "passed": true,
+   "checks": 31,
+   "failed": 0,
+   "loadedSha256": "755A2E41D51FD25500209CC6002238D87FD4B0C0915E5316194505E2CE5198D9"
+  },
+  {
+   "suite": "full",
+   "passed": true,
+   "checks": 343,
+   "failed": 0,
+   "loadedSha256": "755A2E41D51FD25500209CC6002238D87FD4B0C0915E5316194505E2CE5198D9"
+  }
+ ],
+ "uxChecksNotes": [
+  "--products chạy lại sau lượt iPhone 16e: 41 mẫu (Cần nội dung 1, Chờ mở bán 1, Đang bán 38, Ngừng / lưu trữ 1), 3 mẫu có từ hai phiên bản, 52/52",
+  "Bộ đầy đủ chạy hai lần trên DLL cuối, trước và sau khi thêm iPhone 16e: 343/343 cả hai lần",
+  "--lot-selection 39 phép kiểm (đợt 16: 41): các phép kiểm riêng của bảng SKU chung ở trang Sản phẩm được gộp vào phép kiểm chọn phiên bản"
+ ],
+ "smoke": [
+  {
+   "mode": "default",
+   "exe": "src bin Release (DLL cuối)",
+   "passed": true,
+   "checks": 35
+  },
+  {
+   "mode": "--redesign-only",
+   "exe": "src bin Release (DLL cuối)",
+   "passed": true,
+   "checks": 60
+  },
+  {
+   "mode": "--roles-only",
+   "exe": "src bin Release (DLL cuối)",
+   "passed": true,
+   "checks": 16
+  },
+  {
+   "mode": "--inventory-only",
+   "exe": "src bin Release (DLL cuối)",
+   "passed": true,
+   "checks": 13
+  }
+ ],
+ "regression": {
+  "passed": 6,
+  "total": 6
+ },
+ "mutationTests": [
+  {
+   "change": "Trình sửa mở tên trống khi không có chữ đang sửa dở (eName.Text = draft?.Name ?? \"\") và nút chính luôn là \"Lưu nháp\", trong cùng một bản build",
+   "result": "products-content_staff-editor-opens-on-saved-text và products-content_staff-buttons-follow-state trượt (2/52); đã khôi phục mã"
+  }
+ ],
+ "serverChanges": [
+  "ProductContent.cs mới: Query (đường đọc api/admin/data/products, mỗi dòng một mẫu kèm bản vi/en và phiên bản) và Expected (UPDATE có điều kiện theo nội dung lúc mở; INSERT khi ngôn ngữ chưa có bản nào)",
+  "ReadService.cs: thêm route products cho owner, order_staff, warehouse_staff, content_staff (cùng bốn vai trò đọc catalogue)",
+  "CommandService.cs: update_translation nhận trường tùy chọn expected; không khớp thì 409 CONTENT_CONFLICT và không ghi gì; không gửi expected thì chạy như cũ"
+ ],
+ "noChange": [
+  "quyền",
+  "schema database",
+  "migration",
+  "lệnh mới",
+  "dependency"
+ ],
+ "serverGuard": [
+  {
+   "case": "iPhone 16 bản VI: update_translation kèm expected đúng nội dung đang lưu",
+   "response": "200, đã ghi"
+  },
+  {
+   "case": "Cùng bản, expected là nội dung cũ",
+   "response": "409 CONTENT_CONFLICT \"Bản tiếng Việt vừa được lưu ở phiên khác nên chưa ghi gì\"",
+   "writes": "không ô nào đổi"
+  },
+  {
+   "case": "Không gửi expected",
+   "response": "200, ghi như trước"
+  },
+  {
+   "case": "12 lệnh của vai trò không có quyền: owner, order_staff, warehouse_staff gửi update_translation; order_staff, warehouse_staff, content_staff gửi update_variant, create_variant, update_product_status",
+   "response": "403 cả 12",
+   "writes": "database không đổi"
+  }
+ ],
+ "reads": {
+  "route": "api/admin/data/products?page=1&pageSize=100",
+  "rows": 41,
+  "msPerRead": {
+   "owner": [
+    10,
+    13,
+    12,
+    11,
+    10
+   ],
+   "order_staff": [
+    17,
+    12,
+    9,
+    10,
+    10
+   ],
+   "warehouse_staff": [
+    35,
+    36,
+    14,
+    16,
+    13
+   ],
+   "content_staff": [
+    13,
+    15,
+    25,
+    19,
+    17
+   ]
+  },
+  "forbidden": [
+   "customer (403)"
+  ]
+ },
+ "liveWrites": [
+  {
+   "role": "owner, content_staff",
+   "case": "iPhone 16e (P16E) từ mẫu mới tới mở bán",
+   "result": "create_product: draft, hai bản nháp; content lưu nháp VI rồi xuất bản VI và EN; owner thêm P16E-128-WHITE 15.990.000 ₫, Care 500.000 ₫, mở bán: active; trang bán iphone-16e vi 200, en 200"
+  },
+  {
+   "role": "content_staff",
+   "case": "Gỡ xuống thành nháp iPhone 17e VI, rồi xuất bản lại",
+   "result": "VI draft, EN published; trang bán vi 404, en 200; xuất bản lại: vi 200, en 200; con trỏ ở ô tên"
+  },
+  {
+   "role": "content_staff",
+   "case": "Gộp: phiên khác lưu mô tả khi trang sửa tiêu đề VI iPhone 17e",
+   "result": "409, trang gộp; lưu lần hai: mô tả của phiên kia, tiêu đề của trang, vẫn published"
+  },
+  {
+   "role": "content_staff",
+   "case": "Xung đột cùng ô mô tả → Dùng bản mới",
+   "result": "409; Dùng bản mới không gửi lệnh; database giữ bản của phiên kia"
+  },
+  {
+   "role": "content_staff",
+   "case": "Phiên khác sửa rồi xuất bản → Lưu bản của tôi",
+   "result": "database có mô tả của trang, bản VI vẫn published"
+  },
+  {
+   "role": "content_staff",
+   "case": "Mất phản hồi qua proxy, bấm lại",
+   "result": "trang báo chưa rõ kết quả, chữ giữ; bấm lại nhận kết quả đã lưu theo cùng khóa; 1 sự kiện update_translation trong audit_events"
+  },
+  {
+   "role": "content_staff",
+   "case": "Xuất bản bản nháp VI iPhone 17e",
+   "result": "published; con trỏ ở ô tên"
+  }
+ ],
+ "fixturesLeftForKhang": [
+  "P17PRO iPhone 17 Pro ở Cần nội dung: VI nháp có mô tả, EN nháp mới có tên",
+  "P17AIR iPhone Air ở Chờ mở bán",
+  "P17E iPhone 17e, P17PM iPhone 17 Pro Max, P16E iPhone 16e đang bán",
+  "Ốp CASE18 cho iPhone 18 Pro Max để thử Ghép phụ kiện"
+ ],
+ "notRun": [
+  "DPI 100/150/200%, tương phản cao",
+  "Nhân viên thật dùng thử",
+  "Ảnh, ảnh 3D và thông số kỹ thuật (vẫn ở biểu mẫu chung, ngoài đợt này)",
+  "Dọn dữ liệu cũ D13 trên botzone (chờ Khang)"
+ ]
+}

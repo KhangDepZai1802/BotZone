@@ -23,6 +23,8 @@ internal sealed class MultiLookupPicker : UserControl
     {
         all = choices.ToList(); Height = 270; MinimumSize = new Size(240, 220); BackColor = Ui.Surface;
         foreach (var id in initial ?? []) if (all.Any(x => x.Value == id)) selected.Add(id);
+        // What is already chosen when the form opens is listed first, so an edit starts from the current set.
+        all = [.. all.Where(x => selected.Contains(x.Value)), .. all.Where(x => !selected.Contains(x.Value))];
         clear = Ui.Button("Bỏ chọn", (_, _) => { selected.Clear(); Rebuild(); Changed?.Invoke(this, EventArgs.Empty); });
         clear.Name = "clearSelection";
         var options = Ui.Bar(selectedOnly, clear); options.BackColor = Ui.Surface;

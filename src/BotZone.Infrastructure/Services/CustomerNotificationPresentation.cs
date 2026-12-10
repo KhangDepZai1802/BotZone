@@ -23,6 +23,8 @@ public static class CustomerNotificationPresentation
                 notification["message"] = "Your trade-in value has been added as store credit. It cannot be exchanged for cash.";
             else if (message == "Đã hoàn đúng nguồn thanh toán mô phỏng; điểm không được đổi thành tiền.")
                 notification["message"] = "Your refund has been returned to its original demo payment source. Reward points cannot be converted to cash.";
+            else if (message == "Hồ sơ đã xử lý xong; không có khoản thanh toán nào cần hoàn.")
+                notification["message"] = "Your case is complete. There was no payment to refund.";
             else if (message.StartsWith("Không đủ điều kiện hoàn; nhân viên sẽ liên hệ trả lại hàng. ", StringComparison.Ordinal))
                 notification["message"] = "This item is ineligible for a refund. Our team will arrange its return. "
                     + message["Không đủ điều kiện hoàn; nhân viên sẽ liên hệ trả lại hàng. ".Length..];

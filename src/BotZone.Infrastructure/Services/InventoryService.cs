@@ -98,7 +98,7 @@ public sealed class InventoryService(SqlStore sql)
         Access.Require(actor,"owner");var id=input.Id("adjustmentId");var reason=Reason(input);var row=await sql.One("SELECT a.*,l.variant_id,l.qty_on_hand,l.qty_reserved,v.tracking_mode FROM stock_adjustments a JOIN inventory_lots l ON l.id=a.lot_id JOIN product_variants v ON v.id=l.variant_id WHERE a.id=$1 FOR UPDATE OF a,l",id);
         Access.Ensure(row.S("status")=="requested","ADJUSTMENT_STATE","Đề nghị đã có quyết định.");Access.Ensure(row.S("requested_by")!=actor.Id,"SEPARATION_OF_DUTIES","Người đề nghị không tự duyệt đề nghị của mình.",403);
         Access.Ensure(input.TryGetProperty("approve",out var decision)&&decision.ValueKind is JsonValueKind.True or JsonValueKind.False,"VALIDATION_ERROR","Chọn duyệt hoặc từ chối.",400);
-        if(!decision.GetBoolean()){await sql.Exec("UPDATE stock_adjustments SET status='rejected',approved_by=$2 WHERE id=$1",id,actor.Id);return new{adjustmentId=id,status="rejected"};}
+        if(!decision.GetBoolean()){await sql.Exec("UPDATE stock_adjustments SET status='rejected',approved_by=$2,decision_note=$3,decided_at=now() WHERE id=$1",id,actor.Id,reason);return new{adjustmentId=id,status="rejected"};}
         var delta=row.I("quantity_delta");var lot=row.G("lot_id");var variant=row.G("variant_id");Access.Ensure((long)row.I("qty_on_hand")+delta>=row.I("qty_reserved"),"STOCK_RESERVED","Điều chỉnh không được làm thiếu phần đang giữ cho đơn.");
         Access.Ensure((long)row.I("qty_on_hand")+delta<=int.MaxValue,"STOCK_RANGE","Số lượng sau điều chỉnh vượt miền dữ liệu.",400);
         if(row.S("tracking_mode")=="serialized")
@@ -119,7 +119,7 @@ public sealed class InventoryService(SqlStore sql)
             }
         }
         else await Movement(actor,variant,lot,null,delta,"adjust","adjust:"+id,row.S("reason")+" | Duyệt: "+reason);
-        await sql.Exec("UPDATE inventory_lots SET qty_on_hand=qty_on_hand+$2 WHERE id=$1",lot,delta);await sql.Exec("UPDATE stock_adjustments SET status='approved',approved_by=$2 WHERE id=$1",id,actor.Id);return new{adjustmentId=id,status="approved",quantityDelta=delta};
+        await sql.Exec("UPDATE inventory_lots SET qty_on_hand=qty_on_hand+$2 WHERE id=$1",lot,delta);await sql.Exec("UPDATE stock_adjustments SET status='approved',approved_by=$2,decision_note=$3,decided_at=now() WHERE id=$1",id,actor.Id,reason);return new{adjustmentId=id,status="approved",quantityDelta=delta};
     }
     private Task<int> Movement(Actor actor,Guid variant,Guid lot,Guid? unit,int delta,string kind,string key,string reason)=>sql.Exec("INSERT INTO stock_movements(variant_id,lot_id,unit_id,quantity_delta,kind,source_event_key,actor_user_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",variant,lot,unit,delta,kind,key,actor.Id,reason);
     private static (string Kind,string Value) Normalize(string raw)

@@ -95,6 +95,14 @@ public sealed class ApiClient : IDisposable
     public Task<JsonElement> CommandAsync(string command, object input, string key, CancellationToken token = default) =>
         PostAsync<JsonElement>("api/commands", new CommandRequest(command, key, JsonSerializer.SerializeToElement(input, Json)), token);
 
+    /// <summary>A small private file, such as an evidence photo, read into memory to show it.</summary>
+    public async Task<byte[]> GetBytesAsync(string route, CancellationToken token = default)
+    {
+        var version=SessionVersion;using var response = await client.GetAsync(SameOrigin(route), token);
+        await CheckAsync(response, token,version);
+        return await response.Content.ReadAsByteArrayAsync(token);
+    }
+
     public async Task DownloadAsync(string route, string filename, CancellationToken token = default)
     {
         var version=SessionVersion;using var response = await client.GetAsync(SameOrigin(route), HttpCompletionOption.ResponseHeadersRead, token);
@@ -120,6 +128,22 @@ public sealed class ApiClient : IDisposable
         body.Add(new StringContent(visibility), "visibility");
         body.Add(new StringContent(sourceUrl), "sourceUrl");
         body.Add(new StringContent(licenseNote), "licenseNote");
+        using var request = new HttpRequestMessage(HttpMethod.Post, SameOrigin("api/media")) { Content = body };
+        request.Headers.Add("X-CSRF-TOKEN", csrf);
+        var version=SessionVersion;using var response = await client.SendAsync(request, token);
+        await CheckAsync(response, token,version);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Json, token);
+    }
+
+    /// <summary>A private evidence photo, tied to the case it belongs to; the server checks the reference and the image.</summary>
+    public async Task<JsonElement> UploadEvidenceAsync(byte[] bytes, string filename, string referenceType, string referenceId, CancellationToken token = default)
+    {
+        if (csrf is null) await RefreshCsrfAsync(token);
+        using var body = new MultipartFormDataContent();
+        body.Add(new ByteArrayContent(bytes), "file", filename);
+        body.Add(new StringContent("private"), "visibility");
+        body.Add(new StringContent(referenceType), "referenceType");
+        body.Add(new StringContent(referenceId), "referenceId");
         using var request = new HttpRequestMessage(HttpMethod.Post, SameOrigin("api/media")) { Content = body };
         request.Headers.Add("X-CSRF-TOKEN", csrf);
         var version=SessionVersion;using var response = await client.SendAsync(request, token);
