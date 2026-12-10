@@ -1,4 +1,4 @@
-# 23 · Nhật ký: ai làm gì, trên hồ sơ nào, lúc nào, đổi gì · CHỜ NGHIỆM THU
+# 23 · Nhật ký: ai làm gì, trên hồ sơ nào, lúc nào, đổi gì · ĐÃ NGHIỆM THU
 
 10/12/2026, đợt "23 Nhật ký" ([D78](../decisions.md)). Hồ sơ module: [modules/23.md](../modules/23.md). Khang duyệt mở rộng đường đọc `audit` (D78). Đề xuất Claude tự chọn: [D79–D84](../decisions.md). Không đổi lệnh ghi, quyền mở trang hay cơ sở dữ liệu.
 
@@ -162,3 +162,7 @@ Kiểm của trang cũ chưa bắt được hai lỗi trong số này: cột nh�
 2. "Mọi hoạt động" gồm cả 420 sự kiện của khách trên web (lưu giỏ, yêu thích, địa chỉ). Giữ như vậy cho nhật ký đầy đủ, hay mặc định chỉ hiện việc của nhân viên?
 3. D84 sửa thành phần dùng chung với sổ đơn 02 (nút trạng thái gập ở cửa sổ hẹp). Giữ bản sửa này?
 4. API 5080 của Khang cần chạy mã nguồn mới. Nếu không, trang Nhật ký chỉ sắp trong trang đang xem và khóa bộ lọc.
+
+## Kết quả nghiệm thu
+
+Khang, 10/12/2026 ([D85](../decisions.md)): Đạt. Giữ "Mọi hoạt động" đầy đủ, gồm cả việc của khách trên web. Giữ bản sửa D84 trong sổ đơn 02. Không sửa code. Đợt kế: 20 Thư viện media ([D86](../decisions.md)).
