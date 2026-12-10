@@ -1,4 +1,4 @@
-# 20 · Ảnh & tài nguyên: xem đúng tệp trước khi dùng · CHỜ NGHIỆM THU
+# 20 · Ảnh & tài nguyên: xem đúng tệp trước khi dùng · ĐÃ NGHIỆM THU
 
 10/12/2026, đợt "20 Thư viện media" ([D86](../decisions.md)). Hồ sơ module: [modules/20.md](../modules/20.md). Khang duyệt đường đọc, việc lưu tên tệp gốc và lối nối sang trình soạn trang chủ ([D87](../decisions.md)). Đề xuất Claude tự chọn: [D88–D94](../decisions.md). Không thêm lệnh ghi, không đổi quyền, thông báo lỗi hay cơ sở dữ liệu, không thêm thư viện.
 
@@ -138,4 +138,4 @@ Nhật ký bản sao có những lần "lưu nháp trang chủ" mà nội dung k
 
 ## Kết quả nghiệm thu
 
-Chờ Khang.
+Khang, 10/12/2026 ([D95](../decisions.md)): Đạt. Giữ chặn tệp trùng, chỉ cho mở tệp đã có. Giữ "Dùng trên trang chủ" chỉ mở đúng ô trong trình soạn, không tự gán tệp. Không sửa code. Bản exe trong `artifacts/admin/win-x64` có DLL 430E296E.
