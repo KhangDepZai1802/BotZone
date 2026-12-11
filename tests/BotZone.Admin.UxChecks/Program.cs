@@ -34,6 +34,7 @@ internal static class Program
     internal static bool MediaOnly;
     internal static bool StaffOnly;
     internal static bool KeptOnly;
+    internal static bool LandingOnly;
     internal static bool OverviewDialogsOnly;
     [DllImport("kernel32.dll")] private static extern uint SetErrorMode(uint mode);
     [STAThread] private static void Main(string[] args)
@@ -64,6 +65,7 @@ internal static class Program
             MediaOnly=args.Contains("--media");
             StaffOnly=args.Contains("--staff");
             KeptOnly=args.Contains("--kept");
+            LandingOnly=args.Contains("--landing");
             using var harness=new Harness();Application.Run(harness);
         }
         catch(Exception ex){Fatal("initialization",ex);}
@@ -150,6 +152,7 @@ internal sealed partial class Harness:Form
             if(Program.InventoryLabelsOnly){await InventoryLabelChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.SettingsOnly){await SettingsChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.MediaOnly){await MediaChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
+            if(Program.LandingOnly){await LandingChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.KeptOnly){await KeptChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.StaffOnly){await StaffChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.AuditOnly){await AuditChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
@@ -172,7 +175,7 @@ internal sealed partial class Harness:Form
                     var result=(InvoiceListResult)Property(page!,"CurrentResult")!;
                     if(result.Items.Count>0){using var detail=(Form)Create("InvoiceDetailForm",api,result.Items[0].Id);detail.Show(main);await Call(detail,"LoadAsync");Fit(detail,false);await Foreground(detail);await Capture(detail,"invoice-detail-live");detail.Close();await Foreground(main);}
                 }
-                if(key=="landing"){var tabs=Field<TabControl>(page!,"tabs");tabs.SelectedTab=Field<TabPage>(page!,"displayTab");await Settle();await Capture(main,"landing-display-ampersand-live");}
+                if(key=="landing"){var block=((System.Collections.IEnumerable)Property(page!,"Draft")!).Cast<object>().FirstOrDefault(s=>Property(s,"Type") is "collection");if(block is not null)page!.GetType().GetMethod("SelectSection",Instance)!.Invoke(page,[(string)Property(block,"Id")!]);await Settle();await Capture(main,"landing-collection-live");}
             }
             await Call(main,"NavigateAsync","reports",null);var report=Property(main,"CurrentPage")!;var metric=Field<ComboBox>(report,"metric");metric.Focus();metric.DroppedDown=true;await Settle();await Capture(main,"reports-dropdown-live",true);metric.DroppedDown=false;
             if(!Program.Targeted)

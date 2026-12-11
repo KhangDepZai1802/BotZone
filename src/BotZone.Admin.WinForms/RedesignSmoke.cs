@@ -64,15 +64,24 @@ internal static class RedesignSmoke
             {
                 await form.NavigateAsync("landing");await PaintAsync(form,token);
                 Require(form.CurrentPage is LandingView&&form.CurrentPage.HasLoaded&&!form.CurrentPage.HasLoadError,"Landing did not load.");
-                foreach(var name in new[]{"saveLanding","publishLanding"})Require(form.Controls.Find(name,true).Single().Enabled==(role=="content_staff"),role+" landing permission differs: "+name);
-                var restoreAction=form.Controls.Find("restoreLanding",true).Single();var historyChoices=Descendants(form.CurrentPage!).OfType<ListBox>().Single(x=>x.AccessibleName=="Phiên bản đã xuất bản");
-                Require(!restoreAction.Enabled,role+" restore is available before a history selection.");
-                if(historyChoices.Items.Count>0){historyChoices.SelectedIndex=0;Require(restoreAction.Enabled==(role=="content_staff"),role+" restore permission differs after history selection.");historyChoices.SelectedIndex=-1;Require(!restoreAction.Enabled,role+" restore remained available without a selection.");}
-                checks.Add(new{test="landing-restore-requires-authorized-history-selection",role,pass=true,historyChoices=historyChoices.Items.Count,persisted=false});
+                var landingPage=(LandingView)form.CurrentPage!;var editor=role=="content_staff";
+                // 19 (D116-): the owner reads the page; the write buttons are not shown at all, only content staff has them.
+                foreach(var name in new[]{"saveLanding","publishLanding"}){var action=form.Controls.Find(name,true).Single();Require(action.Visible==editor&&(editor||!action.Enabled),role+" landing permission differs: "+name);}
+                Require(!editor||form.Controls.Find("saveLanding",true).Single().Enabled,"Content staff cannot save the landing draft.");
+                Require(!editor||form.Controls.Find("publishLanding",true).Single().Enabled==(!landingPage.Comparison.LiveKnown||!landingPage.Comparison.Same),"Publish does not follow what differs from the live page.");
+                Require(form.Controls.Find("restoreLanding",true).Length==0,"Restore still sits inside a block of the landing page.");
+                using(var history=landingPage.CreateHistory())
+                {
+                    history.Show(form);await PaintAsync(history,token);var restoreFound=history.Controls.Find("restoreLanding",true);var versions=Descendants(history).OfType<VersionList>().Single();
+                    Require(restoreFound.Length==(editor?1:0),role+" history shows a restore command it may not use.");
+                    if(editor){var restoreAction=restoreFound[0];Require(!restoreAction.Enabled,role+" restore is available before a history selection.");if(versions.Items.Count>1){versions.SelectKey(versions.Items[^1].Id,true);Require(restoreAction.Enabled,role+" restore stays locked after a history selection.");}}
+                    checks.Add(new{test="landing-restore-requires-authorized-history-selection",role,pass=true,historyChoices=versions.Items.Count,persisted=false});
+                    history.Close();
+                }
                 var fields=Descendants(form.CurrentPage!).OfType<TextBox>().Where(x=>x.Parent is not UpDownBase).ToList();Require(fields.All(x=>x.ReadOnly==(role=="owner")),"Landing editability differs from its role.");
-                var landingTabs=Descendants(form.CurrentPage!).OfType<TabControl>().Single();Require(landingTabs.TabPages.Cast<TabPage>().Select(x=>x.Text).SequenceEqual(new[]{"Nội dung","Hiển thị","Lịch sử"}),"Landing does not have the three primary task groups.");
-                Require(!fields.Single(x=>x.AccessibleName=="English title").Visible&&!fields.Single(x=>x.AccessibleName=="Màu đại diện (#RRGGBB)").Visible,"Landing showed secondary language or technical options by default.");
-                checks.Add(new{test="landing-three-primary-groups-default-content",role,pass=true});
+                Require(!Descendants(form.CurrentPage!).OfType<TabControl>().Any(),"Landing still edits through tabs.");
+                Require(fields.Single(x=>x.AccessibleName=="Tiêu đề tiếng Việt").Visible&&fields.Single(x=>x.AccessibleName=="Tiêu đề tiếng Anh").Visible&&!fields.Single(x=>x.AccessibleName=="Màu đại diện (#RRGGBB)").Visible,"Landing must show both languages side by side and keep technical options folded.");
+                checks.Add(new{test="landing-both-languages-default-content",role,pass=true});
                 Capture(form,output,role+"-landing");
                 if(role=="content_staff")
                 {
@@ -81,16 +90,15 @@ internal static class RedesignSmoke
                     Require(form.CurrentPage!.HasLoadError&&title.Focused,"Invalid landing title did not retain field focus and show an error.");
                     Capture(form,output,"content-landing-inline-error");title.Text=original;
                     checks.Add(new{test="landing-inline-validation-input-only",pass=true,persisted=false});
-                    var english=fields.Single(x=>x.AccessibleName=="English title");var englishOriginal=english.Text;english.Text="";((Button)form.Controls.Find("saveLanding",true).Single()).PerformClick();
-                    Require(english.Focused&&english.Visible&&landingTabs.SelectedTab!.Text=="Nội dung","Missing English content did not reveal and focus its language.");Capture(form,output,"content-landing-english-error");english.Text=englishOriginal;
+                    var english=fields.Single(x=>x.AccessibleName=="Tiêu đề tiếng Anh");var englishOriginal=english.Text;english.Text="";((Button)form.Controls.Find("saveLanding",true).Single()).PerformClick();
+                    Require(english.Focused&&english.Visible,"Missing English content did not reveal and focus its field.");Capture(form,output,"content-landing-english-error");english.Text=englishOriginal;
                     var colors=fields.Single(x=>x.AccessibleName=="Màu đại diện (#RRGGBB)");var colorsOriginal=colors.Text;colors.Text="invalid";((Button)form.Controls.Find("saveLanding",true).Single()).PerformClick();
-                    Require(colors.Focused&&colors.Visible&&landingTabs.SelectedTab!.Text=="Hiển thị","Invalid hidden advanced field did not reveal and focus its group.");Capture(form,output,"content-landing-advanced-error");colors.Text=colorsOriginal;
-                    Descendants(form.CurrentPage!).OfType<ComboBox>().Single(x=>x.AccessibleName=="Ngôn ngữ nội dung").SelectedIndex=0;Descendants(form.CurrentPage!).OfType<ComboBox>().Single(x=>x.AccessibleName=="Tùy chọn hiển thị").SelectedIndex=0;landingTabs.SelectedIndex=0;
-                    checks.Add(new{test="landing-hidden-language-and-advanced-error-disclosure",pass=true,persisted=false});
-                    form.Size=new Size(1000,720);await PaintAsync(form,token);Capture(form,output,"content-landing-compact");
+                    Require(colors.Focused&&colors.Visible,"Invalid folded advanced field did not open its group and take focus.");Capture(form,output,"content-landing-advanced-error");colors.Text=colorsOriginal;
+                    checks.Add(new{test="landing-folded-advanced-error-disclosure",pass=true,persisted=false});
+                    form.Size=new Size(1000,720);await PaintAsync(form,token);title.Focus();await PaintAsync(form,token);Capture(form,output,"content-landing-compact");
                     foreach(var actionName in new[]{"saveLanding","publishLanding"})Require(FullyVisible(form.Controls.Find(actionName,true).Single()),"Compact landing clipped the "+actionName+" action.");
-                    var activeEditor=Descendants(form.CurrentPage!).OfType<TabControl>().Single().SelectedTab!;
-                    Require(activeEditor.ClientSize.Height>=150&&FullyVisible(title),"Compact landing left too little room to edit the first field.");
+                    var activeEditor=form.Controls.Find("landingEditor",true).Single();
+                    Require(activeEditor.Visible&&activeEditor.ClientSize.Height>=150&&FullyVisible(title),"Compact landing left too little room to edit the first field.");
                     checks.Add(new{test="compact-landing-write-actions-visible",pass=true,editorHeight=activeEditor.ClientSize.Height,firstFieldVisible=true});form.Size=new Size(1366,768);
                     await CheckDirtyGuardAsync(form,title,original,output,checks,token);
                 }

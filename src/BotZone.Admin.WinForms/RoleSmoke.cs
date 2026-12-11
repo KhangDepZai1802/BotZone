@@ -17,9 +17,10 @@ internal static class RoleSmoke
             {
                 foreach(var controlName in new[]{"saveLanding","publishLanding"})
                 {
-                    var control=form.Controls.Find(controlName,true).Single();if(control.Enabled!=(expectedRole=="content_staff"))throw new InvalidOperationException(expectedRole+" CMS button has wrong enabled state: "+controlName);
+                    var control=form.Controls.Find(controlName,true).Single();if(control.Visible!=(expectedRole=="content_staff")||controlName=="saveLanding"&&control.Enabled!=(expectedRole=="content_staff"))throw new InvalidOperationException(expectedRole+" CMS button has wrong state: "+controlName);
                 }
-                var restore=form.Controls.Find("restoreLanding",true).Single();var canRestore=expectedRole=="content_staff"&&All(form).OfType<ListBox>().Single(x=>x.AccessibleName=="Phiên bản đã xuất bản").SelectedItem is not null;static IEnumerable<Control> All(Control root)=>root.Controls.Cast<Control>().SelectMany(x=>All(x).Prepend(x));if(restore.Enabled!=canRestore)throw new InvalidOperationException(expectedRole+" CMS restore must follow the role and the selected version.");
+                static IEnumerable<Control> All(Control root)=>root.Controls.Cast<Control>().SelectMany(x=>All(x).Prepend(x));
+                if(form.Controls.Find("restoreLanding",true).Length!=0||!form.Controls.Find("landingHistoryOpen",true).Single().Enabled)throw new InvalidOperationException(expectedRole+" CMS history must open from the version line; restore lives in the history dialog.");
                 if(expectedRole=="content_staff"&&form.CurrentPage is LandingView landing)
                 {
                     var before=landing.CurrentRevision;((Button)form.Controls.Find("saveLanding",true).Single()).PerformClick();var deadline=DateTime.UtcNow.AddSeconds(15);

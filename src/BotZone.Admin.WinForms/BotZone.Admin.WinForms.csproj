@@ -17,5 +17,7 @@
     <EmbeddedResource Include="../../public/brand/botzone-logo.png" LogicalName="BotZone.Brand.Logo.png" />
     <EmbeddedResource Include="../../public/brand/botzone-icon.png" LogicalName="BotZone.Brand.Icon.png" />
     <EmbeddedResource Include="../../public/brand/botzone.ico" LogicalName="BotZone.Brand.App.ico" />
+    <!-- 19: small copies of the storefront's own posters (public/media, public/models/v003) for the block preview; the API does not serve them. -->
+    <EmbeddedResource Include="Posters/*.png" LogicalName="BotZone.Posters.%(Filename).png" />
   </ItemGroup>
 </Project>

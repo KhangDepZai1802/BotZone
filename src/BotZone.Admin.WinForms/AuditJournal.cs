@@ -116,8 +116,9 @@ internal sealed class AuditJournal : Control
         var outcome = AuditText.Outcome(e).Text;
         if (p.Outcome.Width > 0 && Measure(g, outcome, Kit.SmallStrong) > p.Outcome.Width) cut.Add("outcome");
         // The code is shortened only when the line has no room for it: measured here from the row itself, not from the paint.
+        // Each inset is scaled on its own, as Parts does: S(14 + 12 + 62 + 12) is one pixel short of them at 125 %.
         var subject = AuditText.SubjectText(e); var aw = Math.Min(Measure(g, AuditText.Action(e), Kit.Strong), p.Top.Width);
-        var row = RowBounds(i); var free = row.Width - this.S(14 + 12 + 62 + 12) - aw - this.S(10) - (p.Outcome.Width > 0 && outcome.Length > 0 ? Measure(g, outcome, Kit.SmallStrong) + this.S(16) : 0);
+        var row = RowBounds(i); var free = row.Width - this.S(14) - this.S(12) - this.S(62) - this.S(12) - aw - this.S(10) - (p.Outcome.Width > 0 && outcome.Length > 0 ? Measure(g, outcome, Kit.SmallStrong) + this.S(16) : 0);
         if (subject.Length > 0 && Measure(g, subject, Kit.Body) <= free && SubjectRoom(g, e, p, aw) < Measure(g, subject, Kit.Body)) cut.Add("subject");
         return cut;
     }
