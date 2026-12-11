@@ -1,4 +1,4 @@
-# 19 · Nội dung trang chủ: trang soạn có xem trước và so với trang khách xem · CHỜ NGHIỆM THU
+# 19 · Nội dung trang chủ: trang soạn có xem trước và so với trang khách xem · ĐÃ NGHIỆM THU
 
 11/12/2026, đợt 2 của lượt rà các module giữ nguyên ([D107](../decisions.md)). Hồ sơ module: [modules/19.md](../modules/19.md). Bản rà trước khi sửa: [07-kept-review.md](../07-kept-review.md). Các đề xuất Claude tự chọn: [D116–D123](../decisions.md).
 
@@ -156,3 +156,10 @@ Trên bản trước đó (F64B4CB8) có hai kiểm hỏng:
 
 1. Trang soạn ba cột kèm xem trước và mục "Khác trang khách đang xem": đã đủ rõ và "xịn" chưa?
 2. Hộp lịch sử hiện chỉ có số phiên bản, giờ và người xuất bản. Đường đọc admin không trả nội dung của từng phiên bản cũ, nên chưa xem trước được một phiên bản cũ trước khi khôi phục. Muốn xem được thì phải mở rộng đường đọc (chỉ đọc, chỉ cho chủ và nhân viên nội dung). Claude chưa làm, chờ Khang quyết.
+
+## Kết quả nghiệm thu
+
+11/12/2026, Khang trả lời qua hộp hỏi đáp ([D124](../decisions.md)):
+
+1. Trang soạn ba cột kèm xem trước và so với trang khách xem: **đạt**.
+2. Xem trước phiên bản cũ trong hộp lịch sử: Khang **cho mở rộng đường đọc** (chỉ đọc, chỉ cho chủ cửa hàng và nhân viên nội dung), **làm ngay**, trước đợt 3.
