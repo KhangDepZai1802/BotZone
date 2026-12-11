@@ -45,6 +45,6 @@ Cả năm trang đều cần bố cục riêng, không chỉ sửa lỗi. Lỗi 
 
 ## Tiến độ
 
-- Đợt 1, viền tiêu điểm, dòng phân trang, 11 và 03: đã làm, chờ nghiệm thu. [Biên bản 11](acceptance/11-customers.md) · [Biên bản 03](acceptance/03-invoices.md)
+- Đợt 1, viền tiêu điểm, dòng phân trang, 11 và 03: Khang đã nghiệm thu ([D115](decisions.md)). [Biên bản 11](acceptance/11-customers.md) · [Biên bản 03](acceptance/03-invoices.md)
 - Đợt 2, 19: chưa làm.
 - Đợt 3, 05 và 08: chưa làm.

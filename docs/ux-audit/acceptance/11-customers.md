@@ -1,4 +1,4 @@
-# 11 · Khách hàng: danh sách kèm hồ sơ, một dòng thời gian · CHỜ NGHIỆM THU
+# 11 · Khách hàng: danh sách kèm hồ sơ, một dòng thời gian · ĐÃ NGHIỆM THU
 
 11/12/2026, đợt 1 của lượt rà các module giữ nguyên ([D107](../decisions.md)): viền tiêu điểm, dòng phân trang, 11 và 03. Hồ sơ module: [modules/11.md](../modules/11.md). Bản rà trước khi sửa: [07-kept-review.md](../07-kept-review.md). Các đề xuất Claude tự chọn: [D108–D111, D114](../decisions.md). Biên bản 03 cùng đợt: [03-invoices.md](03-invoices.md).
 
@@ -92,3 +92,12 @@ Lỗi giả đầu tiên lúc đầu là "bỏ một lần đặt tiêu điểm"
 
 1. Danh sách xếp theo chi tiêu kèm hồ sơ và một dòng thời gian: đã đủ rõ và "xịn hơn" cửa sổ sáu tab chưa?
 2. Tiêu điểm: mở bằng chuột hay lệnh thì vào ô tìm của trang; mở bằng bàn phím thì ở lại thanh bên. Giữ như vậy?
+
+## Kết quả nghiệm thu
+
+11/12/2026, Khang trả lời qua hộp hỏi đáp, chọn đề xuất của Claude ở cả ba câu ([D115](../decisions.md)):
+
+1. Danh sách khách kèm hồ sơ và một dòng thời gian: **đạt**.
+2. Tiêu điểm: **giữ như vậy**, chuột hay lệnh vào ô tìm của trang, bàn phím ở lại thanh bên.
+
+Không sửa code sau nghiệm thu. Việc kế: đợt 2, 19 Nội dung trang chủ.

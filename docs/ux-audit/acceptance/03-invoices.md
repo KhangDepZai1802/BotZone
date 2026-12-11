@@ -1,4 +1,4 @@
-# 03 · Hóa đơn: sổ theo ngày kèm tờ hóa đơn · CHỜ NGHIỆM THU
+# 03 · Hóa đơn: sổ theo ngày kèm tờ hóa đơn · ĐÃ NGHIỆM THU
 
 11/12/2026, đợt 1 của lượt rà các module giữ nguyên ([D107](../decisions.md)), cùng với 11, viền tiêu điểm và dòng phân trang ([biên bản 11](11-customers.md)). Hồ sơ module: [modules/03.md](../modules/03.md). Bản rà trước khi sửa: [07-kept-review.md](../07-kept-review.md). Các đề xuất Claude tự chọn: [D112–D114](../decisions.md).
 
@@ -86,3 +86,12 @@ Hai lỗi giả không kiểm nào bắt, vì trên dữ liệu thử chúng cho
 
 1. Sổ theo ngày với hàng kỳ nhanh, tờ hóa đơn có thanh tiền và câu kết luận: đã đủ rõ và "xịn hơn" bảng và hộp chi tiết cũ chưa?
 2. Cây điều kiện AND/OR nằm trong menu "Thao tác". Giữ như vậy?
+
+## Kết quả nghiệm thu
+
+11/12/2026, Khang trả lời qua hộp hỏi đáp, chọn đề xuất của Claude ở cả ba câu ([D115](../decisions.md)):
+
+1. Sổ theo ngày và tờ hóa đơn: **đạt**.
+2. Cây điều kiện AND/OR: **giữ trong menu "Thao tác"**.
+
+Không sửa code sau nghiệm thu. Việc kế: đợt 2, 19 Nội dung trang chủ.
