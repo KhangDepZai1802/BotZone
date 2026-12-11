@@ -1,4 +1,4 @@
-# 05 · Nhóm sản phẩm: nút lọc khách thấy trên web, chỗ chưa đặt tên lộ ra · CHỜ NGHIỆM THU
+# 05 · Nhóm sản phẩm: nút lọc khách thấy trên web, chỗ chưa đặt tên lộ ra · ĐÃ NGHIỆM THU
 
 12/12/2026, đợt 3 của lượt rà các module giữ nguyên ([D107](../decisions.md)): 05 và 08. Hồ sơ module: [modules/05.md](../modules/05.md). Bản rà trước khi sửa: [07-kept-review.md](../07-kept-review.md). Các đề xuất Claude tự chọn: [D126–D129, D134, D135](../decisions.md).
 
@@ -118,3 +118,9 @@ Lượt đầu bỏ lọt một lỗi giả của 05: đếm sản phẩm trên 
 
 1. Khung "Khách thấy trên web" với nút chưa đặt tên viền đỏ, và phần sửa mở ngay dưới hàng: đã đủ rõ và "xịn" chưa?
 2. Trang chỉ làm lộ chỗ chưa đặt tên, không tự đặt tên. Tên thật (ví dụ "Tai nghe", "Đồng hồ") do Khang chọn và lưu trên DB thật; Claude không ghi gì vào DB `botzone`.
+
+## Kết quả nghiệm thu
+
+12/12/2026, Khang trả lời qua hộp hỏi đáp ([D136](../decisions.md)):
+
+1. Khung "Khách thấy trên web" và phần sửa ngay dưới hàng: **đạt**.

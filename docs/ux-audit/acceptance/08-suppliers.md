@@ -1,4 +1,4 @@
-# 08 · Nhà cung cấp: danh bạ kèm hồ sơ phiếu nhập, sửa thấy đủ mọi ô · CHỜ NGHIỆM THU
+# 08 · Nhà cung cấp: danh bạ kèm hồ sơ phiếu nhập, sửa thấy đủ mọi ô · ĐÃ NGHIỆM THU
 
 12/12/2026, đợt 3 của lượt rà các module giữ nguyên ([D107](../decisions.md)): 05 và 08. Hồ sơ module: [modules/08.md](../modules/08.md). Bản rà trước khi sửa: [07-kept-review.md](../07-kept-review.md). Các đề xuất Claude tự chọn: [D130–D135](../decisions.md).
 
@@ -113,3 +113,9 @@ Chạy lại thì cả ba bị bắt. Lỗi giả về UTC lúc đầu vẫn l�
 ## Khang cần xem
 
 1. Danh bạ kèm hồ sơ phiếu nhập, khung sửa thấy đủ bốn ô, câu ảnh hưởng khi ngừng giao dịch: đã đủ rõ và "xịn" chưa?
+
+## Kết quả nghiệm thu
+
+12/12/2026, Khang trả lời qua hộp hỏi đáp ([D136](../decisions.md)):
+
+1. Danh bạ kèm hồ sơ phiếu nhập, khung sửa thấy đủ bốn ô, câu ảnh hưởng khi ngừng giao dịch: **đạt**, kèm sửa nhỏ chọn sẵn nhà cung cấp trong biểu mẫu của 09.

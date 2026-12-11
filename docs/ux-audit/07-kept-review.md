@@ -47,4 +47,4 @@ Cả năm trang đều cần bố cục riêng, không chỉ sửa lỗi. Lỗi 
 
 - Đợt 1, viền tiêu điểm, dòng phân trang, 11 và 03: Khang đã nghiệm thu ([D115](decisions.md)). [Biên bản 11](acceptance/11-customers.md) · [Biên bản 03](acceptance/03-invoices.md)
 - Đợt 2, 19: Khang đã nghiệm thu ([D124](decisions.md)), cho mở rộng đường đọc để xem phiên bản cũ, đã làm ([D116–D125](decisions.md)). [Biên bản 19](acceptance/19-landing.md)
-- Đợt 3, 05 và 08: đã làm, chờ Khang nghiệm thu ([D126–D135](decisions.md)). [Biên bản 05](acceptance/05-categories.md) · [Biên bản 08](acceptance/08-suppliers.md)
+- Đợt 3, 05 và 08: Khang đã nghiệm thu ([D136](decisions.md)), cùng phần xem phiên bản cũ của 19 (D125). Các đề xuất: [D126–D135](decisions.md). Lượt rà xong. [Biên bản 05](acceptance/05-categories.md) · [Biên bản 08](acceptance/08-suppliers.md)

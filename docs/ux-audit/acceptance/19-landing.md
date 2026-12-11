@@ -220,3 +220,7 @@ Khang cho mở rộng đường đọc ở câu hai ([D124](../decisions.md)). P
 | Hộp hẹp, xếp chồng · API cũ | [ảnh](../evidence/screens/19-after-version-narrow.png) · [ảnh](../evidence/screens/19-after-version-old-api.png) |
 
 Khi API thật (5080) chưa cập nhật, hộp lịch sử hiện câu giải thích của API cũ. Muốn xem trước được trên máy thật thì cần chạy API từ mã mới.
+
+## Nghiệm thu phần xem phiên bản cũ
+
+12/12/2026, Khang trả lời qua hộp hỏi đáp ([D136](../decisions.md)): phần xem phiên bản cũ trong hộp lịch sử (D125) **đạt**. Kiểm `--landing` chạy lại trên bản cuối B51DBE6C của đợt 3: 119/119.
