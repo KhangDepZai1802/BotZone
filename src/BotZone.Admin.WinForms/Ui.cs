@@ -71,6 +71,8 @@ internal abstract class PageView(ApiClient api) : UserControl
     internal bool HasLoadError => Status.ForeColor == Ui.Danger;
     public virtual Task RefreshAsync() => Task.CompletedTask;
     internal virtual bool CanLeave()=>true;
+    /// <summary>The control the focus goes to when the page is opened; null lets the main window pick the first search box or list.</summary>
+    internal virtual Control? FirstFocus=>null;
     /// <summary>Before the app closes or logs out; a page may keep work across navigation but not past that.</summary>
     internal virtual bool CanClose()=>CanLeave();
     internal virtual bool HasPendingWrite=>false;

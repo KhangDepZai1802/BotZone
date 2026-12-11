@@ -27,7 +27,6 @@ internal sealed class ModuleView : PageView
     private CancellationTokenSource? actionRead;
     private HashSet<string>? visibleColumns;
     public int LoadedRowCount => rows.Count;
-    internal CustomerDetailForm? ActiveCustomerDetail{get;private set;}
 
     public ModuleView(ApiClient api, Actor actor, string module) : base(api)
     {
@@ -63,7 +62,7 @@ internal sealed class ModuleView : PageView
         for(var i=0;i<6;i++)panel.RowStyles.Add(new RowStyle(i==4?SizeType.Percent:SizeType.AutoSize,i==4?100:0));
         panel.Controls.Add(Ui.PageHeader(Title(module),Description(module,actor.Role),headerActions.ToArray()),0,0);
         var filters=Ui.Bar(Ui.Field("Tìm kiếm",search),Ui.Button("Xóa lọc",(_,_)=>{search.Clear();search.Focus();}));foreach(Control button in createActions.Controls.Cast<Control>().ToArray()){button.Anchor=AnchorStyles.Left|AnchorStyles.Bottom;filters.Controls.Add(button);}createActions.Dispose();panel.Controls.Add(filters,0,1);
-        panel.Controls.Add(actions,0,2);panel.Controls.Add(Status,0,3);panel.Controls.Add(gridHost,0,4);panel.Controls.Add(Ui.Bar(previous,pagination,next),0,5);
+        panel.Controls.Add(actions,0,2);panel.Controls.Add(Status,0,3);panel.Controls.Add(gridHost,0,4);var pager=Ui.Bar(previous,pagination,next);pager.Layout+=(_,_)=>{var top=Math.Max(0,next.Margin.Top+(next.Height-pagination.Height)/2);if(pagination.Margin.Top!=top)pagination.Margin=new Padding(this.S(6),top,this.S(6),0);};panel.Controls.Add(pager,0,5);
         foreach(Control c in panel.Controls)c.Dock=DockStyle.Fill;Controls.Add(panel);
         void Adapt(){var scale=DeviceDpi/96f;var compact=ClientSize.Height/scale<600;var field=filters.Controls[0];field.MinimumSize=new Size((int)((compact?190:260)*scale),0);field.Width=field.MinimumSize.Width;field.Controls[0].Visible=!compact;workflow.Visible=!compact&&workflow.Text.Length>0;((PageHeading)panel.GetControlFromPosition(0,0)!).CompactDescription(compact);panel.Padding=new Padding((int)((compact?12:20)*scale));}
         SizeChanged+=(_,_)=>Adapt();workflow.TextChanged+=(_,_)=>Adapt();Adapt();
@@ -147,11 +146,9 @@ internal sealed class ModuleView : PageView
     {
         var selected = Selected();if(opening||!selected.EnumerateObject().Any())return;
         opening=true;UpdateActions();try{
-        if(module=="customers"){using var customer=new CustomerDetailForm(Api,Ui.Text(selected,"id","user_id"));ActiveCustomerDetail=customer;try{await customer.ShowDialogAsync(FindForm() ?? (IWin32Window)this);}finally{ActiveCustomerDetail=null;}return;}
         using var detail = new RecordDetailForm(selected, Title(module)); await detail.ShowDialogAsync(FindForm() ?? (IWin32Window)this);
         }finally{opening=false;if(!IsDisposed)UpdateActions();}
     }
-    internal void OpenFirstCustomer(){if(module!="customers"||grid.Rows.Count==0)throw new InvalidOperationException("Không có khách hàng trong danh sách native.");grid.CurrentCell=grid.Rows[0].Cells.Cast<DataGridViewCell>().First(c=>c.Visible);detailButton.PerformClick();}
     private async Task ExecuteAsync(ActionSpec action,Control source)
     {
         if(opening||ModuleActions.RequiresSelection(action)&&!Selected().EnumerateObject().Any()||!ModuleActions.Available(action,Selected()))return;using var busy=Ui.Busy(source,"Đang mở…");opening=true;UpdateActions();

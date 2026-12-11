@@ -40,6 +40,8 @@ Ngày 10/12/2026, Khang duyệt cho 20: mở rộng đường đọc `media`, l�
 
 Ngày 11/12/2026, Khang chọn đợt kế là **21 Nhân viên**, phần còn lại của dòng 13, và duyệt mở rộng đường đọc `staff` ([D96](decisions.md)). Đợt này đã làm xong, và Khang nghiệm thu cùng ngày ([D105](decisions.md)): [biên bản 21](acceptance/21-staff.md). Đường đọc nay trả phiên đang mở theo nơi đăng nhập, lần đăng nhập cuối và 12 lần đổi quyền gần nhất của mỗi người. Trang làm lại thành bốn làn theo vai trò, có khung đổi quyền tại chỗ. Khung này nói trước người đó mất/thêm trang nào và bao nhiêu phiên sẽ đăng xuất, chặn sớm luật chủ cửa hàng cuối và mã trùng, đọc lại trước khi gửi ([D97–D104](decisions.md)). Không đổi `update_staff`, quyền hay thông báo lỗi. Dòng 13 đã làm hết, cả bảng dưới đã xong. Việc kế Khang chọn: rà các module giữ nguyên 03, 05, 08, 11, 19 và viền tiêu điểm ở thanh bên ([D106](decisions.md)).
 
+Ngày 11/12/2026, Khang chọn làm cả năm trang giữ nguyên, mỗi trang một bố cục riêng, chia ba đợt ([D107](decisions.md), [bản rà](07-kept-review.md)). Đợt 1 đã làm xong và đang chờ nghiệm thu: viền tiêu điểm, dòng phân trang, [11 Khách hàng](acceptance/11-customers.md) và [03 Hóa đơn](acceptance/03-invoices.md) ([D108–D114](decisions.md)). Không đổi API, quyền hay lệnh ghi. Đợt 2 là 19 Nội dung trang chủ, đợt 3 là 05 và 08.
+
 | Thứ tự | Module, finding | Thay đổi đề xuất | Chỉ số nghiệm thu / hồi quy | Phạm vi và rủi ro |
 |---|---|---|---|---|
 | 1 | 07 · F07 | ID theo thực thể khi chọn/khôi phục dòng, giữ SKU làm trường hiển thị | 0 lô sai trên cùng bộ 20 dòng; thêm hai lô cùng SKU sau sort và F5, hủy form | S. ModuleView dùng chung. Kiểm riêng catalogue nhiều variant một mẫu và Care nhiều claim một variant |
