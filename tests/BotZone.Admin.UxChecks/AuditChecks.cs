@@ -135,7 +135,11 @@ internal sealed partial class Harness
             await Capture(main, "audit-" + size);
 
             // Choose an order event: the panel names the order and offers to open it.
-            var orderIndex = items.FindIndex(x => (string)Property(x, "SubjectKind")! == "order" && ((string)Property(x, "SubjectLabel")!).Length > 0);
+            int OrderIndex() => items.FindIndex(x => (string)Property(x, "SubjectKind")! == "order" && ((string)Property(x, "SubjectLabel")!).Length > 0);
+            var orderIndex = OrderIndex();
+            // Newer events (staff changes, settings) can push every order event off the first page: look in the orders line then.
+            if (orderIndex < 0) { await (Task)Invoke(page, "SetGroupAsync", "orders")!; await Loaded(page); items = Items(); orderIndex = OrderIndex(); }
+            Check("audit-order-event-found-" + size, orderIndex >= 0, new { shown = items.Count });
             if (orderIndex >= 0)
             {
                 Invoke(journal, "SelectKey", (string)Property(items[orderIndex], "Id")!, true); await Settle();
