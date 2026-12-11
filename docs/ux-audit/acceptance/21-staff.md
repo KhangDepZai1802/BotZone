@@ -1,4 +1,4 @@
-# 21 · Nhân viên & quyền: biết trước ai sẽ bị đăng xuất · CHỜ NGHIỆM THU
+# 21 · Nhân viên & quyền: biết trước ai sẽ bị đăng xuất · ĐÃ NGHIỆM THU
 
 11/12/2026, đợt "21 Nhân viên", phần còn lại của dòng 13 ([D96](../decisions.md)). Hồ sơ module: [modules/21.md](../modules/21.md). Khang duyệt mở rộng đường đọc `staff` (D96). Các đề xuất Claude tự chọn: [D97–D104](../decisions.md). Không đổi `update_staff`, quyền, thông báo lỗi của server hay cơ sở dữ liệu.
 
@@ -134,3 +134,11 @@ Lỗi giả cuối lúc đầu không kiểm nào bắt được. Kiểm "không
 4. API 5080 của Khang cần chạy mã nguồn mới. Nếu không, trang hiện băng API cũ: không biết ai đang đăng nhập, không có lịch sử.
 
 ## Kết quả nghiệm thu
+
+11/12/2026, Khang trả lời qua hộp hỏi đáp, chọn đề xuất của Claude ở cả ba câu ([D105](../decisions.md)):
+
+1. Bốn làn và khung đổi quyền tại chỗ: **đạt**.
+2. Chủ cửa hàng duy nhất: **giữ chặn sớm**, nút lưu tắt và nhắc cho người khác làm chủ trước.
+3. Sửa chính mình: **cho phép, báo trước**, lưu xong phải đăng nhập lại.
+
+Không sửa code sau nghiệm thu. Việc kế: rà các module giữ nguyên ([D106](../decisions.md)).
