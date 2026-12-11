@@ -64,6 +64,7 @@ AuthEndpoints.Map(app);
 app.MapPost("/api/quote",(JsonElement input,HttpContext c,CommerceService s)=>s.Quote(AuthEndpoints.Actor(c),input));
 app.MapPost("/api/commands",(CommandRequest input,HttpContext c,CommandService s)=>s.Execute(AuthEndpoints.Actor(c),input));
 app.MapGet("/api/admin/landing",(HttpContext c,LandingService s)=>s.AdminLanding(AuthEndpoints.Actor(c)));
+app.MapGet("/api/admin/landing/versions/{id:guid}",(Guid id,HttpContext c,LandingService s)=>s.AdminLandingVersion(AuthEndpoints.Actor(c),id));
 app.MapPost("/api/landing/preview/redeem",async(JsonElement input,HttpContext c,LandingService s)=>{var session=await s.RedeemPreview(input.Text("code"));c.Response.Cookies.Append("BotZone.Preview",session.Token,new CookieOptions{HttpOnly=true,Secure=c.Request.IsHttps,SameSite=SameSiteMode.Strict,Path="/api/landing/preview",Expires=session.ExpiresAt});return Results.Ok(new{redeemed=true,expiresAt=session.ExpiresAt});});
 app.MapGet("/api/landing/preview",(HttpContext c,LandingService s)=>s.ReadPreview(c.Request.Cookies["BotZone.Preview"]??""));
 app.MapPost("/api/media",async(HttpContext c,MediaService s)=>{var actor=AuthEndpoints.Actor(c);var form=await c.Request.ReadFormAsync(c.RequestAborted);var file=form.Files.GetFile("file")??throw new BusinessException("VALIDATION_ERROR","Thiếu tệp upload.",400);Guid? reference=Guid.TryParse(form["referenceId"],out var id)?id:null;return await s.Upload(actor,file,form["visibility"].ToString(),form["referenceType"].ToString(),reference,form["sourceUrl"].ToString(),form["licenseNote"].ToString());});

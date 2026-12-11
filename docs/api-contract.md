@@ -108,6 +108,7 @@ ExportRequest: `{kind:"detail"|"list"|"report",invoiceId?,query?,formats:["xlsx"
 | Endpoint / command | Input | Quyền / hành vi |
 | --- | --- | --- |
 | GET `/api/admin/landing` | — | content_staff/owner: `{draft:{revision,sections,updated_at},history:[{id,versionNo,publishedAt,createdBy}]}` |
+| GET `/api/admin/landing/versions/{id}` | — | content_staff/owner, chỉ đọc: `{id,versionNo,publishedAt,createdBy,sections}` của một phiên bản đã xuất bản; không có thì 404 `NOT_FOUND` |
 | `save_landing` | `{pageSlug:"home",revision,sections}` | content_staff; revision+1, không đổi public |
 | `publish_landing` | `{pageSlug:"home",revision}` | content_staff; version immutable mới và revision+1 |
 | `restore_landing` | `{pageSlug:"home",revision,versionId}` | content_staff; tạo version mới từ lịch sử, không xóa lịch sử |

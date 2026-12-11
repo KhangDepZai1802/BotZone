@@ -163,3 +163,60 @@ Trên bản trước đó (F64B4CB8) có hai kiểm hỏng:
 
 1. Trang soạn ba cột kèm xem trước và so với trang khách xem: **đạt**.
 2. Xem trước phiên bản cũ trong hộp lịch sử: Khang **cho mở rộng đường đọc** (chỉ đọc, chỉ cho chủ cửa hàng và nhân viên nội dung), **làm ngay**, trước đợt 3.
+
+## Bổ sung sau nghiệm thu: xem phiên bản cũ (D125)
+
+Khang cho mở rộng đường đọc ở câu hai ([D124](../decisions.md)). Phần này làm ngay sau nghiệm thu, trước đợt 3.
+
+**Server.** Thêm một đường đọc, chỉ đọc: `GET /api/admin/landing/versions/{id}`.
+
+- Chủ cửa hàng và nhân viên nội dung đọc được. Trả số phiên bản, giờ, người xuất bản và các khối của phiên bản đó.
+- Không có phiên bản đó thì trả 404 `NOT_FOUND`, câu "Không tìm thấy phiên bản này của trang chủ."
+- Không thêm lệnh ghi, không đổi quyền, không đổi cơ sở dữ liệu. Đã ghi vào [api-contract.md](../../api-contract.md).
+
+**Hộp "Lịch sử xuất bản".** Danh sách phiên bản bên trái, phiên bản đang chọn bên phải.
+
+- Đầu khung là một câu so với trang khách đang xem, ví dụ "1 khối đổi nội dung, bỏ 2 khối".
+- Rồi đến từng khối: nhãn (Khác N mục / Đổi chỗ / Khách chưa thấy khối này / Như trang khách xem), các trường khác nhau, khung xem trước. Giá trị khách đang thấy gạch ngang, giá trị của phiên bản ở dưới.
+- Cuối khung là các khối khách đang thấy mà phiên bản không có, ghi "Khôi phục sẽ bỏ nó khỏi trang".
+- Đổi được Việt / Anh. Hộp hẹp thì danh sách nằm trên, phiên bản nằm dưới.
+- API cũ chưa có đường đọc này thì khung ghi "API đang chạy chưa đọc được nội dung phiên bản cũ… khôi phục vẫn dùng được". Danh sách và nút khôi phục vẫn chạy như trước.
+
+**Sửa kèm.**
+
+- Với chủ cửa hàng, câu dưới cùng chỉ còn "Chủ cửa hàng chỉ xem lịch sử…". Trước đó câu này nói cả chuyện bản nháp sẽ mất, không đúng vai.
+- Danh sách khác biệt đo chữ theo đúng DPI của nó. Trước đó đo ở 96 DPI, nên ở 125 % có thể thấp hơn chữ thật.
+
+**Kiểm tra.** API thử 18572 chạy bản server mới (Infrastructure 8BCF6297), vẫn trên bản sao `botzone_baseline_test_claude_ux`. Bản admin: DLL 94FFD9E1, đã publish.
+
+- **Đọc trực tiếp từ API:**
+  - Chủ cửa hàng và nhân viên nội dung đọc được phiên bản 5 (4 khối).
+  - Nhân viên đơn bị 403. Chưa đăng nhập bị 401.
+  - Mã không có trả 404 `NOT_FOUND`. API cũ 18574 trả 404 không mã.
+- **`--landing`: 119/119.** Thêm 21 kiểm so với lần trước:
+  - Chọn phiên bản cũ nhất: các khối khớp đường đọc mới, khác biệt khớp phép so trên JSON, nhãn từng khối đúng, khối bị bỏ được liệt kê, mỗi khối có khung xem trước, đổi sang tiếng Anh đúng chữ.
+  - Chủ cửa hàng vẫn không có nút khôi phục. Hộp rộng xếp hai cột, hộp hẹp xếp chồng.
+  - Phiên bản khách đang xem, đọc qua đường mới, trùng hệt `/api/landing`.
+  - Với API cũ 18574, khung giải thích vì sao chưa xem được.
+- **Lỗi giả: 6/6 bị bắt.**
+
+| Lỗi giả | Kiểm bắt được |
+|---|---|
+| Hiện bản nháp thay cho phiên bản đã chọn | `landing-version-read-matches-server-*` và 9 kiểm khác |
+| So phiên bản với bản nháp thay vì trang khách xem | `landing-version-difference-matches-json-*`, `landing-version-block-pills-*`, `landing-version-live-equals-public` |
+| Nhãn khối chỉ ghi "Đã đổi" | `landing-version-block-pills-*` |
+| Không liệt kê khối bị bỏ | `landing-version-removed-blocks-listed-*` |
+| API cũ báo lỗi chung chung | lượt kiểm dừng ở "The old API case was not explained" |
+| Xem trước luôn tiếng Việt | `landing-version-english-*` |
+
+- **Hồi quy trên admin 94FFD9E1 và API mới:**
+  - UxChecks: `--landing` 119/119, bộ đầy đủ 334/334, `--kept` 132/132, `--media` 116/116, `--staff` 91/91, `--audit` 90/90, `--product-stats` 111/111, `--orders-only` 81/81, `--settings` 57/57, `--promotions` 96/96, `--reports` 87/87, `--trade-ins` 61/61, `--care` 56/56, `--refunds` 31/31, `--returns` 49/49, `--payments` 23/23.
+  - Smoke: mặc định 35, `--redesign-only` 62, `--roles-only` 16, `--inventory-only` 13, `--customers-only` 3, đều qua.
+
+| | Ảnh |
+|---|---|
+| Nhân viên nội dung, đã chọn phiên bản 5 | [ảnh](../evidence/screens/19-after-version-content.png) |
+| Chủ cửa hàng, phiên bản 1 (bỏ 2 khối) | [ảnh](../evidence/screens/19-after-version-oldest.png) |
+| Hộp hẹp, xếp chồng · API cũ | [ảnh](../evidence/screens/19-after-version-narrow.png) · [ảnh](../evidence/screens/19-after-version-old-api.png) |
+
+Khi API thật (5080) chưa cập nhật, hộp lịch sử hiện câu giải thích của API cũ. Muốn xem trước được trên máy thật thì cần chạy API từ mã mới.

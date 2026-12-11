@@ -554,18 +554,25 @@ internal sealed class LandingView : WorkspacePage
 
     // ---------------------------------------------------------------- history (the whole page)
 
-    /// <summary>The page's published versions. Restoring one republishes it for every block and replaces the draft as well.</summary>
+    /// <summary>
+    /// The page's published versions. Picking one reads its blocks (D125) and shows them against the page customers see now;
+    /// restoring republishes it for every block and replaces the draft as well.
+    /// </summary>
     internal Form CreateHistory()
     {
         var dialog = new Form { Name = "landingHistoryDialog", Text = "Lịch sử xuất bản trang chủ", StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false };
-        // Sized in logical units so five or six versions fit at 125% too; FitWindow still clamps it to a small screen.
-        var k = DeviceDpi / 96f; dialog.Size = new Size((int)(600 * k), (int)(660 * k)); dialog.MinimumSize = new Size((int)(460 * k), (int)(420 * k));
+        // Sized in logical units: the list and the picked version side by side at 125 %; FitWindow still clamps it to a small screen.
+        var k = DeviceDpi / 96f; dialog.Size = new Size((int)(1040 * k), (int)(780 * k)); dialog.MinimumSize = new Size((int)(560 * k), (int)(520 * k));
         var list = new VersionList("landingHistory"); list.Fill(versions);
         // The list always shows its first row chosen; restoring waits for a version the reader picked (mouse, arrows or Enter).
         var picked = false;
-        var intro = new Notice("landingHistoryIntro"); intro.Show("Khôi phục áp dụng cho cả trang: mọi khối trở về đúng như phiên bản đã chọn, trang khách xem đổi ngay (thành một phiên bản mới), và bản nháp cũng được thay bằng bản đó. Các phiên bản cũ vẫn giữ.", Tone.Info);
+        var intro = new Notice("landingHistoryIntro"); intro.Show("Chọn một phiên bản để xem các khối của nó và chỗ khác trang khách đang xem. Khôi phục áp dụng cho cả trang: mọi khối trở về đúng như phiên bản đã chọn, trang khách xem đổi ngay (thành một phiên bản mới), và bản nháp cũng được thay bằng bản đó. Các phiên bản cũ vẫn giữ.", Tone.Info);
         var impact = Kit.Text("", Kit.Small, Ui.Ink); impact.Name = "landingRestoreImpact"; impact.AutoEllipsis = false; impact.TextAlign = ContentAlignment.TopLeft;
         var empty = new EmptyPanel("landingHistoryEmpty"); empty.Set("Chưa xuất bản lần nào", "Phiên bản đầu tiên xuất hiện ở đây sau khi bản nháp được xuất bản.");
+        var detail = new VersionDetail(); var frame = new Panel { Name = "landingVersionFrame", BackColor = Ui.Surface }; frame.Controls.Add(detail);
+        frame.Layout += (_, _) => { var pad = frame.S(16); detail.SetBounds(pad, pad, Math.Max(0, frame.ClientSize.Width - pad * 2), Math.Max(0, frame.ClientSize.Height - pad * 2)); };
+        detail.ShowMessage("Chưa chọn phiên bản", "Chọn một phiên bản bên cạnh để xem các khối của nó và so với trang khách đang xem.");
+        var read = new Dictionary<string, List<LandingSection>>();
         var restore = Ui.Button("Khôi phục", async (sender, _) =>
         {
             if (!picked || list.Current is not { } v) return; var button = (Button)sender!; using var wait = Ui.Busy(button, "Đang khôi phục…"); list.Enabled = false;
@@ -573,26 +580,70 @@ internal sealed class LandingView : WorkspacePage
         }, true);
         restore.Name = "restoreLanding"; restore.Visible = canEdit; restore.Enabled = false;
         var close = Ui.Button("Đóng", (_, _) => dialog.Close()); close.Name = "landingHistoryClose";
-        var body = new Panel { BackColor = Ui.Paper }; body.Controls.AddRange([intro, list, empty, impact]);
+        var body = new Panel { BackColor = Ui.Paper }; body.Controls.AddRange([intro, list, empty, frame, impact]);
         void Explain()
         {
             var v = picked ? list.Current : null; var dirty = IsDirty();
             restore.Text = v is null ? "Khôi phục" : $"Khôi phục phiên bản {v.Number} cho cả trang"; restore.Enabled = canEdit && v is not null && !dirty && !busy && !needsReload;
             impact.ForeColor = dirty ? Ui.Danger : Ui.Ink;
-            impact.Text = v is null ? (canEdit ? "Chọn một phiên bản để xem khôi phục sẽ làm gì với trang." : "Chủ cửa hàng chỉ xem lịch sử. Nhân viên nội dung khôi phục khi cần.") : dirty ? "Có thay đổi chưa lưu trong bản nháp. Lưu hoặc bỏ thay đổi trước khi khôi phục."
+            impact.Text = !canEdit ? "Chủ cửa hàng chỉ xem lịch sử. Nhân viên nội dung khôi phục khi cần." : v is null ? "Chọn một phiên bản để xem khôi phục sẽ làm gì với trang." : dirty ? "Có thay đổi chưa lưu trong bản nháp. Lưu hoặc bỏ thay đổi trước khi khôi phục."
                 : (v.Live ? $"Phiên bản {v.Number} là trang khách đang xem. Khôi phục sẽ tạo một phiên bản mới giống hệt và đưa bản nháp về đúng trang này." : $"Phiên bản {v.Number} ({Kit.Moment(v.At)}, {v.By}) sẽ thay trang khách đang xem (phiên bản {liveVersion}).")
                   + (comparison.LiveKnown && !comparison.Same ? $" Bản nháp r{revision} đang khác trang khách xem ({comparison.Summary()}); những thay đổi này sẽ mất." : "");
             body.PerformLayout(); // the explanation can grow to two or three lines
         }
-        list.Picked += _ => { picked = true; Explain(); };
+        void Present(LandingVersion v, List<LandingSection> blocks)
+        {
+            var compared = LandingText.Compare(blocks, live, Describe);
+            var note = !compared.LiveKnown ? "Chưa đọc được trang khách đang xem nên chưa so được."
+                : v.Live && compared.Same ? "Đây là trang khách đang xem."
+                : compared.Same ? $"Giống hệt trang khách đang xem (phiên bản {liveVersion})."
+                : $"So với trang khách đang xem (phiên bản {liveVersion}): {compared.Summary()}.";
+            detail.ShowVersion($"Phiên bản {v.Number} · {Kit.Moment(v.At)} · {v.By}", note, blocks, compared,
+                path => { var image = art.Get(path); return (image, image is not null ? "" : art.Loading(path) ? "Đang tải ảnh…" : "Không tải được ảnh đại diện"); }, categoryNames);
+        }
+        async Task ShowPickedAsync()
+        {
+            if (!picked || list.Current is not { } v) return;
+            if (read.TryGetValue(v.Id, out var known)) { Present(v, known); return; }
+            detail.ShowMessage($"Phiên bản {v.Number}", "Đang đọc các khối của phiên bản này…");
+            try
+            {
+                var data = await Api.GetAsync<JsonElement>("api/admin/landing/versions/" + Uri.EscapeDataString(v.Id), lifetime.Token);
+                var blocks = data.TryGetProperty("sections", out var s) ? LandingSection.Read(s) : []; read[v.Id] = blocks;
+                if (dialog.IsDisposed || list.Current?.Id != v.Id) return;
+                Present(v, blocks);
+            }
+            catch (Exception ex) when (ex is ApiException or HttpRequestException or OperationCanceledException or JsonException)
+            {
+                if (dialog.IsDisposed || list.Current?.Id != v.Id) return;
+                // An API from before D125 has no such route: the list and the restore still work, only the preview is missing.
+                detail.ShowMessage($"Phiên bản {v.Number}", ex is ApiException { Code: "HTTP_404" }
+                    ? "API đang chạy chưa đọc được nội dung phiên bản cũ. Cập nhật API để xem trước; khôi phục vẫn dùng được."
+                    : "Không đọc được phiên bản này: " + Ui.Error(ex));
+            }
+        }
+        void Pick() { picked = true; Explain(); _ = ShowPickedAsync(); }
+        list.Picked += _ => Pick();
         // Enter or a double-click on the row already shown chosen also counts as a pick; it never restores by itself.
-        list.Opened += _ => { picked = true; Explain(); };
+        list.Opened += _ => Pick();
+        void Arrived() { if (!dialog.IsDisposed && dialog.IsHandleCreated) dialog.BeginInvoke(detail.Redraw); }
+        art.Arrived += Arrived; dialog.FormClosed += (_, _) => art.Arrived -= Arrived;
         body.Layout += (_, _) =>
         {
             var w = body.ClientSize.Width; var ih = intro.Measure(w); intro.SetBounds(0, 0, w, ih); var y = ih + body.S(12);
             using var g = body.CreateGraphics(); var mh = TextRenderer.MeasureText(g, impact.Text, impact.Font, new Size(w, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + body.S(4);
-            var lh = Math.Max(body.S(80), body.ClientSize.Height - y - mh - body.S(12)); list.SetBounds(0, y, w, lh); empty.SetBounds(0, y, w, lh); impact.SetBounds(0, y + lh + body.S(12), w, mh);
-            list.Visible = versions.Count > 0; empty.Visible = versions.Count == 0;
+            var h = Math.Max(body.S(160), body.ClientSize.Height - y - mh - body.S(12)); var gap = body.S(16);
+            if (body.Logical(w) >= 780)
+            {
+                // Side by side: the versions on the left, the picked one on the right.
+                var lw = body.S(290); list.SetBounds(0, y, lw, h); empty.SetBounds(0, y, w, h); frame.SetBounds(lw + gap, y, w - lw - gap, h);
+            }
+            else
+            {
+                var lh = Math.Min(body.S(190), h / 3); list.SetBounds(0, y, w, lh); empty.SetBounds(0, y, w, h); frame.SetBounds(0, y + lh + body.S(10), w, Math.Max(body.S(80), h - lh - body.S(10)));
+            }
+            impact.SetBounds(0, y + h + body.S(12), w, mh);
+            list.Visible = frame.Visible = versions.Count > 0; empty.Visible = versions.Count == 0;
         };
         dialog.Controls.Add(Ui.DialogLayout(Ui.PageHeader("Lịch sử xuất bản", $"{versions.Count} phiên bản · khách đang xem phiên bản {liveVersion}"), body, canEdit ? new Control[] { restore, close } : new Control[] { close }));
         dialog.CancelButton = close; dialog.FormClosing += (_, e) => { if (busy) e.Cancel = true; }; Ui.Prepare(dialog);

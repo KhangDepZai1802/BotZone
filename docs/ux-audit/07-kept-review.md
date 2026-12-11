@@ -46,5 +46,5 @@ Cả năm trang đều cần bố cục riêng, không chỉ sửa lỗi. Lỗi 
 ## Tiến độ
 
 - Đợt 1, viền tiêu điểm, dòng phân trang, 11 và 03: Khang đã nghiệm thu ([D115](decisions.md)). [Biên bản 11](acceptance/11-customers.md) · [Biên bản 03](acceptance/03-invoices.md)
-- Đợt 2, 19: Khang đã nghiệm thu ([D124](decisions.md)), cho mở rộng đường đọc để xem phiên bản cũ ([D116–D123](decisions.md)). [Biên bản 19](acceptance/19-landing.md)
+- Đợt 2, 19: Khang đã nghiệm thu ([D124](decisions.md)), cho mở rộng đường đọc để xem phiên bản cũ, đã làm ([D116–D125](decisions.md)). [Biên bản 19](acceptance/19-landing.md)
 - Đợt 3, 05 và 08: chưa làm.

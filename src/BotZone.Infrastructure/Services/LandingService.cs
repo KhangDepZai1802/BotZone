@@ -28,6 +28,14 @@ public sealed class LandingService(SqlStore sql, IConfiguration configuration, M
             history=await sql.Rows("SELECT v.id,v.version_no AS \"versionNo\",v.created_at AS \"publishedAt\",u.name AS \"createdBy\" FROM landing_versions v JOIN landing_pages p ON p.id=v.page_id JOIN \"user\" u ON u.id=v.created_by WHERE p.slug='home' ORDER BY v.version_no DESC LIMIT 100") };
     }
 
+    /// <summary>One published version of the home page with its blocks, read only (D125): the history dialog previews and compares it before a restore.</summary>
+    public async Task<object> AdminLandingVersion(Actor actor,Guid id)
+    {
+        Access.Require(actor,"content_staff","owner");
+        return await sql.Optional("SELECT v.id,v.version_no AS \"versionNo\",v.created_at AS \"publishedAt\",u.name AS \"createdBy\",v.sections FROM landing_versions v JOIN landing_pages p ON p.id=v.page_id JOIN \"user\" u ON u.id=v.created_by WHERE p.slug='home' AND v.id=$1",id)
+            ??throw new BusinessException("NOT_FOUND","Không tìm thấy phiên bản này của trang chủ.",404);
+    }
+
     public async Task<object?> Handle(Actor actor,string command,JsonElement input,string key)
     {
         if(command is not ("save_landing" or "publish_landing" or "restore_landing" or "preview_landing" or "revoke_landing_preview"))return null;

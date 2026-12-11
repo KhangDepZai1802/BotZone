@@ -364,8 +364,10 @@ internal sealed class DraftChanges : Control
     internal int Measure(int width)
     {
         if (width < 40) return 0; var w = width - this.S(16); var h = this.S(30);
-        if (note.Length > 0) h += TextRenderer.MeasureText(note, Kit.Small, new Size(w, 0), Wrap).Height + this.S(6);
-        foreach (var c in rows) h += this.S(26) + TextRenderer.MeasureText(Shown(c.Live), Kit.Small, new Size(w - this.S(14), 0), Wrap).Height + TextRenderer.MeasureText(Shown(c.Draft), Kit.Small, new Size(w - this.S(14), 0), Wrap).Height + this.S(12);
+        // Measured on the control's own device: without a Graphics TextRenderer measures at 96 DPI and the rows come out short at 125 %.
+        using var g = CreateGraphics();
+        if (note.Length > 0) h += TextRenderer.MeasureText(g, note, Kit.Small, new Size(w, 0), Wrap).Height + this.S(6);
+        foreach (var c in rows) h += this.S(26) + TextRenderer.MeasureText(g, Shown(c.Live), Kit.Small, new Size(w - this.S(14), 0), Wrap).Height + TextRenderer.MeasureText(g, Shown(c.Draft), Kit.Small, new Size(w - this.S(14), 0), Wrap).Height + this.S(12);
         return h;
     }
     protected override void OnPaint(PaintEventArgs e)
@@ -386,5 +388,119 @@ internal sealed class DraftChanges : Control
             TextRenderer.DrawText(g, draft, Kit.Small, new Rectangle(this.S(12), y + lh + this.S(2), w - this.S(14), dh), Ui.Ink, Wrap);
             g.ResetClip(); y += lh + dh + this.S(12);
         }
+    }
+}
+
+/// <summary>
+/// One published version, block by block, against the page customers see now (D125). Shown in the history dialog once a
+/// version is picked, so the reader sees what a restore would bring back before doing it.
+/// </summary>
+internal sealed class VersionDetail : Panel
+{
+    internal sealed record Block(Label Head, Tag Pill, BlockPreview Preview, DraftChanges Changes);
+    private readonly Label heading = Kit.Text("", Kit.Section), summary = Kit.Text("", Kit.Small, Ui.Muted);
+    private readonly SegmentTabs language = new() { Name = "landingVersionLanguage", AccessibleName = "Ngôn ngữ xem trước", BackColor = Ui.Surface };
+    private readonly ScrollArea scroll = new();
+    private readonly EmptyPanel empty = new("landingVersionEmpty");
+    private readonly List<Block> parts = [];
+    private readonly List<Label> gone = [];
+    private IReadOnlyList<LandingSection> sections = [];
+    private LandingComparison? comparison;
+    private Func<string, (Image? Picture, string State)> picture = _ => (null, "");
+    private IReadOnlyList<string> groups = [];
+    internal VersionDetail()
+    {
+        Name = "landingVersionDetail"; BackColor = Ui.Surface;
+        summary.AutoEllipsis = false; summary.TextAlign = ContentAlignment.TopLeft;
+        language.Add("vi", "Việt").AccessibleName = "Tiếng Việt"; language.Add("en", "Anh").AccessibleName = "Tiếng Anh"; language.Select("vi", false);
+        language.Changed += _ => Redraw();
+        Controls.AddRange([heading, summary, language, scroll, empty]);
+        empty.Visible = true;
+    }
+    internal string Heading => heading.Text;
+    internal string Summary => summary.Text;
+    internal string Message => empty.Visible ? empty.TitleText + " · " + messageText : "";
+    private string messageText = "";
+    internal IReadOnlyList<LandingSection> Sections => sections;
+    internal LandingComparison? Comparison => comparison;
+    internal IReadOnlyList<Block> Blocks => parts;
+    internal IReadOnlyList<string> Gone => gone.Select(x => x.Text).ToList();
+    internal string Language => language.Selected;
+    internal void ShowMessage(string title, string text)
+    {
+        Clear(); sections = []; comparison = null; heading.Text = summary.Text = "";
+        messageText = text; empty.Set(title, text); empty.Visible = true; heading.Visible = summary.Visible = language.Visible = scroll.Visible = false; PerformLayout();
+    }
+    internal void ShowVersion(string head, string note, IReadOnlyList<LandingSection> blocks, LandingComparison compared, Func<string, (Image?, string)> art, IReadOnlyList<string> names)
+    {
+        Clear(); sections = blocks; comparison = compared; picture = art; groups = names;
+        heading.Text = head; summary.Text = note; empty.Visible = false; heading.Visible = summary.Visible = language.Visible = scroll.Visible = true;
+        var body = scroll.Body;
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var b = blocks[i]; var state = compared.Of(b.Id);
+            var title = Kit.Text($"{i + 1:00} · {LandingText.Title(b)} · {LandingText.ShortKind(b.Type)}", Kit.Strong); title.Name = "landingVersionBlock";
+            var pill = new Tag("landingVersionPill");
+            var (text, tone) = !compared.LiveKnown ? ("", Tone.Neutral) : state is null || state.IsNew ? ("Khách chưa thấy khối này", Tone.Info) : state.Changes.Count > 0 ? ($"Khác {state.Changes.Count} mục", Tone.Accent) : state.Moved ? ("Đổi chỗ", Tone.Neutral) : ("Như trang khách xem", Tone.Good);
+            pill.Set(text, tone);
+            var view = new BlockPreview("landingVersionPreview");
+            var changes = new DraftChanges("landingVersionChanges");
+            if (state is { IsNew: false } && compared.LiveKnown)
+                changes.Set(state.Changes.Count > 0 ? "Khác trang khách đang xem" : "", state.Moved ? $"Khách đang thấy khối này ở vị trí {state.LiveIndex + 1:00}." : state.Changes.Count > 0 ? "Gạch ngang: khách đang xem. Bên dưới: phiên bản này." : "", state.Changes);
+            parts.Add(new(title, pill, view, changes)); body.Controls.AddRange([title, pill, view, changes]);
+        }
+        foreach (var (block, index) in compared.Removed)
+        {
+            var line = Kit.Text($"{index + 1:00} · {LandingText.Title(block)} · {LandingText.ShortKind(block.Type)}: khách đang thấy khối này, phiên bản này không có. Khôi phục sẽ bỏ nó khỏi trang.", Kit.Small, Ui.Danger);
+            line.Name = "landingVersionGone"; line.AutoEllipsis = false; line.TextAlign = ContentAlignment.TopLeft; gone.Add(line); body.Controls.Add(line);
+        }
+        Redraw(); scroll.ToTop();
+    }
+    /// <summary>Draws the previews again: another language, or a picture that has just arrived.</summary>
+    internal void Redraw()
+    {
+        for (var i = 0; i < parts.Count && i < sections.Count; i++)
+        {
+            var b = sections[i]; Image? image = null; var state = "";
+            if (b.ShowsScene) (image, state) = picture(b.Poster);
+            parts[i].Preview.Show(b, i, language.Selected, "laptop", image, state, groups);
+        }
+        PerformLayout();
+    }
+    private void Clear()
+    {
+        foreach (var p in parts) { p.Head.Dispose(); p.Pill.Dispose(); p.Preview.Dispose(); p.Changes.Dispose(); }
+        foreach (var g in gone) g.Dispose();
+        parts.Clear(); gone.Clear();
+    }
+    protected override void OnLayout(LayoutEventArgs levent)
+    {
+        base.OnLayout(levent);
+        var w = ClientSize.Width; if (w < this.S(80)) return;
+        empty.SetBounds(0, 0, w, ClientSize.Height);
+        if (empty.Visible) return;
+        var tabs = language.PreferredWidth; language.SetBounds(w - tabs, 0, tabs, this.S(36));
+        heading.SetBounds(0, 0, Math.Max(0, w - tabs - this.S(12)), this.S(34));
+        using var g = CreateGraphics();
+        var sh = summary.Text.Length == 0 ? 0 : TextRenderer.MeasureText(g, summary.Text, summary.Font, new Size(w, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + this.S(4);
+        summary.SetBounds(0, this.S(38), w, sh);
+        var top = this.S(38) + sh + this.S(10);
+        scroll.SetBounds(0, top, w, Math.Max(this.S(60), ClientSize.Height - top));
+        var bw = scroll.BodyWidth - this.S(8); var y = 0;
+        foreach (var p in parts)
+        {
+            var pw = p.Pill.Measure(); p.Pill.SetBounds(bw - pw, y + this.S(2), pw, this.S(26));
+            p.Head.SetBounds(0, y, Math.Max(0, bw - pw - this.S(10)), this.S(30)); y += this.S(36);
+            // What differs first, then the block itself: the reader looks for the change, the picture confirms it.
+            var ch = p.Changes.Rows.Count > 0 || p.Changes.Note.Length > 0 ? p.Changes.Measure(bw) : 0;
+            p.Changes.Visible = ch > 0; p.Changes.SetBounds(0, y, bw, ch); y += ch + this.S(ch > 0 ? 6 : 0);
+            var vw = Math.Min(bw, this.S(460)); var vh = p.Preview.HeightFor(vw); p.Preview.SetBounds(0, y, vw, vh); y += vh + this.S(24);
+        }
+        foreach (var l in gone)
+        {
+            var lh = TextRenderer.MeasureText(g, l.Text, l.Font, new Size(bw, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + this.S(4);
+            l.SetBounds(0, y, bw, lh); y += lh + this.S(8);
+        }
+        scroll.SetHeight(y + this.S(8));
     }
 }

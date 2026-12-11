@@ -56,9 +56,9 @@ internal sealed partial class Harness
             parts.AddRange(liveSections.Where(l => draft.All(d => Prop(d, "id") != Prop(l, "id"))).Select(l => Prop(l, "id") + ":removed"));
             return string.Join(" ", parts);
         }
-        string Shown(Control page)
+        string Shown(Control page) => ShownOf(Property(page, "Comparison")!);
+        string ShownOf(object comparison)
         {
-            var comparison = Property(page, "Comparison")!;
             if (!(bool)Property(comparison, "LiveKnown")!) return "unknown";
             var parts = new List<string>();
             foreach (var b in ((IEnumerable)Property(comparison, "Blocks")!).Cast<object>())
@@ -166,6 +166,59 @@ internal sealed partial class Harness
                 var listR = In(dialog, list); var impactR = In(dialog, Named(dialog, "landingRestoreImpact")); var closeR = In(dialog, Named(dialog, "landingHistoryClose"));
                 Check("landing-history-layout-" + size, listR.Bottom <= impactR.Top && impactR.Bottom <= closeR.Top && Logical(dialog, listR.Height) >= 200 && dialog.ClientRectangle.Contains(closeR), new { list = listR, impact = impactR, close = closeR });
                 if (size == "wide") { await Foreground(dialog); await Capture(dialog, "landing-owner-history"); }
+                // D125: a picked version is read from the server and shown block by block against the page customers see.
+                if (size != "mid" && items.Count > 1)
+                {
+                    var detail = Named(dialog, "landingVersionDetail");
+                    List<object> DetailSections() => ((IEnumerable)Property(detail, "Sections")!).Cast<object>().ToList();
+                    async Task PickVersion(object item)
+                    {
+                        list.GetType().GetMethod("SelectKey", Instance)!.Invoke(list, [(string)Property(item, "Id")!, true]);
+                        await Until(() => DetailSections().Count > 0 && Property(detail, "Heading") is string h && h.StartsWith($"Phiên bản {Property(item, "Number")} ", StringComparison.Ordinal), "The picked version did not load.");
+                        await Settle();
+                    }
+                    var oldest = items[^1]; await PickVersion(oldest);
+                    var versionJson = await api.GetAsync<JsonElement>("api/admin/landing/versions/" + Uri.EscapeDataString((string)Property(oldest, "Id")!));
+                    var versionSections = versionJson.GetProperty("sections").EnumerateArray().Select(x => x.Clone()).ToList();
+                    Check("landing-version-read-matches-server-" + size, versionJson.GetProperty("versionNo").GetInt32() == (int)Property(oldest, "Number")! && DetailSections().Select(x => (string)Property(x, "Id")!).SequenceEqual(versionSections.Select(x => Prop(x, "id"))) && DetailSections().Select(x => (string)Property(Property(x, "Title")!, "Vi")!).SequenceEqual(versionSections.Select(x => Lang(x, "title", "vi"))));
+                    var versionExpected = Expected(versionSections); var versionShown = ShownOf(Property(detail, "Comparison")!);
+                    Check("landing-version-difference-matches-json-" + size, versionShown == versionExpected, new { versionShown, versionExpected });
+                    var blocks = ((IEnumerable)Property(detail, "Blocks")!).Cast<object>().ToList();
+                    string Want(string id)
+                    {
+                        var part = versionExpected.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(x => x.StartsWith(id + ":", StringComparison.Ordinal));
+                        if (part is null) return "Như trang khách xem";
+                        var rest = part[(id.Length + 1)..]; if (rest == "new") return "Khách chưa thấy khối này";
+                        var fields = rest.Split('@')[0].Split('+', StringSplitOptions.RemoveEmptyEntries);
+                        return fields.Length > 0 ? $"Khác {fields.Length} mục" : "Đổi chỗ";
+                    }
+                    var pills = blocks.Select(b => ((Control)Property(b, "Pill")!).Text).ToList();
+                    var wantPills = versionSections.Select(x => Want(Prop(x, "id"))).ToList();
+                    Check("landing-version-block-pills-" + size, pills.SequenceEqual(wantPills), new { pills, wantPills });
+                    var gone = ((IEnumerable)Property(detail, "Gone")!).Cast<string>().ToList();
+                    Check("landing-version-removed-blocks-listed-" + size, gone.Count == versionExpected.Split(' ', StringSplitOptions.RemoveEmptyEntries).Count(x => x.EndsWith(":removed", StringComparison.Ordinal)) && gone.All(x => x.Contains("Khôi phục sẽ bỏ", StringComparison.Ordinal)), gone);
+                    var previews = blocks.Select(b => (Control)Property(b, "Preview")!).ToList();
+                    Check("landing-version-previews-each-block-" + size, previews.Select(v => Property(v, "Block") is { } b ? (string)Property(b, "Id")! : "").SequenceEqual(versionSections.Select(x => Prop(x, "id"))) && previews.All(v => (string)Property(v, "Locale")! == "vi" && v.Height > 0));
+                    var lang = Named(detail, "landingVersionLanguage"); lang.GetType().GetMethod("Select", Instance, [typeof(string), typeof(bool)])!.Invoke(lang, ["en", true]); await Settle();
+                    Check("landing-version-english-" + size, previews.All(v => (string)Property(v, "Locale")! == "en") && previews.Zip(versionSections).All(z => ((string)Property(Property(Property(z.First, "Block")!, "Title")!, "En")!) == Lang(z.Second, "title", "en")));
+                    Check("landing-version-owner-still-read-only-" + size, !Desc(dialog).Any(c => c.Name == "restoreLanding") && Named(dialog, "landingRestoreImpact").Text.StartsWith("Chủ cửa hàng chỉ xem", StringComparison.Ordinal));
+                    // The dialog takes its size from the screen: side by side as opened; a narrow dialog stacks the list above the version.
+                    if (size == "compact") { dialog.Size = new Size(dialog.LogicalToDeviceUnits(600), dialog.LogicalToDeviceUnits(720)); await Settle(); }
+                    var frame = In(dialog, Named(dialog, "landingVersionFrame")); var listBox = In(dialog, list);
+                    Check("landing-version-layout-" + size, size == "wide" ? listBox.Right < frame.Left && Math.Abs(listBox.Top - frame.Top) <= 2 : listBox.Bottom < frame.Top && frame.Height >= dialog.LogicalToDeviceUnits(200), new { list = listBox, frame });
+                    if (size == "compact") { await Foreground(dialog); await Capture(dialog, "landing-owner-history-narrow"); }
+                    if (size == "wide")
+                    {
+                        await Foreground(dialog); await Capture(dialog, "landing-owner-history-oldest");
+                        // The version customers see, read through the new path, is exactly the public page.
+                        var liveItem = items.FirstOrDefault(i => (bool)Property(i, "Live")!);
+                        if (liveItem is not null)
+                        {
+                            await PickVersion(liveItem);
+                            Check("landing-version-live-equals-public", (bool)Property(Property(detail, "Comparison")!, "Same")! && (string)Property(detail, "Summary")! == "Đây là trang khách đang xem.", Property(detail, "Summary"));
+                        }
+                    }
+                }
                 dialog.Close(); await Foreground(main);
             }
         }
@@ -265,6 +318,32 @@ internal sealed partial class Harness
             }
             finally { staffMain.Close(); await Until(() => staffMain.IsDisposed || !staffMain.Visible, "The content window did not close."); try { await other.LogoutAsync(); } catch (ApiException) { } }
         }
+        // An API from before D125 (BOTZONE_OLD_API_URL): the history still lists and restores, and says why it cannot show a version.
+        if (Environment.GetEnvironmentVariable("BOTZONE_OLD_API_URL") is { Length: > 0 } oldUrl)
+        {
+            using var oldClient = new ApiClient(oldUrl);
+            var oldActor = await oldClient.LoginAsync("owner@botzone.local", Password());
+            var oldMain = (Form)Create("MainForm", oldClient, oldActor, false); oldMain.Show(); Fit(oldMain, true);
+            try
+            {
+                var page = await Open(oldMain);
+                using var dialog = (Form)page.GetType().GetMethod("CreateHistory", Instance)!.Invoke(page, [])!;
+                dialog.Show(oldMain); await Settle();
+                var list = Named(dialog, "landingHistory"); var items = ((IEnumerable)Property(list, "Items")!).Cast<object>().ToList();
+                var detail = Named(dialog, "landingVersionDetail");
+                if (items.Count > 1)
+                {
+                    list.GetType().GetMethod("SelectKey", Instance)!.Invoke(list, [(string)Property(items[1], "Id")!, true]);
+                    await Until(() => ((string)Property(detail, "Message")!).Contains("API đang chạy chưa đọc được", StringComparison.Ordinal), "The old API case was not explained.");
+                    await Settle();
+                }
+                Check("landing-old-api-explains-missing-read", items.Count > 1 && ((string)Property(detail, "Message")!).Contains("khôi phục vẫn dùng được", StringComparison.Ordinal), Property(detail, "Message"));
+                await Foreground(dialog); await Capture(dialog, "landing-old-api-history");
+                dialog.Close();
+            }
+            finally { oldMain.Close(); await Until(() => oldMain.IsDisposed || !oldMain.Visible, "The old-API window did not close."); try { await oldClient.LogoutAsync(); } catch (ApiException) { } }
+        }
+        Fit(main, true);
         Check("landing-read-only", requests.Entries.Skip(start).All(item => item.IsAllowed));
     }
 }
