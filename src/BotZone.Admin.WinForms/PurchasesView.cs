@@ -527,7 +527,9 @@ internal sealed class PurchasesView : WorkspacePage
         foreach (var code in codes) if (!found.ContainsKey(code) && knownSerials.Contains(code)) found[code] = "";
         return found;
     }
-    private async Task CreateAsync()
+    /// <summary>From the supplier file (08): the create form with that supplier already chosen.</summary>
+    internal Task CreateForAsync(string supplierId) => CreateAsync(supplierId);
+    private async Task CreateAsync(string? supplierId = null)
     {
         if (deciding || ActiveForm is not null || outdated) return;
         JsonElement lookups, inventory = default;
@@ -547,7 +549,7 @@ internal sealed class PurchasesView : WorkspacePage
             catch (Exception ex) { if (!IsDisposed) { Status.ForeColor = Ui.Danger; Status.Text = "Chưa mở được biểu mẫu tạo phiếu: " + Ui.Error(ex); } return; }
         }
         if (IsDisposed) return;
-        using var form = new PurchaseCreateForm(Api, actor.Role, Ui.Rows(lookups, "suppliers"), products, Ui.Rows(inventory));
+        using var form = new PurchaseCreateForm(Api, actor.Role, Ui.Rows(lookups, "suppliers"), products, Ui.Rows(inventory), supplierId);
         ActiveForm = form;
         try { if (await form.ShowDialogAsync(FindForm() ?? (IWin32Window)this) != DialogResult.OK || IsDisposed) return; }
         finally { ActiveForm = null; }

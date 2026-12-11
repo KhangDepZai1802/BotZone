@@ -77,10 +77,13 @@ internal static class OperationReadChecks
                 await Until(() => !Application.OpenForms.OfType<NativeCommandForm>().Any(), "Variant edit form did not close.");
                 checks.Add(new { test = "native-catalogue-action-targets-selected-variant", pass = true, sku, persisted = false });
             }
-            // Column choice is a list-page feature: checked on a module that still uses the general list and hides some
-            // columns by default (categories: slug, English name). A missing precondition fails the smoke instead of skipping it.
-            await form.NavigateAsync("categories");
-            if (form.CurrentPage is not ModuleView listPage || Descendants(listPage).OfType<DataGridView>().SingleOrDefault() is not { } grid || grid.CurrentRow?.DataBoundItem is not System.Data.DataRowView selectedRow
+            // Column choice is a feature of the general list. No page uses that list since D126 and D130 (05 and 08 have
+            // their own layouts; D134), but it stays as the fallback for a module key without a page, so it is checked on its own,
+            // hosted in a scratch window, on categories (slug and English name hidden by default). A missing precondition
+            // fails the smoke instead of skipping it.
+            using var listHost=new Form{StartPosition=FormStartPosition.Manual,Location=form.Location,Size=form.Size,ShowInTaskbar=false,Text="ModuleView"};
+            var listPage=new ModuleView(api,api.Actor!,"categories");listHost.Controls.Add(listPage);listHost.Show(form);await listPage.RefreshAsync();await Task.Delay(120,token);
+            if ( Descendants(listPage).OfType<DataGridView>().SingleOrDefault() is not { } grid || grid.CurrentRow?.DataBoundItem is not System.Data.DataRowView selectedRow
                 || grid.Columns.Cast<DataGridViewColumn>().FirstOrDefault(c => !c.Visible && c.Name != "id") is not { } extra)
                 throw new InvalidOperationException("Column choice check needs the categories list with a selected row and a hidden column.");
             {
@@ -92,7 +95,7 @@ internal static class OperationReadChecks
                 picker.AcceptButton!.PerformClick();await Until(()=>!Application.OpenForms.OfType<OperationColumnsForm>().Any(),"Column picker did not close.");
                 await listPage.RefreshAsync();
                 if(grid.Columns[extra.Name] is not {Visible:true}||grid.CurrentRow?.DataBoundItem is not System.Data.DataRowView restored||Convert.ToString(restored["id"])!=selectedKey)throw new InvalidOperationException("Column preference or selected record was lost after refresh.");
-                Capture(form,"owner-categories-secondary-column");checks.Add(new{test="native-columns-preserve-preference-selection",pass=true,module="categories",column=extra.Name,persisted=false});
+                Capture(listHost,"owner-categories-secondary-column");listHost.Close();checks.Add(new{test="native-columns-preserve-preference-selection",pass=true,module="categories",column=extra.Name,persisted=false});
             }
             var sourceData=await api.GetAsync<JsonElement>("api/admin/data/catalogue?page=1&pageSize=20",token);var sourceRow=Ui.Rows(sourceData).FirstOrDefault();
             if(sourceRow.ValueKind==JsonValueKind.Object)

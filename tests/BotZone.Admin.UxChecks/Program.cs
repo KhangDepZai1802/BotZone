@@ -34,6 +34,7 @@ internal static class Program
     internal static bool MediaOnly;
     internal static bool StaffOnly;
     internal static bool KeptOnly;
+    internal static bool KeptGroupsOnly;
     internal static bool LandingOnly;
     internal static bool OverviewDialogsOnly;
     [DllImport("kernel32.dll")] private static extern uint SetErrorMode(uint mode);
@@ -64,7 +65,7 @@ internal static class Program
             AuditOnly=args.Contains("--audit");
             MediaOnly=args.Contains("--media");
             StaffOnly=args.Contains("--staff");
-            KeptOnly=args.Contains("--kept");
+            KeptOnly=args.Contains("--kept");KeptGroupsOnly=args.Contains("--kept3");
             LandingOnly=args.Contains("--landing");
             using var harness=new Harness();Application.Run(harness);
         }
@@ -153,6 +154,7 @@ internal sealed partial class Harness:Form
             if(Program.SettingsOnly){await SettingsChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.MediaOnly){await MediaChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.LandingOnly){await LandingChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
+            if(Program.KeptGroupsOnly){await KeptGroupsChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.KeptOnly){await KeptChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.StaffOnly){await StaffChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.AuditOnly){await AuditChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}

@@ -59,13 +59,18 @@ internal sealed partial class Harness
         Check("focus-keyboard-navigation-stays-on-item", keyed.Focused && !first.Focused, Focused(main)?.Name);
         await Capture(main, "kept-focus-after-keyboard");
 
-        // ── The pager of the shared grid: the page text sits on the buttons' middle line ──
-        var suppliers = await Open(main, "suppliers");
-        var pager = Field<Label>(suppliers, "pagination"); var next = Field<Button>(suppliers, "next");
-        var pc = In(suppliers, pager); var nc = In(suppliers, next);
-        var middle = Math.Abs((pc.Top + pc.Height / 2) - (nc.Top + nc.Height / 2));
-        Check("pager-text-centred-on-buttons", middle <= Math.Max(2, suppliers.LogicalToDeviceUnits(2)), new { pager = pc, next = nc, middle });
-        await Capture(main, "kept-pager");
+        // ── The pager of the shared grid: the page text sits on the buttons' middle line. No page uses the shared grid
+        // since D126 and D130 (D134); it stays as the fallback for a module key without a page, so it is checked hosted on its own. ──
+        using (var gridHost = new Form { StartPosition = FormStartPosition.Manual, Location = main.Location, Size = main.Size, ShowInTaskbar = false, Text = "ModuleView" })
+        {
+            var suppliers = (Control)Create("ModuleView", api, api.Actor!, "suppliers"); gridHost.Controls.Add(suppliers); gridHost.Show(main);
+            await Call(suppliers, "RefreshAsync"); await Settle();
+            var pager = Field<Label>(suppliers, "pagination"); var next = Field<Button>(suppliers, "next");
+            var pc = In(suppliers, pager); var nc = In(suppliers, next);
+            var middle = Math.Abs((pc.Top + pc.Height / 2) - (nc.Top + nc.Height / 2));
+            Check("pager-text-centred-on-buttons", pager.Visible && next.Visible && middle <= Math.Max(2, suppliers.LogicalToDeviceUnits(2)), new { pager = pc, next = nc, middle });
+            await Capture(gridHost, "kept-pager");
+        }
 
         // ── 11 · Khách hàng ──
         var server = new List<JsonElement>();

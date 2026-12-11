@@ -58,7 +58,7 @@ internal sealed class PurchaseCreateForm : Form
     internal string Message => notice.Text;
     internal int LineCount => lines.Count;
 
-    internal PurchaseCreateForm(ApiClient api, string role, IReadOnlyList<JsonElement> suppliers, IReadOnlyList<JsonElement> products, IReadOnlyList<JsonElement> lots)
+    internal PurchaseCreateForm(ApiClient api, string role, IReadOnlyList<JsonElement> suppliers, IReadOnlyList<JsonElement> products, IReadOnlyList<JsonElement> lots, string? supplierId = null)
     {
         this.api = api;
         owner = role == "owner";
@@ -84,6 +84,7 @@ internal sealed class PurchaseCreateForm : Form
         steps.Set(0, Tone.Accent, "Lập phiếu", "Chủ duyệt", "Kho nhận");
         supplier = Ui.Combo(suppliers.Select(x => new Choice(Ui.Text(x, "id"), Ui.Text(x, "name"))).Where(x => x.Value.Length > 0).ToArray());
         supplier.Name = "purchaseSupplier";
+        if (supplierId is not null) for (var i = 0; i < supplier.Items.Count; i++) if (supplier.Items[i] is Choice c && c.Value == supplierId) { supplier.SelectedIndex = i; break; }
         supplier.AccessibleName = "Nhà cung cấp";
         supplier.Margin = Padding.Empty;
         supplier.SelectedIndexChanged += (_, _) => Changed();
