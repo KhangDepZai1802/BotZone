@@ -148,6 +148,55 @@ export async function seedBrowserCart(page: import('@playwright/test').Page, ite
 
 export const vnd = (n: bigint | string | number) => new Intl.NumberFormat('vi-VN').format(BigInt(n)) ;
 
+/** A catalogue variant by SKU. Admin specs give each stock-sensitive file its own SKU so parallel files never share stock. */
+export async function variantBySku(sku: string) {
+  const cat = await freshCatalogue();
+  for (const p of cat.products) for (const v of p.variants) if (v.sku === sku) return { p, v } as { p: any; v: any };
+  throw new Error('No variant ' + sku);
+}
+export async function availableOf(variantId: string): Promise<number> {
+  const cat = await freshCatalogue();
+  return cat.products.flatMap((p: any) => p.variants).find((v: any) => v.id === variantId).available;
+}
+
+/** The user id behind a staff actor (e.g. demo-nv01). */
+export async function actorId(actor: Actor): Promise<string> {
+  return (await actor.get('/api/session')).actor.id;
+}
+
+/** Rows of an admin module list whose JSON contains `q` (the server's own search), all pages up to `max`. */
+export async function adminRows(actor: Actor, module: string, q = '', max = 500) {
+  const rows: any[] = [];
+  for (let page = 1; rows.length < max; page++) {
+    const r = await actor.get(`/api/admin/data/${module}?q=${encodeURIComponent(q)}&page=${page}&pageSize=100`);
+    rows.push(...r.rows);
+    if (rows.length >= r.totalCount || !r.rows.length) break;
+  }
+  return rows;
+}
+
+/** The server search matches the row's JSON text, so this finds rows with exactly that status. */
+export const statusQuery = (status: string) => `"order_status": "${status}"`;
+
+/** The demo customer with points and store credit (customer@botzone.local). Use only where history is needed. */
+export async function demoCustomer(): Promise<Customer> {
+  const email = 'customer@botzone.local';
+  const actor = await newActor({ via: 'web', email, clientType: 'web' });
+  const session = await actor.get('/api/session');
+  return { email, password: '', name: session.actor.name, actor, userId: session.actor.id };
+}
+
+/** Starts a demo payment for the order and records it with the given outcome (staff actor for COD/banking). */
+export async function collect(actor: Actor, orderId: string, outcome: 'success' | 'failed' = 'success') {
+  const attempt = attemptOf(await actor.command('start_payment', { orderId }));
+  const r = await actor.command('record_payment', { attemptId: attempt.id, outcome, amountVnd: attempt.amountVnd });
+  return { attempt, result: r };
+}
+
+export async function orderNo(actor: Actor, orderId: string): Promise<string> {
+  return (await actor.get('/api/orders/' + orderId)).order.order_no;
+}
+
 /** start_payment answers differ by caller (snake_case row or { attempt } camelCase): normalise. */
 export function attemptOf(r: any): { id: string; amountVnd: string; raw: any } {
   const a = r?.attempt ?? r;

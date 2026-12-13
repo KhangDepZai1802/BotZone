@@ -110,6 +110,9 @@ test.describe('W10 Đơn hàng của tôi', () => {
     await page.getByRole('button', { name: 'Hủy đơn hàng' }).click();
     await expect.poll(async () => (await customer.actor.get('/api/orders/' + orderId)).order.order_status).toBe('cancelled');
     await expect(page.getByRole('button', { name: 'Hủy đơn hàng' })).toHaveCount(0);
+    // BUG-005: a cancelled order never ships.
+    await expect(page.locator('main')).toContainText('Đơn đã hủy nên sẽ không được giao.');
+    await expect(page.locator('main')).not.toContainText('Đơn đang được chuẩn bị');
     const after = (await freshCatalogue()).products.flatMap((p: any) => p.variants).find((x: any) => x.id === v.id).available;
     expect(after).toBe(held + 1);
   });

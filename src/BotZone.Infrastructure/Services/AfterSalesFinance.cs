@@ -86,7 +86,8 @@ public sealed partial class AfterSalesService
             {
                 await WarrantyEvent(actor,wid,"refund_not_needed","Không có khoản thu để hoàn.");await Notify(order.S("customer_id"),"warranty",NothingToRefund,wid);closedClaim=wid;
             }
-            return new{refundId=(Guid?)null,status="no_payment_to_refund",totalVnd="0",creditVnd="0",cashVnd="0",closedReturnId=closedReturn,closedClaimId=closedClaim};
+            var closedOrder=outcome=="success"&&cn is null&&await CloseRefundedOrder(orderId);
+            return new{refundId=(Guid?)null,status="no_payment_to_refund",totalVnd="0",creditVnd="0",cashVnd="0",closedReturnId=closedReturn,closedClaimId=closedClaim,orderClosed=closedOrder};
         }
         var id=Guid.NewGuid();var status=outcome=="success"?"completed":"failed";
         await sql.Exec("INSERT INTO refunds(id,order_id,credit_note_id,status,amount_vnd,approved_by,completed_at,idempotency_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",id,orderId,cnId,status,total,actor.Id,outcome=="success"?DateTime.UtcNow:null,key);
@@ -108,8 +109,17 @@ public sealed partial class AfterSalesService
             if(cn?["warranty_claim_id"] is Guid wid)await sql.Exec("UPDATE warranty_claims SET state='refunded' WHERE id=$1",wid);
             await Notify(order.S("customer_id"),"refund","Đã hoàn đúng nguồn thanh toán mô phỏng; điểm không được đổi thành tiền.",orderId);
         }
-        return new{refundId=id,status,totalVnd=total.ToString(CultureInfo.InvariantCulture),cashVnd=cash.ToString(CultureInfo.InvariantCulture),creditVnd=credit.ToString(CultureInfo.InvariantCulture)};
+        var orderClosed=outcome=="success"&&cn is null&&await CloseRefundedOrder(orderId);
+        return new{refundId=id,status,totalVnd=total.ToString(CultureInfo.InvariantCulture),cashVnd=cash.ToString(CultureInfo.InvariantCulture),creditVnd=credit.ToString(CultureInfo.InvariantCulture),orderClosed};
     }
+    /// <summary>
+    /// D137 (Khang, 14/12/2026): a payment that arrived after its order expired leaves the order in reconciliation. Once the
+    /// owner has refunded all of it, nothing is left to reconcile: the order is closed as cancelled, so queues and the
+    /// customer stop showing it as waiting. Only orders that took money are closed; a failed refund changes nothing.
+    /// </summary>
+    async Task<bool> CloseRefundedOrder(Guid orderId)=>await sql.Exec(
+        $"UPDATE orders SET order_status='cancelled' WHERE id=$1 AND order_status IN('reconciliation','expired') AND EXISTS(SELECT 1 FROM payment_receipts WHERE order_id=$1) AND NOT EXISTS(SELECT 1 FROM ({RefundCases.Funds}) f WHERE f.remaining>0)",
+        orderId,(Guid?)null)>0;
     async Task<object> CloseFailedShipment(Actor actor,JsonElement p,string key)
     {
         Access.Require(actor,"owner");var shipment=await sql.One("SELECT s.* FROM shipments s JOIN orders o ON o.id=s.order_id WHERE s.id=$1 AND o.delivered_at IS NULL FOR UPDATE OF s,o",p.Id("shipmentId"));

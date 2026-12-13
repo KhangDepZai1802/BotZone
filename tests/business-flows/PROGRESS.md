@@ -21,8 +21,8 @@ Ký hiệu trạng thái:
 | Đợt | Nội dung | Trạng thái | Nghiệm thu |
 | --- | --- | --- | --- |
 | 1 | Môi trường e2e, khung, storefront W01–W16 | ✅ 98/98 case, 3 lần chạy liên tiếp (13/12/2026). Bug: BUG-001, BUG-002, BUG-003, đều đã sửa và xác minh | ✅ Khang nghiệm thu 13/12/2026 |
-| 2 | Admin bán hàng: 01, 02, 03, 04, 11, 17, 18, cùng X01, X02 | Tiếp theo | — |
-| 3 | Admin kho và nhập hàng: 05, 06, 07, 08, 09, 10, cùng X06, X09 | ⬜ | — |
+| 2 | Admin bán hàng: 01, 02, 03, 04, 11, 17, 18, cùng X01, X02 | ✅ (14/12/2026): 57 case tầng A, 10 case tầng U (`--flows-sales`), 13 case X01/X02. Bug: BUG-004 (server, Khang chọn phương án A, D137), BUG-005 (web), đều đã sửa và xác minh. Chạy cuối sau reset: Playwright 185/185, `--flows-sales` 10/10 | ✅ Khang nghiệm thu 14/12/2026 |
+| 3 | Admin kho và nhập hàng: 05, 06, 07, 08, 09, 10, cùng X06, X09 | Tiếp theo | — |
 | 4 | Admin hậu mãi: 12, 13, 14, 15, 16, cùng X03, X04, X05, X07 | ⬜ | — |
 | 5 | Admin nội dung và hệ thống: 19, 20, 21, 22, 23, ma trận quyền, cùng X08, X10 | ⬜ | — |
 
@@ -61,12 +61,26 @@ Mỗi module có một file `cases/admin/NN-*.md`, gồm hai tầng:
 | Hậu mãi | 12 Ưu đãi, 13 Trả hàng, 14 Hoàn tiền, 15 Thu cũ và số dư, 16 BotZone Care |
 | Nội dung và hệ thống | 19 Nội dung trang chủ, 20 Thư viện media, 21 Nhân viên/quyền, 22 Cài đặt cửa hàng, 23 Nhật ký |
 
+File case của đợt 2:
+
+| Module | File case | Spec tầng A |
+| --- | --- | --- |
+| 01 Tổng quan | [01](cases/admin/01-tong-quan.md) | `admin-api/01-overview.spec.ts` |
+| 02 Đơn hàng | [02](cases/admin/02-don-hang.md) | `admin-api/02-orders.spec.ts` |
+| 03 Hóa đơn | [03](cases/admin/03-hoa-don.md) | `admin-api/03-invoices.spec.ts` |
+| 04 Thanh toán | [04](cases/admin/04-thanh-toan.md) | `admin-api/04-payments.spec.ts` |
+| 11 Khách hàng/điểm | [11](cases/admin/11-khach-hang.md) | `admin-api/11-customers.spec.ts` |
+| 17 Thống kê hóa đơn | [17](cases/admin/17-thong-ke.md) | `admin-api/17-invoice-stats.spec.ts` |
+| 18 Báo cáo hoạt động | [18](cases/admin/18-bao-cao.md) | `admin-api/18-operational-reports.spec.ts` |
+
+Tầng U của cả nhóm nằm trong `tests/BotZone.Admin.UxChecks/FlowSalesChecks.cs`.
+
 ### Luồng xuyên vai trò
 
 | Mã | Luồng |
 | --- | --- |
-| X01 | Đơn COD: web → D duyệt → K bàn giao → hóa đơn → giao hàng → thu COD → khách thấy hóa đơn |
-| X02 | Banking trả muộn → đối soát |
+| X01 | Đơn COD: web → D duyệt → K bàn giao → hóa đơn → giao hàng → thu COD → khách thấy hóa đơn. [Case](cases/cross/X01-don-cod.md) |
+| X02 | Banking trả muộn → đối soát → hoàn tiền → đóng đơn. [Case](cases/cross/X02-banking-tra-muon.md) |
 | X03 | Trả hàng → duyệt → nhận → kiểm → credit note → hoàn tiền |
 | X04 | Thu cũ: yêu cầu → nhận → kiểm → báo giá → khách quyết → chốt → số dư |
 | X05 | Care: yêu cầu bảo hành → xử lý / đổi máy |
@@ -79,12 +93,21 @@ Mỗi module có một file `cases/admin/NN-*.md`, gồm hai tầng:
 ## 2. Kết quả lần chạy gần nhất
 
 <!-- auto:start -->
-Cập nhật tự động lúc 23:41:45 13/12/2026 từ lần chạy 23:38:27 13/12/2026.
+Cập nhật tự động lúc 02:38:11 14/12/2026 từ lần chạy 02:33:17 14/12/2026.
 
-**Tổng: 98 case · ✅ 98 · ❌ 0 · ⛔ 0 · 🟨 0 · ⬜ 0**
+**Tổng: 178 case · ✅ 178 · ❌ 0 · ⛔ 0 · 🟨 0 · ⬜ 0**
 
 | File case | Tổng | ✅ | ❌ | ⛔ | 🟨 | ⬜ |
 | --- | --- | --- | --- | --- | --- | --- |
+| [cases/admin/01-tong-quan.md](cases/admin/01-tong-quan.md) | 5 | 5 | 0 | 0 | 0 | 0 |
+| [cases/admin/02-don-hang.md](cases/admin/02-don-hang.md) | 20 | 20 | 0 | 0 | 0 | 0 |
+| [cases/admin/03-hoa-don.md](cases/admin/03-hoa-don.md) | 8 | 8 | 0 | 0 | 0 | 0 |
+| [cases/admin/04-thanh-toan.md](cases/admin/04-thanh-toan.md) | 12 | 12 | 0 | 0 | 0 | 0 |
+| [cases/admin/11-khach-hang.md](cases/admin/11-khach-hang.md) | 6 | 6 | 0 | 0 | 0 | 0 |
+| [cases/admin/17-thong-ke.md](cases/admin/17-thong-ke.md) | 8 | 8 | 0 | 0 | 0 | 0 |
+| [cases/admin/18-bao-cao.md](cases/admin/18-bao-cao.md) | 8 | 8 | 0 | 0 | 0 | 0 |
+| [cases/cross/X01-don-cod.md](cases/cross/X01-don-cod.md) | 6 | 6 | 0 | 0 | 0 | 0 |
+| [cases/cross/X02-banking-tra-muon.md](cases/cross/X02-banking-tra-muon.md) | 7 | 7 | 0 | 0 | 0 | 0 |
 | [cases/web/W01-landing.md](cases/web/W01-landing.md) | 4 | 4 | 0 | 0 | 0 | 0 |
 | [cases/web/W02-catalogue.md](cases/web/W02-catalogue.md) | 9 | 9 | 0 | 0 | 0 | 0 |
 | [cases/web/W03-product.md](cases/web/W03-product.md) | 6 | 6 | 0 | 0 | 0 | 0 |

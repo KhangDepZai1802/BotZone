@@ -36,6 +36,7 @@ internal static class Program
     internal static bool KeptOnly;
     internal static bool KeptGroupsOnly;
     internal static bool LandingOnly;
+    internal static bool FlowsSalesOnly;
     internal static bool OverviewDialogsOnly;
     [DllImport("kernel32.dll")] private static extern uint SetErrorMode(uint mode);
     [STAThread] private static void Main(string[] args)
@@ -67,6 +68,7 @@ internal static class Program
             StaffOnly=args.Contains("--staff");
             KeptOnly=args.Contains("--kept");KeptGroupsOnly=args.Contains("--kept3");
             LandingOnly=args.Contains("--landing");
+            FlowsSalesOnly=args.Contains("--flows-sales");
             using var harness=new Harness();Application.Run(harness);
         }
         catch(Exception ex){Fatal("initialization",ex);}
@@ -137,6 +139,8 @@ internal sealed partial class Harness:Form
             Check("sidebar-light-surface",navSurface.GetBrightness()>=.95f,new{color=Hex(navSurface)});
             api=new ApiClient(Environment.GetEnvironmentVariable("BOTZONE_API_URL")??"http://127.0.0.1:5080");var actor=await api.LoginAsync("owner@botzone.local",Environment.GetEnvironmentVariable("BOTZONE_SMOKE_PASSWORD")??"BotZoneDemo!2026");Check("real-owner-session",actor.Role=="owner");
             main=(Form)Create("MainForm",api,actor,false);main.TopMost=Program.InventoryLabelsOnly;main.Show();Fit(main,true);
+            // Business-flow layer U: this mode writes on the e2e clone, so the read-only request audit does not apply.
+            if(Program.FlowsSalesOnly){await FlowSalesChecks(api,main);await api.LogoutAsync();return;}
             if(Program.LotSelectionOnly){await InventorySelectionChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.OrderQueueOnly){await OrderQueueChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.StockCountsOnly){await StockCountChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}

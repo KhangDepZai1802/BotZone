@@ -40,6 +40,24 @@ Lưu ý khi chạy:
 - **Reporter:** đừng thêm `--reporter=...` khi chạy. Cờ này ghi đè reporter JSON, và summarize sẽ không đọc được kết quả.
 - **Mobile:** test có tag `@mobile` chạy thêm ở 390×844 (project `web-mobile`).
 - **Mật khẩu nhân viên:** lấy từ `BOTZONE_SMOKE_PASSWORD`. Nếu biến không được đặt, dùng mật khẩu demo trong README dự án.
+- **Cô lập tồn kho:** các file admin chạy song song (3 worker). File nào kiểm số tồn thì dùng SKU riêng: AP2-DEMO (02-A-007), CABLE60-DEMO (02-A-012), POWER20-DEMO (chỉ 18), CASE18MAX-DEMO (chỉ X02), AP3-DEMO (máy serial, 03-A-003). AIRTAG1-DEMO dùng chung cho các test không so số tồn. Khách demo `customer@botzone.local` chỉ dùng ở 02-A-013 và 11-A-003.
+- **Ngoại lệ SQL:** `fixtures/clock.ts` là chỗ duy nhất của bộ test ghi thẳng DB (qua `docker compose exec db psql`, chỉ trên `botzone_baseline_test_e2e`). Nó chỉ dời thời gian: `expireOrderNow` đặt `expires_at` của đơn đang chờ về quá khứ (X02-001), `deliveredDaysAgo` lùi ngày giao để qua hạn trả hàng (11-A-004). Việc còn lại, kể cả hết hạn và cộng điểm, do worker thật làm.
+
+### Admin tầng U (WinForms)
+
+Mode `--flows-sales` của `tests/BotZone.Admin.UxChecks` **ghi dữ liệu** (khác các mode chỉ đọc). Nó tạo một khách mới và hai đơn COD qua storefront 3100, rồi cho nv01 và kho thao tác trên trang WinForms thật: duyệt, bàn giao, vận đơn, thu, hủy, tra hóa đơn, hồ sơ khách, thống kê 17, báo cáo 18. Kết quả ghi vào `test-results/business-flows/ux-flows.json`, summarize đọc file này. Mode này tự từ chối nếu `.tmp/e2e/env.json` không trỏ tới clone e2e.
+
+Chỉ chạy khi Khang không dùng máy: các cửa sổ WinForms sẽ hiện lên màn hình.
+
+```powershell
+dotnet build tests\BotZone.Admin.UxChecks\BotZone.Admin.UxChecks.csproj -c Release
+$env:BOTZONE_API_URL = "http://127.0.0.1:18580"
+$env:BOTZONE_AUDIT_ASSEMBLY = "src\BotZone.Admin.WinForms\bin\Release\net10.0-windows\BotZone.Admin.WinForms.dll"
+$env:BOTZONE_SMOKE_PASSWORD = "<mật khẩu nhân viên demo>"
+.\tests\BotZone.Admin.UxChecks\bin\Release\net10.0-windows\BotZone.Admin.UxChecks.exe test-results\business-flows\ux --flows-sales
+```
+
+Ảnh từng bước nằm trong `test-results/business-flows/ux/flow-*.png`. Kết quả từng check của harness nằm trong `result.json` cùng thư mục.
 
 ## Cấu trúc
 
@@ -47,12 +65,14 @@ Lưu ý khi chạy:
 | --- | --- |
 | `fixtures/env.ts` | Đọc và kiểm tra môi trường |
 | `fixtures/api.ts` | Actor API: CSRF, login, `command` có khóa idempotency |
-| `fixtures/data.ts` | Tạo khách mới đã xác minh email, đặt đơn, đưa đơn tới hoàn tất. Chỉ dùng command thật, không dùng SQL |
+| `fixtures/data.ts` | Tạo khách mới đã xác minh email, đặt đơn, đưa đơn tới hoàn tất, đọc sổ admin theo trang. Chỉ dùng command thật, không dùng SQL |
+| `fixtures/admin.ts` | Ma trận quyền O/D/K/C (`expectMatrix`), lệnh thăm dò quyền, ngày theo giờ Việt Nam |
+| `fixtures/clock.ts` | Ngoại lệ SQL duy nhất: dời thời gian của một đơn (xem mục Môi trường) |
 | `fixtures/test.ts` | Fixture Playwright: `customer` (khách mới đã đăng nhập vào trình duyệt), `as(role)` (actor nhân viên), `orders` (tự hủy đơn còn chờ khi test xong), `pageErrors` (fail nếu có lỗi JS chưa bắt) |
 | `web/` | Spec storefront |
 | `admin-api/` | Spec admin tầng A |
 | `cross/` | Spec luồng xuyên vai trò |
-| `tests/BotZone.Admin.UxChecks/Flow*.cs` | Admin tầng U (từ đợt 2) |
+| `tests/BotZone.Admin.UxChecks/Flow*.cs` | Admin tầng U (từ đợt 2): `FlowSalesChecks.cs`, mode `--flows-sales` |
 
 ## Quy tắc khi gặp bug
 

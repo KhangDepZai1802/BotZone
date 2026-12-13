@@ -821,6 +821,7 @@ type OrderData = {
   shipments: Row[];
   invoice: Row | null;
   events?: Row[];
+  refunds?: Row[];
 };
 export function OrderDetail({ id }: { id: string }) {
   const s = useStore(),
@@ -996,14 +997,23 @@ export function OrderDetail({ id }: { id: string }) {
                       </div>
                     ) : (
                       <p>
-                        {s.tr(
-                          "Đơn đang được chuẩn bị. Vận đơn sẽ xuất hiện sau khi bàn giao.",
-                          "Your order is being prepared. Tracking appears after handoff.",
-                        )}
+                        {status === "cancelled"
+                          ? s.tr("Đơn đã hủy nên sẽ không được giao.", "This order was cancelled, so it will not be shipped.")
+                          : status === "expired"
+                            ? s.tr("Đơn đã hết hạn thanh toán nên sẽ không được giao.", "The payment window for this order has ended, so it will not be shipped.")
+                            : status === "reconciliation"
+                              ? s.tr(
+                                  "Khoản thanh toán đến sau khi đơn hết hạn. BotZone đang đối soát để hoàn lại cho bạn; đơn sẽ không được giao.",
+                                  "Your payment arrived after the order expired. BotZone is reconciling it to refund you; this order will not be shipped.",
+                                )
+                              : s.tr(
+                                  "Đơn đang được chuẩn bị. Vận đơn sẽ xuất hiện sau khi bàn giao.",
+                                  "Your order is being prepared. Tracking appears after handoff.",
+                                )}
                       </p>
                     )}
                   </div>
-                  {!d.invoice && !["cancelled", "expired"].includes(status) && <div className="panel"><h3>{s.tr("Hóa đơn của bạn", "Your invoice")}</h3><p>{s.tr("Hóa đơn sẽ có tại đây khi đơn hàng được bàn giao vận chuyển. Khi phát hành, bạn có thể xem và tải PDF hoặc Excel.", "Your invoice will appear here after the order is handed to the carrier. Once issued, you can view it and download PDF or Excel.")}</p></div>}
+                  {!d.invoice && !["cancelled", "expired", "reconciliation"].includes(status) && <div className="panel"><h3>{s.tr("Hóa đơn của bạn", "Your invoice")}</h3><p>{s.tr("Hóa đơn sẽ có tại đây khi đơn hàng được bàn giao vận chuyển. Khi phát hành, bạn có thể xem và tải PDF hoặc Excel.", "Your invoice will appear here after the order is handed to the carrier. Once issued, you can view it and download PDF or Excel.")}</p></div>}
                   {d.invoice && (
                     <div className="panel row">
                       <div>
@@ -1154,14 +1164,24 @@ export function OrderDetail({ id }: { id: string }) {
                       ))
                     ) : (
                       <p className="help-text">
-                        {s.tr(
-                          "Chưa ghi nhận khoản thu. Đã giao không đồng nghĩa đã thu COD.",
-                          "No payment recorded. Delivery does not mean COD has been collected.",
-                        )}
+                        {method === "cod"
+                          ? s.tr(
+                              "Chưa ghi nhận khoản thu. Đã giao không đồng nghĩa đã thu COD.",
+                              "No payment recorded. Delivery does not mean COD has been collected.",
+                            )
+                          : s.tr("Chưa ghi nhận khoản thu.", "No payment recorded.")}
                       </p>
                     )}
+                    {(d.refunds ?? [])
+                      .filter((x) => str(x, "status") === "completed")
+                      .map((x) => (
+                        <div className="summary-line" key={str(x, "id")}>
+                          <span>{s.tr("Đã hoàn demo", "Demo refund")}</span>
+                          <Money value={moneyValue(x, "amountVnd", "amount_vnd")} />
+                        </div>
+                      ))}
                     {["momo", "visa"].includes(method) &&
-                      !["cancelled", "completed", "expired"].includes(
+                      !["cancelled", "completed", "expired", "reconciliation"].includes(
                         status,
                       ) && (
                         <Button
