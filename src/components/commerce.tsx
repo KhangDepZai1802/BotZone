@@ -1277,6 +1277,14 @@ export function OrderDetail({ id }: { id: string }) {
                       </Button>
                     )}
                   </div>
+                  {["delivered", "completed"].includes(status) && (
+                    <p className="help-text" data-testid="standard-warranty-note">
+                      {s.tr(
+                        "Máy lỗi trong thời hạn bảo hành tiêu chuẩn: mang tới cửa hàng hoặc liên hệ BotZone. Gói Care (nếu có) bắt đầu sau thời hạn đó, gửi yêu cầu tại trang BotZone Care.",
+                        "A fault during the standard warranty: bring the device to the store or contact BotZone. Care, if added, starts after that period; start Care claims on the BotZone Care page.",
+                      )}
+                    </p>
+                  )}
                 </aside>
               </div>
               {error && (

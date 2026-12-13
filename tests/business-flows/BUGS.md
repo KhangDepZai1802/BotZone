@@ -40,9 +40,9 @@ Ghi mọi bug mà test phát hiện, kể cả bug đã sửa. Một bug giữ n
 
 | ID | Mức | Phía | Module / khu vực | Mô tả ngắn | Test case | Trạng thái | Commit sửa | Ghi chú |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| BUG-001 | S3 | client | W13 Care (`/vi/care`, tab Bảo hành) | Gói Care chưa đến hạn, hết hạn, chưa kích hoạt hoặc đang có hồ sơ vẫn ghi "Có hiệu lực" và bật nút "Yêu cầu bảo hành"; khách điền xong mới bị server từ chối | WEB-CARE-001, WEB-CARE-003 | Đã xác minh | (đợt 1) | Sửa trong `WarrantyArea` (account-services.tsx) |
-| BUG-002 | S4 | client | Toàn storefront (`records.date`) | Ngày thuần (ví dụ ngày bắt đầu Care) hiện kèm giờ "07:00" | WEB-CARE-001 | Đã xác minh | (đợt 1) | Sửa `date()` trong records.ts |
-| BUG-003 | S4 | client | W05 Yêu thích (`/vi/wishlist`) | Trang yêu thích trống hiện "Chưa có sản phẩm phù hợp – Thử từ khóa khác hoặc xóa bộ lọc" kèm nút "Xóa bộ lọc" vô tác dụng | WEB-WSH-001, WEB-WSH-004 | Đã xác minh | (đợt 1) | Sửa `Catalogue` (storefront.tsx) |
+| BUG-001 | S3 | client | W13 Care (`/vi/care`, tab Bảo hành) | Gói Care chưa đến hạn, hết hạn, chưa kích hoạt hoặc đang có hồ sơ vẫn ghi "Có hiệu lực" và bật nút "Yêu cầu bảo hành"; khách điền xong mới bị server từ chối | WEB-CARE-001, WEB-CARE-003 | Đã xác minh | 4b22bac | Sửa trong `WarrantyArea` (account-services.tsx) |
+| BUG-002 | S4 | client | Toàn storefront (`records.date`) | Ngày thuần (ví dụ ngày bắt đầu Care) hiện kèm giờ "07:00" | WEB-CARE-001 | Đã xác minh | 4b22bac | Sửa `date()` trong records.ts |
+| BUG-003 | S4 | client | W05 Yêu thích (`/vi/wishlist`) | Trang yêu thích trống hiện "Chưa có sản phẩm phù hợp – Thử từ khóa khác hoặc xóa bộ lọc" kèm nút "Xóa bộ lọc" vô tác dụng | WEB-WSH-001, WEB-WSH-004 | Đã xác minh | 4b22bac | Sửa `Catalogue` (storefront.tsx) |
 
 ## Chi tiết từng bug
 
@@ -73,7 +73,7 @@ Mỗi bug có một mục `### BUG-NNN — tiêu đề`, gồm:
   - Gói đang có hồ sơ: "Thiết bị đang có hồ sơ bảo hành chưa xong."
   - Mọi trường hợp trên đều khóa nút, và lý do gắn với nút qua `aria-describedby`.
 - **Xác minh:** WEB-CARE-001 và WEB-CARE-003 fail trên bản storefront cũ lúc 13/12/2026 22:5x (thẻ ghi "Có hiệu lực", nút bật), và pass sau khi rebuild (RUNS.md, dòng "Xác minh BUG-001, BUG-002").
-- **Câu hỏi nghiệp vụ còn mở:** trong 12 tháng bảo hành tiêu chuẩn, khách chưa có đường nào trên web để yêu cầu bảo hành; server chỉ có yêu cầu Care. Sẽ hỏi Khang ở cuối đợt 1.
+- **Quyết định của Khang (13/12/2026)** cho câu hỏi "khách không có đường yêu cầu bảo hành tiêu chuẩn trên web": đây là thiết kế đúng, vì bảo hành tiêu chuẩn xử lý tại cửa hàng. Chỉ thêm dòng hướng dẫn trên trang Care và trên chi tiết đơn đã giao (client). WEB-CARE-001 kiểm tra cả hai dòng.
 
 ### BUG-002 — Ngày thuần hiện kèm "07:00"
 
@@ -98,3 +98,9 @@ Mỗi bug có một mục `### BUG-NNN — tiêu đề`, gồm:
 - **Xác minh:**
   - WEB-WSH-001 fail trên bản cũ (13/12/2026 22:58, ảnh `test-failed-1.png` của web-mobile).
   - Pass sau khi rebuild storefront lúc 23:04 (W03–W05: 18/18).
+
+## Giới hạn đã biết (không phải bug)
+
+| Mã | Khu vực | Mô tả | Quyết định |
+| --- | --- | --- | --- |
+| KL-001 | Worker outbox (`LocalWorker`) | Mỗi vòng 10 giây xử lý tối đa 10 sự kiện, tức khoảng 1 email hoặc thông báo mỗi giây. Khi bộ test chạy song song (khoảng 109 sự kiện/phút), độ trễ trung vị 46 giây, cao nhất 69 giây. Một khách dùng bình thường thì trễ không quá khoảng 10 giây | Khang 13/12/2026: giữ nguyên. Test chờ email hoặc thông báo tối đa 150 giây |

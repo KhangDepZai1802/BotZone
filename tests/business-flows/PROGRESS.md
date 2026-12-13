@@ -20,8 +20,8 @@ Ký hiệu trạng thái:
 
 | Đợt | Nội dung | Trạng thái | Nghiệm thu |
 | --- | --- | --- | --- |
-| 1 | Môi trường e2e, khung, storefront W01–W16 | ✅ 98/98 case, 3 lần chạy liên tiếp (13/12/2026). Bug: BUG-001, BUG-002, BUG-003, đều đã sửa và xác minh | Chờ Khang |
-| 2 | Admin bán hàng: 01, 02, 03, 04, 11, 17, 18, cùng X01, X02 | ⬜ | — |
+| 1 | Môi trường e2e, khung, storefront W01–W16 | ✅ 98/98 case, 3 lần chạy liên tiếp (13/12/2026). Bug: BUG-001, BUG-002, BUG-003, đều đã sửa và xác minh | ✅ Khang nghiệm thu 13/12/2026 |
+| 2 | Admin bán hàng: 01, 02, 03, 04, 11, 17, 18, cùng X01, X02 | Tiếp theo | — |
 | 3 | Admin kho và nhập hàng: 05, 06, 07, 08, 09, 10, cùng X06, X09 | ⬜ | — |
 | 4 | Admin hậu mãi: 12, 13, 14, 15, 16, cùng X03, X04, X05, X07 | ⬜ | — |
 | 5 | Admin nội dung và hệ thống: 19, 20, 21, 22, 23, ma trận quyền, cùng X08, X10 | ⬜ | — |
@@ -79,7 +79,7 @@ Mỗi module có một file `cases/admin/NN-*.md`, gồm hai tầng:
 ## 2. Kết quả lần chạy gần nhất
 
 <!-- auto:start -->
-Cập nhật tự động lúc 23:15:23 13/12/2026 từ lần chạy 23:12:32 13/12/2026.
+Cập nhật tự động lúc 23:41:45 13/12/2026 từ lần chạy 23:38:27 13/12/2026.
 
 **Tổng: 98 case · ✅ 98 · ❌ 0 · ⛔ 0 · 🟨 0 · ⬜ 0**
 

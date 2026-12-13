@@ -71,7 +71,7 @@ test.describe('W12 Trả hàng', () => {
 test.describe('W13 BotZone Care / bảo hành', () => {
   test('[WEB-CARE-001] vừa mua kèm Care: thẻ ghi "Chưa đến hạn", nút yêu cầu khóa, ngày hiện không kèm giờ (BUG-001, BUG-002)', async ({ page, customer }) => {
     const { v } = await stockedVariant(1, (_p, x) => !!x.careFeeVnd && BigInt(x.careFeeVnd) > 0n);
-    await completedOrder(customer, [{ variantId: v.id, quantity: 1, care: true }]);
+    const { orderId } = await completedOrder(customer, [{ variantId: v.id, quantity: 1, care: true }]);
     const ent = (await customer.actor.get('/api/account')).entitlements;
     expect(ent.length, 'Care entitlement after the order is completed').toBe(1);
     expect(ent[0].starts_on > new Date().toISOString().slice(0, 10), 'Care starts after the standard warranty').toBe(true);
@@ -85,6 +85,10 @@ test.describe('W13 BotZone Care / bảo hành', () => {
     const [y, m, d] = ent[0].starts_on.split('-').map(Number);
     await expect(card).toContainText(`${d} thg ${m}, ${y}`);
     await expect(card).not.toContainText('07:00');
+    // Khang 13/12/2026: bảo hành tiêu chuẩn xử lý tại cửa hàng; trang Care và chi tiết đơn đã giao phải nói rõ điều đó.
+    await expect(page.getByTestId('standard-warranty-note')).toContainText('Trong thời hạn bảo hành tiêu chuẩn, mang máy tới cửa hàng hoặc liên hệ BotZone.');
+    await goto(page, `/vi/orders/${orderId}`);
+    await expect(page.getByTestId('standard-warranty-note')).toContainText('Máy lỗi trong thời hạn bảo hành tiêu chuẩn: mang tới cửa hàng hoặc liên hệ BotZone.');
   });
 
   test('[WEB-CARE-003] gói Care đang trong hạn: gửi yêu cầu bảo hành thành công; gói đang có hồ sơ thì khóa nút', async ({ page, context }) => {

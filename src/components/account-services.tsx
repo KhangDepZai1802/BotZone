@@ -1332,6 +1332,12 @@ function WarrantyArea({
   return (
     <div className="stack">
       <h3>{s.tr("Quyền lợi của bạn", "Your coverage")}</h3>
+      <p className="help-text" data-testid="standard-warranty-note">
+        {s.tr(
+          "Trong thời hạn bảo hành tiêu chuẩn, mang máy tới cửa hàng hoặc liên hệ BotZone. Gói Care gia hạn thêm 12 tháng sau thời hạn đó và gửi yêu cầu tại đây.",
+          "During the standard warranty, bring your device to the store or contact BotZone. Care adds 12 more months after that period, and you can start those claims here.",
+        )}
+      </p>
       {entitlements.length ? (
         entitlements.map((x) => (
           <div className="order-card" key={str(x, "id")}>

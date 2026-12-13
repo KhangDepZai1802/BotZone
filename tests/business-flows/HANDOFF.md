@@ -4,14 +4,16 @@ Mỗi session cập nhật file này trước khi kết thúc. Session sau đọ
 
 ## Trạng thái (cập nhật 13/12/2026, 23:20)
 
-- **Đợt 1 (môi trường e2e, khung, storefront W01–W16) đã xong:**
+- **Đợt 1 (môi trường e2e, khung, storefront W01–W16):**
+  - **Khang đã nghiệm thu ngày 13/12/2026.**
   - 98 case, 115 test (tính cả mobile).
-  - Xanh 3 lần liên tiếp: 2 lần sau reset, 1 lần không reset.
-  - Đang chờ Khang nghiệm thu.
+  - Xanh 4 lần: 2 lần sau reset, 1 lần không reset, 1 lần sau khi thêm hướng dẫn bảo hành.
+  - Commit: `4b22bac` (bộ test và 3 bug), cùng commit ghi nhận nghiệm thu.
 - **Bug đã tìm:** BUG-001 (S3), BUG-002 (S4), BUG-003 (S4). Cả ba đều ở phía client, đã sửa và đã xác minh. Chi tiết trong `BUGS.md`.
-- **Câu hỏi đã gửi Khang cuối session 1** (ghi lại câu trả lời ở đây khi có):
-  1. Bảo hành tiêu chuẩn: trong 12 tháng đầu, khách không có đường nào trên web để yêu cầu bảo hành; chỉ gói Care mới có. Đây là thiết kế (bảo hành tiêu chuẩn xử lý tại cửa hàng) hay cần thêm luồng?
-  2. Worker outbox xử lý tối đa 10 sự kiện mỗi 10 giây. Khi bộ test chạy song song, email và thông báo trễ tới khoảng 70 giây. Có tăng tốc không? Đây là thay đổi phía server.
+- **Quyết định của Khang ngày 13/12/2026:**
+  1. Bảo hành tiêu chuẩn xử lý tại cửa hàng; web không thêm luồng yêu cầu. Đã thêm dòng hướng dẫn trên trang Care và chi tiết đơn đã giao (`data-testid="standard-warranty-note"`).
+  2. Worker outbox giữ nguyên tốc độ (KL-001 trong `BUGS.md`). Test chờ email hoặc thông báo tối đa 150 giây.
+- **Không còn câu hỏi nào đang chờ Khang.**
 
 ## Môi trường
 
@@ -43,8 +45,7 @@ Mỗi session cập nhật file này trước khi kết thúc. Session sau đọ
 
 ## Việc tiếp theo (đợt 2: admin bán hàng)
 
-1. Hỏi Khang nghiệm thu đợt 1 nếu chưa có câu trả lời.
-2. Đợt 2 gồm module 01 Tổng quan, 02 Đơn hàng, 03 Hóa đơn, 04 Thanh toán, 11 Khách hàng/điểm, 17 Thống kê, 18 Báo cáo, cùng X01 và X02.
+1. Bắt đầu đợt 2. Đợt 2 gồm module 01 Tổng quan, 02 Đơn hàng, 03 Hóa đơn, 04 Thanh toán, 11 Khách hàng/điểm, 17 Thống kê, 18 Báo cáo, cùng X01 và X02.
    - Đọc `docs/ux-audit/modules/NN.md` (luồng và ca nghiệm thu) và `docs/ux-audit/02-cross-role-flows.md`.
    - Đọc danh sách command trong `src/BotZone.Infrastructure/Services/CommandService.cs`, `CommerceService.cs`, `AfterSalesService.cs`.
    - Viết `cases/admin/NN-*.md`, mỗi case có cột Tầng (A/U).
