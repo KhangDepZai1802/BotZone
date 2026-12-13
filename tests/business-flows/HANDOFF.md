@@ -2,70 +2,52 @@
 
 Mỗi session cập nhật file này trước khi kết thúc. Session sau đọc file này, rồi đến `PROGRESS.md`, `BUGS.md`, `RUNS.md`, và cuối cùng là kế hoạch tại `C:\Users\khang\.claude\plans\c-ng-t-i-l-n-k-enchanted-starfish-of-4f5516ab-f82a-4105-8d45-bb5e580109c3.md`.
 
-## Trạng thái (cập nhật 13/12/2026, 23:20)
+## Trạng thái (cập nhật 14/12/2026, 02:45)
 
-- **Đợt 1 (môi trường e2e, khung, storefront W01–W16):**
-  - **Khang đã nghiệm thu ngày 13/12/2026.**
-  - 98 case, 115 test (tính cả mobile).
-  - Xanh 4 lần: 2 lần sau reset, 1 lần không reset, 1 lần sau khi thêm hướng dẫn bảo hành.
-  - Commit: `4b22bac` (bộ test và 3 bug), cùng commit ghi nhận nghiệm thu.
-- **Bug đã tìm:** BUG-001 (S3), BUG-002 (S4), BUG-003 (S4). Cả ba đều ở phía client, đã sửa và đã xác minh. Chi tiết trong `BUGS.md`.
-- **Quyết định của Khang ngày 13/12/2026:**
-  1. Bảo hành tiêu chuẩn xử lý tại cửa hàng; web không thêm luồng yêu cầu. Đã thêm dòng hướng dẫn trên trang Care và chi tiết đơn đã giao (`data-testid="standard-warranty-note"`).
-  2. Worker outbox giữ nguyên tốc độ (KL-001 trong `BUGS.md`). Test chờ email hoặc thông báo tối đa 150 giây.
+- **Đợt 1 (môi trường e2e, khung, storefront W01–W16):** Khang nghiệm thu 13/12/2026. Commit `4b22bac`.
+- **Đợt 2 (admin bán hàng: 01, 02, 03, 04, 11, 17, 18, X01, X02):**
+  - **Khang nghiệm thu ngày 14/12/2026.** Commit `5284878`.
+  - Tầng A: 57 case trong `admin-api/`. Cross: 13 case trong `cross/`. Tầng U: 10 case trong `tests/BotZone.Admin.UxChecks/FlowSalesChecks.cs` (mode `--flows-sales`).
+  - Chạy cuối sau reset: Playwright 185/185 (toàn bộ project), `--flows-sales` 10/10. Tổng 178 case xanh.
+- **Bug đợt 2:**
+  - BUG-004 (server): đơn tiền về muộn đã hoàn đủ không bao giờ đóng. Khang chọn phương án A (D137): hoàn đủ thì đơn chuyển `cancelled`, API đơn trả `refunds`.
+  - BUG-005 (web): chi tiết đơn nói sai với đơn hết hạn, đối soát, đã hủy. Câu chữ Khang duyệt.
+  - Cả hai đã sửa và xác minh.
+- **Quyết định của Khang ngày 14/12/2026:** 5 đơn cũ đã hoàn đủ trên DB (301137, 1E5D58, 608A74, BC6264, E33438) để nguyên, không viết script dữ liệu.
 - **Không còn câu hỏi nào đang chờ Khang.**
 
 ## Môi trường
 
-- **DB:** `botzone_baseline_test_e2e`.
-- **API:** 18580. **Web:** 3100 (bản standalone trong `.tmp/e2e/next`). **Mailpit:** 8025.
-- **Golden:** `backups/e2e-golden/` (dump của clone UX lúc 13/12 22:24, migration `20261204180934_StockAdjustmentDecisionNote`).
-- **Lệnh** (PowerShell, chạy từ gốc repo):
-  - `tests\business-flows\env\stop-env.ps1` → `reset-clone.ps1` → `start-env.ps1`.
-  - Thêm `-RebuildWeb` khi đổi code storefront, `-RebuildApi` khi đổi code API.
-- **Chạy test:** `npm run test:flows:web`, sau đó `node tests/business-flows/tools/summarize.mjs --note "..."`.
-  - Không truyền `--reporter`, vì cờ này ghi đè reporter JSON.
-- **Guard** (`fixtures/env.ts`) từ chối chạy khi:
-  - cổng là 5080 hoặc 3000,
-  - DB không phải clone e2e,
-  - PID đang giữ cổng không khớp với PID trong `env.json`.
-  - Đã kiểm chứng ngày 13/12.
+- **DB:** `botzone_baseline_test_e2e`. **API:** 18580 (Infrastructure 75E874D3, có sửa BUG-004). **Web:** 3100. **Mailpit:** 8025.
+- **Golden:** `backups/e2e-golden/` (13/12 22:24, migration `20261204180934_StockAdjustmentDecisionNote`).
+- **Lệnh** (PowerShell, từ gốc repo): `tests\business-flows\env\stop-env.ps1` → `reset-clone.ps1` → `start-env.ps1` (thêm `-RebuildApi` / `-RebuildWeb` khi đổi code).
+- **Chạy:** `npm.cmd run test:flows` (tất cả project; summarize chỉ đọc `results.json` của lần chạy cuối, nên chạy chung một lần thay vì web rồi admin), rồi UxChecks, rồi `node tests/business-flows/tools/summarize.mjs --note "..."`. Không truyền `--reporter`.
+- **UxChecks tầng U:** xem README mục "Admin tầng U". Build `tests/BotZone.Admin.UxChecks` (nằm ngoài slnx), đặt `BOTZONE_AUDIT_ASSEMBLY` là DLL admin trong `src/BotZone.Admin.WinForms/bin/Release/net10.0-windows`. Kiểm idle trước khi chạy: `idle.ps1` / `waitidle.sh` trong scratchpad của session (đọc `GetLastInputInfo` và cửa sổ foreground; chờ idle ≥ 180 giây).
 
 ## Bẫy đã gặp (đừng lặp lại)
 
-- `next build` với `BOTZONE_NEXT_DIST_DIR` sẽ viết lại `tsconfig.json` và `next-env.d.ts`. `start-env.ps1` đã tự khôi phục; sau build kiểm tra `git status`.
-- Sửa file `.tsx` dùng CRLF: giữ nguyên CRLF.
-- Thông báo và email đi qua outbox. Worker chạy 10 giây một lần, mỗi lần tối đa 10 sự kiện. Test chờ email hoặc thông báo phải có thời gian chờ khoảng 150 giây (`w07-auth` `mailLink`, `w15` ACC-005).
-- Mỗi khách mới tạo bằng `newCustomer` sinh ra 2 email xác minh, vì link xác minh chỉ lấy được qua `resend-verification`.
-- Trang có thêm một `role=alert` khác (ô thông báo chuyển trang của Next). Hộp lỗi của app thì dùng `.notice.error`.
-- `placeOrder` trả `{orderId, quote, placed}`. Mã đơn lấy từ `GET /api/orders/{id}` → `order.order_no`.
-- Seed localStorage: mở `/vi/policy/shipping` và chờ `networkidle` trước, nếu không app hydrate xong sẽ ghi đè.
-- Khách demo `customer@botzone.local` (mật khẩu: `staffPassword`) có 245 điểm, số dư khoảng 12,45 triệu, nhiều gói Care trong hạn. Chỉ dùng cho case cần lịch sử.
-- Nhóm sản phẩm trên clone chưa đặt tên (`airpods`, `iphone`…). Đây là dữ liệu, không phải bug.
+- Đợt 1: `next build` viết lại `tsconfig.json`, `next-env.d.ts` (start-env tự khôi phục). File `.tsx`/`.cs` có CRLF: sửa bằng Python `newline=''`. Outbox 10 giây/10 sự kiện: chờ email/thông báo tới 150 giây. Mỗi khách mới sinh 2 email xác minh. Hộp lỗi app là `.notice.error`. Seed localStorage sau `networkidle`.
+- **Thông báo không đi qua outbox** khi command ghi thẳng (ví dụ hoàn tiền): chữ theo ngôn ngữ của người thao tác. Actor API mặc định `lang: 'en'`, nên thông báo hoàn tiền là tiếng Anh.
+- **Cô lập tồn kho:** 3 worker chạy song song. File nào so số tồn thì dùng SKU riêng (README). Đợt 3 sẽ đụng kho nhiều: chọn SKU riêng cho mỗi file, hoặc chạy file đó `test.describe.configure({ mode: 'serial' })` và so chênh lệch thay vì số tuyệt đối.
+- **Tìm theo trạng thái:** `q` của `/api/admin/data/{module}` khớp trên text JSON của dòng, nên `statusQuery('pending')` (`"order_status": "pending"`) lọc đúng trạng thái.
+- **Hết hạn và cộng điểm:** dùng `fixtures/clock.ts` để dời thời gian, rồi để worker thật làm (poll tới 30 giây). Đây là ngoại lệ SQL duy nhất.
+- **Quyền thật** (dễ đoán sai): khách được `cancel_order` đơn của mình; khách khác đọc hóa đơn người khác nhận 404 (không phải 403); `handoff` chỉ kho; `execute_refund` chỉ O; `refund_cases`, `customers`, `invoices` chỉ O và D.
+- **UxChecks:** exe phải build lại sau mỗi lần sửa `FlowSalesChecks.cs` (lần đầu chạy nhầm bản cũ). Các mode cũ kiểm "không ghi"; mode `--flows-*` thì ghi, nên bỏ qua kiểm đó.
+- **WinForms qua reflection:** hành động trên chi tiết đơn là nút có `Name` = tên command (hai nút `shipment_event` phân biệt bằng chữ), hộp thoại `NativeCommandForm` gửi bằng field `submit`; trang Thanh toán mở từ nút `reconcileOrderPayment`, ghi bằng field `record`.
 
-## Việc tiếp theo (đợt 2: admin bán hàng)
+## Việc tiếp theo (đợt 3: admin kho và nhập hàng)
 
-1. Bắt đầu đợt 2. Đợt 2 gồm module 01 Tổng quan, 02 Đơn hàng, 03 Hóa đơn, 04 Thanh toán, 11 Khách hàng/điểm, 17 Thống kê, 18 Báo cáo, cùng X01 và X02.
-   - Đọc `docs/ux-audit/modules/NN.md` (luồng và ca nghiệm thu) và `docs/ux-audit/02-cross-role-flows.md`.
-   - Đọc danh sách command trong `src/BotZone.Infrastructure/Services/CommandService.cs`, `CommerceService.cs`, `AfterSalesService.cs`.
-   - Viết `cases/admin/NN-*.md`, mỗi case có cột Tầng (A/U).
-3. **Tầng A:**
-   - Spec đặt trong `tests/business-flows/admin-api/`, project `admin-api` đã có trong config.
-   - Dùng `staff(role)` trong `fixtures/api.ts` (`clientType: winforms`), cùng các helper `placeOrder`, `confirmAndHandoff`, `deliver`, `completedOrder` trong `fixtures/data.ts`.
-   - Mỗi module phải có ma trận quyền O/D/K/C: vai trò không được phép thì bị 403.
-4. **Tầng U:**
-   - Thêm mode `--flows-sales` vào `tests/BotZone.Admin.UxChecks`, chạy với `BOTZONE_API_URL=http://127.0.0.1:18580`.
-   - Ghi kết quả ra `test-results/business-flows/ux-flows.json` dạng `[{id, passed, detail}]` để `summarize.mjs` đọc.
-   - Chỉ chạy khi Khang không dùng máy: kiểm tra foreground và idle trước (xem memory `botzone-admin-test-gotchas`).
-5. Cuối đợt:
-   - Reset, chạy, summarize.
-   - Hỏi nghiệm thu.
-   - Commit và push.
-   - Cập nhật file này và gửi prompt bàn giao.
+1. Phạm vi: module 05 Nhóm sản phẩm, 06 Sản phẩm và phiên bản, 07 Kho và thiết bị, 08 Nhà cung cấp, 09 Nhập hàng, 10 Kiểm kê/điều chỉnh, cùng X06 (nhập hàng → lô → có hàng trên web) và X09 (kiểm kê → O duyệt → tồn đổi).
+2. Đọc `docs/ux-audit/modules/05…10.md`, `docs/ux-audit/02-cross-role-flows.md`, và các service command liên quan (`CatalogueCommands.cs` có ma trận quyền; nhập hàng, kiểm kê).
+3. Viết `cases/admin/05-*.md` … `10-*.md`, `cases/cross/X06-*.md`, `X09-*.md` (cột: ID | Tầng | Vai trò | Bước | Mong đợi | Spec | Trạng thái | Bug).
+4. Tầng A trong `admin-api/` (ma trận O/D/K/C cho mỗi module, dùng `expectMatrix` trong `fixtures/admin.ts`). Tầng U: thêm mode `--flows-goods` (file `FlowGoodsChecks.cs`), ghi cùng `ux-flows.json` (file tự gộp, chỉ thay id của mình).
+5. Cuối đợt: reset, chạy, summarize, hỏi nghiệm thu, commit và push, cập nhật file này, viết prompt bàn giao.
 
 ## Quy tắc làm việc với Khang (nhắc lại)
 
 - Bug phía client: tự sửa, rồi chạy lại để xác minh.
-- Bug cần đổi server, quyền hoặc command: hỏi ngay qua hộp thoại câu hỏi. Mỗi câu hỏi phải có giải thích, ví dụ tái hiện và phương án sửa (đặt phương án khuyên dùng đầu tiên).
-- Mỗi đợt xong và đã xác minh: tự commit và push. Không đưa vào commit: `.tmp/`, `test-results/`, `playwright-report/`, `backups/`, `role.md`, config local. Không force-push.
+- Bug cần đổi server, quyền hoặc command, hoặc nghiệp vụ chưa rõ: hỏi ngay qua hộp thoại câu hỏi, kèm giải thích, ví dụ tái hiện và phương án sửa (phương án khuyên dùng đặt đầu).
+- Ghi mọi bug vào `BUGS.md`; bug đã xác minh phải có cả lần fail và lần pass trong `RUNS.md`.
+- Mỗi đợt xong và đã xác minh: tự commit và push. Không đưa vào commit: `.tmp/`, `test-results/`, `playwright-report/`, `backups/`, `role.md`, config local, các PDF và `BotZone_Admin_UX_Skill_Pack/` chưa theo dõi ở gốc repo. Không force-push.
+- Không đụng DB `botzone`, clone UX, 5080, 3000. Không đọc `role.md`.
 - Cuối mỗi session: cập nhật file này và viết prompt bàn giao bằng tiếng Việt.

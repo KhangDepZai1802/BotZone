@@ -43,8 +43,8 @@ Ghi mọi bug mà test phát hiện, kể cả bug đã sửa. Một bug giữ n
 | BUG-001 | S3 | client | W13 Care (`/vi/care`, tab Bảo hành) | Gói Care chưa đến hạn, hết hạn, chưa kích hoạt hoặc đang có hồ sơ vẫn ghi "Có hiệu lực" và bật nút "Yêu cầu bảo hành"; khách điền xong mới bị server từ chối | WEB-CARE-001, WEB-CARE-003 | Đã xác minh | 4b22bac | Sửa trong `WarrantyArea` (account-services.tsx) |
 | BUG-002 | S4 | client | Toàn storefront (`records.date`) | Ngày thuần (ví dụ ngày bắt đầu Care) hiện kèm giờ "07:00" | WEB-CARE-001 | Đã xác minh | 4b22bac | Sửa `date()` trong records.ts |
 | BUG-003 | S4 | client | W05 Yêu thích (`/vi/wishlist`) | Trang yêu thích trống hiện "Chưa có sản phẩm phù hợp – Thử từ khóa khác hoặc xóa bộ lọc" kèm nút "Xóa bộ lọc" vô tác dụng | WEB-WSH-001, WEB-WSH-004 | Đã xác minh | 4b22bac | Sửa `Catalogue` (storefront.tsx) |
-| BUG-004 | S3 | server | Hoàn tiền / đơn đối soát (`AfterSalesFinance.Refund`, `ReadService.OrderDetail`) | Đơn tiền về muộn đã hoàn đủ vẫn ở "Chờ đối soát" mãi; API đơn của khách không trả các lần hoàn | X02-005, X02-006 | Đã xác minh | đợt 2 | Khang chọn phương án A ngày 14/12/2026 (D137) |
-| BUG-005 | S3 | client | W10 chi tiết đơn (`commerce.tsx`) | Đơn hết hạn, chờ đối soát hoặc đã hủy vẫn ghi "Đơn đang được chuẩn bị…", "Hóa đơn sẽ có tại đây…"; đơn chuyển khoản bị nhắc "chưa thu COD"; không hiện số đã hoàn | X02-001, X02-002, X02-007, WEB-ORD-003 | Đã xác minh | đợt 2 | Câu chữ Khang duyệt ngày 14/12/2026 |
+| BUG-004 | S3 | server | Hoàn tiền / đơn đối soát (`AfterSalesFinance.Refund`, `ReadService.OrderDetail`) | Đơn tiền về muộn đã hoàn đủ vẫn ở "Chờ đối soát" mãi; API đơn của khách không trả các lần hoàn | X02-005, X02-006 | Đã xác minh | 5284878 | Khang chọn phương án A ngày 14/12/2026 (D137) |
+| BUG-005 | S3 | client | W10 chi tiết đơn (`commerce.tsx`) | Đơn hết hạn, chờ đối soát hoặc đã hủy vẫn ghi "Đơn đang được chuẩn bị…", "Hóa đơn sẽ có tại đây…"; đơn chuyển khoản bị nhắc "chưa thu COD"; không hiện số đã hoàn | X02-001, X02-002, X02-007, WEB-ORD-003 | Đã xác minh | 5284878 | Câu chữ Khang duyệt ngày 14/12/2026 |
 
 ## Chi tiết từng bug
 
