@@ -18,3 +18,5 @@ foreach ($t in $targets) {
     }
     Remove-Item -LiteralPath $pidFile -Force
 }
+# Native helpers (netstat, findstr) may leave a non-zero code after a clean stop.
+$global:LASTEXITCODE = 0
