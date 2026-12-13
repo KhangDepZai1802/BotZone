@@ -1,0 +1,100 @@
+# Sổ bug — bộ test luồng nghiệp vụ
+
+Ghi mọi bug mà test phát hiện, kể cả bug đã sửa. Một bug giữ nguyên ID từ lúc ghi đến khi đóng.
+
+## Mức độ
+
+| Mức | Khi nào |
+| --- | --- |
+| **S1 Nghiêm trọng** | Sai tiền, tồn, điểm hoặc số dư; mất hay ghi trùng dữ liệu; vượt quyền; khách không đặt hàng hoặc không thanh toán được |
+| **S2 Cao** | Chặn một luồng của một vai trò, không có cách vòng |
+| **S3 Trung bình** | Sai trạng thái hoặc sai hiển thị, nhưng có cách vòng |
+| **S4 Nhẹ** | Chữ, bố cục, thẩm mỹ |
+
+## Trạng thái
+
+| Trạng thái | Nghĩa |
+| --- | --- |
+| Mới | Vừa ghi |
+| Chờ Khang quyết | Cần đổi server, quyền, command hoặc nghiệp vụ chưa rõ. Đã hỏi Khang qua hộp thoại, kèm ví dụ và đề xuất sửa |
+| Đang sửa | Đang sửa |
+| Đã sửa | Đã sửa, chờ chạy lại |
+| Đã xác minh | Test fail trước khi sửa và pass sau khi sửa; ghi cả hai lần chạy trong RUNS.md |
+| Không sửa | Khang quyết không sửa; ghi lý do |
+
+**Phía lỗi:**
+
+- **client:** web hoặc WinForms. Claude tự sửa.
+- **server:** API, service, quyền, command. Phải hỏi Khang trước khi sửa.
+
+## Tổng hợp
+
+| Mức | Mới | Chờ Khang quyết | Đang sửa / Đã sửa | Đã xác minh | Không sửa |
+| --- | --- | --- | --- | --- | --- |
+| S1 | 0 | 0 | 0 | 0 | 0 |
+| S2 | 0 | 0 | 0 | 0 | 0 |
+| S3 | 0 | 0 | 0 | 1 | 0 |
+| S4 | 0 | 0 | 0 | 2 | 0 |
+
+## Danh sách
+
+| ID | Mức | Phía | Module / khu vực | Mô tả ngắn | Test case | Trạng thái | Commit sửa | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| BUG-001 | S3 | client | W13 Care (`/vi/care`, tab Bảo hành) | Gói Care chưa đến hạn, hết hạn, chưa kích hoạt hoặc đang có hồ sơ vẫn ghi "Có hiệu lực" và bật nút "Yêu cầu bảo hành"; khách điền xong mới bị server từ chối | WEB-CARE-001, WEB-CARE-003 | Đã xác minh | (đợt 1) | Sửa trong `WarrantyArea` (account-services.tsx) |
+| BUG-002 | S4 | client | Toàn storefront (`records.date`) | Ngày thuần (ví dụ ngày bắt đầu Care) hiện kèm giờ "07:00" | WEB-CARE-001 | Đã xác minh | (đợt 1) | Sửa `date()` trong records.ts |
+| BUG-003 | S4 | client | W05 Yêu thích (`/vi/wishlist`) | Trang yêu thích trống hiện "Chưa có sản phẩm phù hợp – Thử từ khóa khác hoặc xóa bộ lọc" kèm nút "Xóa bộ lọc" vô tác dụng | WEB-WSH-001, WEB-WSH-004 | Đã xác minh | (đợt 1) | Sửa `Catalogue` (storefront.tsx) |
+
+## Chi tiết từng bug
+
+Mỗi bug có một mục `### BUG-NNN — tiêu đề`, gồm:
+
+- bước tái hiện
+- kết quả thực tế và kết quả mong đợi
+- bằng chứng (ảnh, trace, đường dẫn đến `test-results/…`)
+- phương án sửa đề xuất
+- quyết định của Khang, nếu có
+- lần chạy xác minh
+
+### BUG-001 — Thẻ Care cho gửi yêu cầu khi gói chưa đến hạn
+
+- **Tái hiện:**
+  1. Khách mới mua một sản phẩm có Care. Đơn được duyệt, bàn giao và giao.
+  2. Khách mở `/vi/care`.
+  3. Thẻ ghi "Có hiệu lực", thời hạn "13/12/2027 → 13/12/2028", nút "Yêu cầu bảo hành" đang bật.
+  4. Khách bấm nút, điền mô tả, bấm "Gửi yêu cầu".
+  5. Hiện lỗi "Gói Care chưa đến hạn, đã hết hạn hoặc đã bị hủy."
+- **Nguyên nhân:**
+  - UI chỉ hiện `state` của gói và luôn bật nút.
+  - Server (`AfterSalesWarranty.RequestWarranty`) chỉ nhận yêu cầu khi gói `active`, hôm nay (giờ Việt Nam) nằm trong `[starts_on, ends_on)`, và gói không có hồ sơ chưa đóng.
+  - Care là gói gia hạn, nên luôn bắt đầu sau thời hạn bảo hành tiêu chuẩn.
+- **Sửa (client):** `WarrantyArea.coverage()` áp dụng cùng quy tắc với server.
+  - Gói chưa đến hạn: badge "Chưa đến hạn" kèm dòng "Care bắt đầu từ {ngày}, sau thời hạn bảo hành tiêu chuẩn."
+  - Gói hết hạn: badge "Đã hết hạn".
+  - Gói đang có hồ sơ: "Thiết bị đang có hồ sơ bảo hành chưa xong."
+  - Mọi trường hợp trên đều khóa nút, và lý do gắn với nút qua `aria-describedby`.
+- **Xác minh:** WEB-CARE-001 và WEB-CARE-003 fail trên bản storefront cũ lúc 13/12/2026 22:5x (thẻ ghi "Có hiệu lực", nút bật), và pass sau khi rebuild (RUNS.md, dòng "Xác minh BUG-001, BUG-002").
+- **Câu hỏi nghiệp vụ còn mở:** trong 12 tháng bảo hành tiêu chuẩn, khách chưa có đường nào trên web để yêu cầu bảo hành; server chỉ có yêu cầu Care. Sẽ hỏi Khang ở cuối đợt 1.
+
+### BUG-002 — Ngày thuần hiện kèm "07:00"
+
+- **Tái hiện:** thẻ Care ghi "Gia hạn từ 07:00 13 thg 12, 2027 đến 07:00 13 thg 12, 2028".
+- **Nguyên nhân:** `records.date()` hiểu `YYYY-MM-DD` là nửa đêm UTC, rồi định dạng theo giờ Việt Nam và có in giờ.
+- **Sửa (client):** chuỗi `YYYY-MM-DD` chỉ in ngày (định dạng theo UTC, `dateStyle: medium`).
+- **Xác minh:** WEB-CARE-001 kiểm thẻ có "13 thg 12, 2027" và không có "07:00". Pass sau khi rebuild.
+
+### BUG-003 — Trang yêu thích trống nói về bộ lọc
+
+- **Tái hiện:**
+  1. Khách lưu một sản phẩm yêu thích, sau đó bỏ yêu thích sản phẩm đó.
+  2. Khách mở `/vi/wishlist`.
+  3. Trang hiện "Hiển thị 0 trong 0 sản phẩm", "Chưa có sản phẩm phù hợp", "Thử một từ khóa khác hoặc xóa bộ lọc." và nút "Xóa bộ lọc".
+  4. Khách chưa dùng bộ lọc nào, nên bấm nút không có tác dụng.
+- **Mong đợi:** trang nói rõ chưa có sản phẩm yêu thích và có đường đi khám phá sản phẩm.
+- **Sửa (client):** `Catalogue` khi ở chế độ yêu thích và danh sách không có sản phẩm nào trong danh mục:
+  - Hiện "Chưa có sản phẩm yêu thích".
+  - Hiện "Nhấn biểu tượng trái tim trên sản phẩm để lưu lại và xem tiếp khi cần."
+  - Hiện link "Khám phá sản phẩm".
+  - Nếu có yêu thích nhưng bộ lọc loại hết thì vẫn giữ thông báo bộ lọc (WEB-WSH-004).
+- **Xác minh:**
+  - WEB-WSH-001 fail trên bản cũ (13/12/2026 22:58, ảnh `test-failed-1.png` của web-mobile).
+  - Pass sau khi rebuild storefront lúc 23:04 (W03–W05: 18/18).

@@ -596,7 +596,9 @@ function Catalogue({ wishlist = false }: { wishlist?: boolean }) {
           <div className="page-numbers">{pageNumbers.map((number) => typeof number === "number" ? <a key={number} className="page-control" href={pageHref(number)} onClick={(e) => goToPage(e, number)} aria-current={number === page ? "page" : undefined} aria-label={s.tr(`Đến trang ${number}`, `Go to page ${number}`)}>{number}</a> : <span className="page-gap" key={number} aria-hidden>…</span>)}</div>
           {page < pages ? <a className="page-control page-direction" href={pageHref(page + 1)} onClick={(e) => goToPage(e, page + 1)} aria-label={s.tr("Trang sau", "Next page")}><span>{s.tr("Sau", "Next")}</span><ChevronRight size={17} aria-hidden /></a> : <span className="page-control page-direction" aria-disabled="true" aria-label={s.tr("Trang sau", "Next page")}><span>{s.tr("Sau", "Next")}</span><ChevronRight size={17} aria-hidden /></span>}
         </nav>}
-      </> : <Empty title={s.tr("Chưa có sản phẩm phù hợp", "No matching products")} description={s.tr("Thử một từ khóa khác hoặc xóa bộ lọc.", "Try another search or clear your filters.")}>
+      </> : wishlist && !s.products.some((p) => s.wishlist.includes(p.id)) ? <Empty title={s.tr("Chưa có sản phẩm yêu thích", "No favorites yet")} description={s.tr("Nhấn biểu tượng trái tim trên sản phẩm để lưu lại và xem tiếp khi cần.", "Tap the heart on any product to keep it here for later.")}>
+        <Link className="button button-primary" href={`/${s.locale}/products`}>{s.tr("Khám phá sản phẩm", "Explore products")}<ArrowUpRight size={14} /></Link>
+      </Empty> : <Empty title={s.tr("Chưa có sản phẩm phù hợp", "No matching products")} description={s.tr("Thử một từ khóa khác hoặc xóa bộ lọc.", "Try another search or clear your filters.")}>
         <Button onClick={() => updateFilters({ q: "", category: "", stock: "", sort: "" })}>{s.tr("Xóa bộ lọc", "Clear filters")}</Button>
       </Empty>}
     </>}

@@ -10,7 +10,11 @@
         "start": "node .next/standalone/server.js",
         "typecheck": "tsc --noEmit",
         "test:e2e": "node tests/web/storefront-smoke.mjs",
-        "test": "tsx --test tests/unit/*.test.ts"
+        "test": "tsx --test tests/unit/*.test.ts",
+        "test:flows": "playwright test -c tests/business-flows/playwright.config.ts",
+        "test:flows:web": "playwright test -c tests/business-flows/playwright.config.ts --project=web --project=web-mobile",
+        "test:flows:admin": "playwright test -c tests/business-flows/playwright.config.ts --project=admin-api --project=cross",
+        "test:flows:report": "node tests/business-flows/tools/summarize.mjs"
     },
     "dependencies": {
         "@hookform/resolvers": "7.0.6",

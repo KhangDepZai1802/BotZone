@@ -1294,6 +1294,18 @@ function WarrantyArea({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     key = useRef("");
+  // Mirrors the server rule in AfterSalesWarranty.RequestWarranty: a claim needs an active plan whose
+  // extended period has started and not ended (dates in Vietnam time) and no claim still in progress.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+  function coverage(x: Row): { claimable: boolean; why?: string; badge?: React.ReactNode } {
+    const start = str(x, "startsOn", "starts_on").slice(0, 10), end = str(x, "endsOn", "ends_on").slice(0, 10);
+    if (str(x, "state") !== "active") return { claimable: false, why: s.tr("Gói Care này hiện không nhận yêu cầu bảo hành.", "This Care plan is not accepting claims.") };
+    if (start && today < start) return { claimable: false, badge: <Badge tone="warning">{s.tr("Chưa đến hạn", "Not started")}</Badge>, why: s.tr(`Care bắt đầu từ ${date(start, s.locale)}, sau thời hạn bảo hành tiêu chuẩn.`, `Care starts on ${date(start, s.locale)}, after the standard warranty.`) };
+    if (end && today >= end) return { claimable: false, badge: <Badge>{s.tr("Đã hết hạn", "Expired")}</Badge>, why: s.tr("Gói Care đã hết hạn.", "This Care plan has ended.") };
+    if (claims.some(c => str(c, "entitlementId", "entitlement_id") === str(x, "id") && !["closed", "rejected", "refunded"].includes(str(c, "state"))))
+      return { claimable: false, why: s.tr("Thiết bị đang có hồ sơ bảo hành chưa xong.", "This device already has a claim in progress.") };
+    return { claimable: true };
+  }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (uploadingEvidence) return;
@@ -1338,11 +1350,12 @@ function WarrantyArea({
               </p>
             </div>
             <div className="actions">
-              <OrderStatus value={str(x, "state")} />
+              {coverage(x).badge ?? <OrderStatus value={str(x, "state")} />}
               <Button
                 variant="outline"
                 size="sm"
-                disabled={busy || uploadingEvidence}
+                disabled={busy || uploadingEvidence || !coverage(x).claimable}
+                aria-describedby={coverage(x).claimable ? undefined : `care-why-${str(x, "id")}`}
                 onClick={() => {
                   setId(str(x, "id"));
                   setEvidenceIds([]);
@@ -1351,6 +1364,7 @@ function WarrantyArea({
               >
                 {s.tr("Yêu cầu bảo hành", "Start a claim")}
               </Button>
+              {!coverage(x).claimable && <p className="help-text" id={`care-why-${str(x, "id")}`}>{coverage(x).why}</p>}
             </div>
           </div>
         ))
