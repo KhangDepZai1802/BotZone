@@ -143,6 +143,7 @@
 | D139 | Khang, 14/12/2026 | Kiểm kê trừ quá số trong lô: mã riêng STOCK_SHORT | Khang trả lời qua hộp hỏi đáp (đợt 3, BUG-007 và BUG-008). Duyệt phiếu trừ nhiều hơn số đang có trong lô trả 409 `STOCK_SHORT` "Lô chỉ còn N, không trừ được M. Đếm lại hoặc từ chối." `STOCK_RESERVED` chỉ dùng khi thật sự vướng hàng giữ cho đơn. Trang 10 tách hai trường hợp: nhãn "Lô không đủ hàng" và câu nói đúng số thiếu. |
 | D140 | Khang, 14/12/2026 | Server kiểm nhà cung cấp như trang 08 | Khang trả lời qua hộp hỏi đáp (đợt 3, BUG-009). `save_supplier` cắt khoảng trắng và viết hoa mã, mã 2–40 ký tự, tên 1–200 ký tự, liên hệ tối đa 500 ký tự; sai thì 400 `VALIDATION_ERROR`. |
 | D141 | Khang, 14/12/2026 | Duyệt phiếu nhập cũng chặn SKU đã ngừng bán | Khang trả lời qua hộp hỏi đáp (đợt 3, BUG-010). `approve_purchase` trả 409 `SKU_INACTIVE` "Phiếu có SKU đã ngừng bán: …. Mở bán lại SKU hoặc lập phiếu mới.", phiếu vẫn nháp. Trang 09 gắn nhãn "Có SKU ngừng bán" cho phiếu nháp, khóa nút Duyệt và ghi lý do. |
+| D142 | Khang, 14/12/2026 | Hồ sơ trả hàng bị từ chối khi tiếp nhận thì không ghi gửi trả được | Khang trả lời qua hộp hỏi đáp (đợt 4, BUG-011). `resolve_return` trả 409 "Hồ sơ bị từ chối khi tiếp nhận, hàng chưa về cửa hàng nên không có gì để gửi trả." khi kho chưa từng nhận và kiểm hàng của hồ sơ; khách không nhận mã vận đơn nào. |
 
 [Đề xuất và các điểm cần duyệt sau](03-questions.md)
 

@@ -56,6 +56,15 @@ export class Actor {
   async tryCommand(command: string, input: unknown, key = randomUUID()) {
     return this.raw('POST', '/api/commands', { command, input, key });
   }
+  /** Uploads a file to /api/media as a multipart form (private evidence needs referenceType and referenceId). */
+  async upload(file: { name: string; mimeType: string; buffer: Buffer }, fields: Record<string, string>) {
+    const token = await this.csrf();
+    const response = await this.http.post('/api/media', { multipart: { file, ...fields }, headers: this.headers(token) });
+    const text = await response.text();
+    let body: any = text;
+    try { body = JSON.parse(text); } catch { /* non-JSON */ }
+    return { status: response.status(), body };
+  }
   async dispose() { await this.http.dispose(); }
 }
 

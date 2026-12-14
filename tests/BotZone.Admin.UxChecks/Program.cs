@@ -38,6 +38,7 @@ internal static class Program
     internal static bool LandingOnly;
     internal static bool FlowsSalesOnly;
     internal static bool FlowsGoodsOnly;
+    internal static bool FlowsAfterSalesOnly;
     internal static bool OverviewDialogsOnly;
     [DllImport("kernel32.dll")] private static extern uint SetErrorMode(uint mode);
     [STAThread] private static void Main(string[] args)
@@ -71,6 +72,7 @@ internal static class Program
             LandingOnly=args.Contains("--landing");
             FlowsSalesOnly=args.Contains("--flows-sales");
             FlowsGoodsOnly=args.Contains("--flows-goods");
+            FlowsAfterSalesOnly=args.Contains("--flows-aftersales");
             using var harness=new Harness();Application.Run(harness);
         }
         catch(Exception ex){Fatal("initialization",ex);}
@@ -144,6 +146,7 @@ internal sealed partial class Harness:Form
             // Business-flow layer U: this mode writes on the e2e clone, so the read-only request audit does not apply.
             if(Program.FlowsSalesOnly){await FlowSalesChecks(api,main);await api.LogoutAsync();return;}
             if(Program.FlowsGoodsOnly){await FlowGoodsChecks(api,main);await api.LogoutAsync();return;}
+            if(Program.FlowsAfterSalesOnly){await FlowAfterSalesChecks(api,main);await api.LogoutAsync();return;}
             if(Program.LotSelectionOnly){await InventorySelectionChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.OrderQueueOnly){await OrderQueueChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.StockCountsOnly){await StockCountChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}

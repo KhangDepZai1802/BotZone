@@ -145,6 +145,9 @@ public sealed partial class AfterSalesService(SqlStore sql,CommerceService comme
         Access.Require(actor,"order_staff");var r=await Return(actor,p.Id("returnId"));State(r.S("state")=="rejected","Chỉ ghi trả lại hàng bị từ chối.");
         // One send-back per case: a second machine, or a second press after reopening, must not record another parcel.
         var earlier=await ReturnRecord.SentBack(sql,r);State(earlier is null,"Hồ sơ này đã ghi gửi trả lại hàng"+(earlier is {Length:>0}?", mã vận đơn "+earlier:"")+". Không ghi lần hai.");
+        // D142 (BUG-011): a case refused at intake never brought the goods to the store, so there is nothing to send back.
+        // Goods are at the store once the warehouse inspected them (cases from before the record kept steps have only a condition).
+        var record=ReturnRecord.Parse(r["inspection_result"]);State(r["inspected_at"] is not null||record["condition"] is not null||record["receivedAt"] is not null,"Hồ sơ bị từ chối khi tiếp nhận, hàng chưa về cửa hàng nên không có gì để gửi trả.");
         var note=Note(p);var tracking=p.Text("trackingNo").Trim();Valid(tracking.Length is >=3 and <=100,"Cần mã vận đơn trả lại.");
         await sql.Exec("UPDATE return_requests SET inspection_result=$2 WHERE id=$1",r.G("id"),ReturnRecord.Add(r["inspection_result"],new{sendBack=new{trackingNo=tracking,note,by=actor.Id,at=DateTime.UtcNow}}));
         // The goods have left the store, so the warehouse no longer holds them in quarantine (D13). A unit that a later

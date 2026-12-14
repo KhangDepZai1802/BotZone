@@ -41,7 +41,7 @@ Lưu ý khi chạy:
 - **Mobile:** test có tag `@mobile` chạy thêm ở 390×844 (project `web-mobile`).
 - **Mật khẩu nhân viên:** lấy từ `BOTZONE_SMOKE_PASSWORD`. Nếu biến không được đặt, dùng mật khẩu demo trong README dự án.
 - **Cô lập tồn kho:** các file admin chạy song song (3 worker). File nào kiểm số tồn thì dùng SKU riêng: AP2-DEMO (02-A-007), CABLE60-DEMO (02-A-012), POWER20-DEMO (chỉ 18), CASE18MAX-DEMO (chỉ X02), AP3-DEMO (máy serial, 03-A-003). AIRTAG1-DEMO dùng chung cho các test không so số tồn. Từ đợt 3, test kho và nhập hàng tự tạo sản phẩm nháp riêng (`fixtures/goods.ts`, `newProduct`), không đụng SKU demo. Khi cần sản phẩm hiện trên web, test chỉ mở bản tiếng Anh (`openInEnglish`), để các test web đếm danh mục tiếng Việt chạy song song không bị lệch. Nhóm sản phẩm test tạo ra luôn để ẩn. Khách demo `customer@botzone.local` chỉ dùng ở 02-A-013 và 11-A-003.
-- **Ngoại lệ SQL:** `fixtures/clock.ts` là chỗ duy nhất của bộ test ghi thẳng DB (qua `docker compose exec db psql`, chỉ trên `botzone_baseline_test_e2e`). Nó chỉ dời thời gian: `expireOrderNow` đặt `expires_at` của đơn đang chờ về quá khứ (X02-001), `deliveredDaysAgo` lùi ngày giao để qua hạn trả hàng (11-A-004). Việc còn lại, kể cả hết hạn và cộng điểm, do worker thật làm.
+- **Ngoại lệ SQL:** `fixtures/clock.ts` là chỗ duy nhất của bộ test ghi thẳng DB (qua `docker compose exec db psql`, chỉ trên `botzone_baseline_test_e2e`). Nó chỉ dời thời gian: `expireOrderNow` đặt `expires_at` của đơn đang chờ về quá khứ (X02-001), `deliveredDaysAgo` lùi ngày giao để qua hạn trả hàng (11-A-004, 13-A-009), `careStartedDaysAgo` dời cả kỳ Care để nó bắt đầu từ hôm qua (16, X05), `expireTradeInQuoteNow` đặt hạn báo giá thu cũ về quá khứ (15-A-007; bảng báo giá có trigger giữ lịch sử, lệnh này tạm tắt trigger trong đúng một giao dịch). Việc còn lại, kể cả hết hạn và cộng điểm, do worker thật làm.
 
 ### Admin tầng U (WinForms)
 
@@ -59,6 +59,8 @@ $env:BOTZONE_SMOKE_PASSWORD = "<mật khẩu nhân viên demo>"
 
 Mode `--flows-goods` (đợt 3, `FlowGoodsChecks.cs`) cũng ghi dữ liệu và gộp kết quả vào cùng `ux-flows.json`. Nó tạo qua API hai sản phẩm phụ kiện nháp riêng và một lô 5 cái, rồi cho O, kho và nội dung thao tác trên trang thật: thêm và đổi tên nhóm (để ẩn), sửa giá, chặn Care khi bảo hành 0 tháng, soạn nội dung EN, thêm nhà cung cấp và chặn mã trùng, lập, duyệt, nhận một phần phiếu nhập, khóa duyệt phiếu có SKU ngừng, đề nghị kiểm kê đúng lô, duyệt và từ chối kiểm kê. Chạy như trên, thay `--flows-sales` bằng `--flows-goods`.
 
+Mode `--flows-aftersales` (đợt 4, `FlowAfterSalesChecks.cs`) cũng ghi dữ liệu và gộp vào cùng `ux-flows.json`. Nó tạo qua API một khách mới, hai sản phẩm nháp riêng mở bản EN (phụ kiện 3 cái; máy có serial 3 cái kèm Care), hai đơn đã giao, một yêu cầu trả hàng, một yêu cầu thu cũ P13-DEMO và một hồ sơ Care (dời kỳ Care về hôm qua bằng `docker compose exec db psql`, cùng câu lệnh với `fixtures/clock.ts`). Sau đó O, D, K thao tác trên trang thật: tạo mã ưu đãi; tiếp nhận, nhận, kiểm, lập chứng từ trả hàng; hoàn tiền; nhận, kiểm định, báo giá, chốt thu cũ; tiếp nhận, kiểm, kết luận, duyệt đổi, xuất máy thay, đóng hồ sơ Care. Chạy như trên với `--flows-aftersales`.
+
 Ảnh từng bước nằm trong `test-results/business-flows/ux/flow-*.png`. Kết quả từng check của harness nằm trong `result.json` cùng thư mục.
 
 ## Cấu trúc
@@ -69,12 +71,14 @@ Mode `--flows-goods` (đợt 3, `FlowGoodsChecks.cs`) cũng ghi dữ liệu và 
 | `fixtures/api.ts` | Actor API: CSRF, login, `command` có khóa idempotency |
 | `fixtures/data.ts` | Tạo khách mới đã xác minh email, đặt đơn, đưa đơn tới hoàn tất, đọc sổ admin theo trang. Chỉ dùng command thật, không dùng SQL |
 | `fixtures/admin.ts` | Ma trận quyền O/D/K/C (`expectMatrix`), lệnh thăm dò quyền, ngày theo giờ Việt Nam |
-| `fixtures/clock.ts` | Ngoại lệ SQL duy nhất: dời thời gian của một đơn (xem mục Môi trường) |
+| `fixtures/clock.ts` | Ngoại lệ SQL duy nhất: dời thời gian của một đơn, một gói Care, một báo giá thu cũ (xem mục Môi trường) |
+| `fixtures/goods.ts` | Sản phẩm nháp riêng mở bản EN, phiếu nhập, lô, đọc tồn (đợt 3) |
+| `fixtures/aftersales.ts` | Hậu mãi (đợt 4): sản phẩm riêng có lô (`sellable`), đơn đã giao, yêu cầu trả hàng, hồ sơ hoàn tiền, thu cũ (`requestTradeIn`, `inspectedTradeIn`, `grantCredit`), ảnh bằng chứng (`evidence`), gói Care đang hiệu lực (`activeCare`) |
 | `fixtures/test.ts` | Fixture Playwright: `customer` (khách mới đã đăng nhập vào trình duyệt), `as(role)` (actor nhân viên), `orders` (tự hủy đơn còn chờ khi test xong), `pageErrors` (fail nếu có lỗi JS chưa bắt) |
 | `web/` | Spec storefront |
 | `admin-api/` | Spec admin tầng A |
 | `cross/` | Spec luồng xuyên vai trò |
-| `tests/BotZone.Admin.UxChecks/Flow*.cs` | Admin tầng U (từ đợt 2): `FlowSalesChecks.cs` mode `--flows-sales`; `FlowGoodsChecks.cs` mode `--flows-goods` (đợt 3) |
+| `tests/BotZone.Admin.UxChecks/Flow*.cs` | Admin tầng U (từ đợt 2): `FlowSalesChecks.cs` mode `--flows-sales`; `FlowGoodsChecks.cs` mode `--flows-goods` (đợt 3); `FlowAfterSalesChecks.cs` mode `--flows-aftersales` (đợt 4) |
 
 ## Quy tắc khi gặp bug
 

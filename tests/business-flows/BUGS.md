@@ -33,7 +33,7 @@ Ghi mọi bug mà test phát hiện, kể cả bug đã sửa. Một bug giữ n
 | --- | --- | --- | --- | --- | --- |
 | S1 | 0 | 0 | 0 | 0 | 0 |
 | S2 | 0 | 0 | 0 | 0 | 0 |
-| S3 | 0 | 0 | 0 | 4 | 0 |
+| S3 | 0 | 0 | 0 | 6 | 0 |
 | S4 | 0 | 0 | 0 | 6 | 0 |
 
 ## Danh sách
@@ -50,6 +50,8 @@ Ghi mọi bug mà test phát hiện, kể cả bug đã sửa. Một bug giữ n
 | BUG-008 | S4 | client | 10 Kiểm kê (`StockCountsView`) | Cùng trường hợp BUG-007, trang ghi "Vướng hàng giữ cho đơn" và "lô sẽ còn -1, ít hơn 0 đang giữ cho đơn. Xử lý đơn trước" | ADM-10-U-002 | Đã xác minh | 09a3365 | Claude tự sửa theo D139 |
 | BUG-009 | S4 | server | 08 Nhà cung cấp (`save_supplier`) | Server không kiểm gì: lưu được nhà cung cấp mã trống, tên trống, mã chữ thường. Trang 08 có chặn, nhưng API thì không | ADM-08-A-006 | Đã xác minh | 09a3365 | D140: server kiểm như trang 08 |
 | BUG-010 | S4 | server | 09 Nhập hàng (`approve_purchase`) | Duyệt được phiếu có SKU đã ngừng bán sau khi lập (lúc lập thì bị chặn `SKU_INACTIVE`; nhà cung cấp ngừng thì duyệt bị chặn) | ADM-09-A-011 | Đã xác minh | 09a3365 | D141: duyệt cũng chặn SKU ngừng |
+| BUG-011 | S3 | server | 13 Trả hàng (`resolve_return`) | D ghi "gửi trả hàng" kèm mã vận đơn được cho hồ sơ bị từ chối ngay khi tiếp nhận, dù hàng chưa bao giờ về cửa hàng; khách nhận thông báo có mã vận đơn của một kiện không tồn tại | ADM-13-A-008 | Đã xác minh |  | D142: server chặn |
+| BUG-012 | S3 | client | W13 / tab Bảo hành (`OrderStatus`, commerce.tsx) | Khi K vừa kết luận "không sửa được", web báo khách "Đã duyệt thay thế" dù O chưa duyệt gì (O còn có thể hoàn tiền hoặc từ chối) | X05-002 | Đã xác minh |  | Claude tự sửa nhãn |
 
 ## Chi tiết từng bug
 
@@ -189,6 +191,21 @@ Mỗi bug có một mục `### BUG-NNN — tiêu đề`, gồm:
 - **Quyết định (Khang, 14/12/2026, D141):** duyệt cũng chặn SKU ngừng bán.
 - **Sửa (server, `InventoryService.cs`):** `approve_purchase` trả 409 `SKU_INACTIVE` "Phiếu có SKU đã ngừng bán: X. Mở bán lại SKU hoặc lập phiếu mới.", phiếu vẫn nháp. Trang 09 (`PurchasesView.cs`) gắn nhãn "Có SKU ngừng bán" cho phiếu nháp, khóa nút Duyệt và ghi "Phiếu có SKU đã ngừng bán: …. Mở bán lại SKU ở trang Sản phẩm, hoặc lập phiếu mới."
 - **Xác minh:** ADM-09-U-004 fail trên bản WinForms cũ (~09:48), pass trên bản đã sửa (~09:51). ADM-09-A-011 fail trên API 75E874D3, pass trên API 8520728D (09:31 14/12/2026).
+
+### BUG-011 — Gửi trả được hồ sơ trả hàng bị từ chối khi tiếp nhận
+
+- **Tái hiện:** khách gửi yêu cầu trả hàng. D từ chối tiếp nhận (`approve_return_intake approve=false`), nên hàng không được gửi về cửa hàng. D gọi `resolve_return` kèm mã vận đơn → 200; hồ sơ ghi bước gửi trả, khách nhận thông báo có mã vận đơn của một kiện không tồn tại.
+- **Nguyên nhân:** `AfterSalesService.ResolveReturn` chỉ kiểm hồ sơ đã bị từ chối và chưa gửi trả lần nào, không kiểm hàng đã về kho hay chưa.
+- **Quyết định (Khang, 14/12/2026, D142):** server chặn.
+- **Sửa (server, `AfterSalesService.cs`):** gửi trả chỉ được khi kho đã nhận và kiểm hàng của hồ sơ; nếu chưa, 409 "Hồ sơ bị từ chối khi tiếp nhận, hàng chưa về cửa hàng nên không có gì để gửi trả." Hồ sơ cũ (trước khi hồ sơ lưu từng bước) chỉ có tình trạng hàng cũng được tính là đã kiểm.
+- **Xác minh:** ADM-13-A-008 fail trên API 8520728D (~10:05 14/12/2026, 200 thay vì 409), pass trên API 812FEAD6 (10:22).
+
+### BUG-012 — Web báo "Đã duyệt thay thế" khi O chưa duyệt
+
+- **Tái hiện:** hồ sơ Care, D nhận máy, K kiểm, K kết luận không sửa được (`unrepairable`). Hồ sơ sang trạng thái `replace`, đang chờ O chọn: đổi máy, hoàn tiền hay từ chối. Tab Bảo hành của khách ghi "Đã duyệt thay thế" (EN "Replacement approved").
+- **Nguyên nhân:** bảng nhãn `OrderStatus` (commerce.tsx) đặt tên trạng thái `replace` là "đã duyệt". Dữ liệu khách nhận không có thông tin O đã duyệt hay chưa.
+- **Sửa (client, `commerce.tsx`):** nhãn của `replace` thành "Không sửa được · chờ phương án" / "Not repairable · awaiting resolution", đúng cả trước và sau khi O duyệt, cho tới khi K giao máy thay ("Đã thay thế") hoặc O duyệt hoàn tiền ("Đã duyệt hoàn tiền").
+- **Xác minh:** X05-002 fail trên bản web cũ (10:20 14/12/2026), pass trên bản web build lại (10:22).
 
 ## Giới hạn đã biết (không phải bug)
 

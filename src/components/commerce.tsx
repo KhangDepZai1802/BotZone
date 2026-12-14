@@ -124,7 +124,9 @@ export function OrderStatus({ value }: { value: string }) {
     stored: ["Đã nhập kho", "Stored"],
     repairing: ["Đang sửa chữa", "Under repair"],
     repaired: ["Đã sửa chữa", "Repaired"],
-    replace: ["Đã duyệt thay thế", "Replacement approved"],
+    // BUG-012: "replace" starts when the warehouse finds the device cannot be repaired; the owner may still approve a
+    // swap, refund or reject, and the customer read carries no approval, so this must not say "approved".
+    replace: ["Không sửa được · chờ phương án", "Not repairable · awaiting resolution"],
     replaced: ["Đã thay thế", "Replaced"],
     refund: ["Đã duyệt hoàn tiền", "Refund approved"],
     consumed: ["Đã sử dụng", "Consumed"],

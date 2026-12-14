@@ -1,0 +1,170 @@
+// 12 Ưu đãi, tầng A — see cases/admin/12-uu-dai.md
+// Every test makes its own codes (newPromotion) and sells its own product, so use counts and discounts are exact.
+import { randomUUID } from 'node:crypto';
+import { test, expect } from '../fixtures/test';
+import { expectRejected, staff, type Actor } from '../fixtures/api';
+import { newCustomer, newPromotion, quote, placeOrder, adminRows, type Customer } from '../fixtures/data';
+import { expectMatrix, commandProbe, getProbe } from '../fixtures/admin';
+import { sellable } from '../fixtures/aftersales';
+
+let c: Customer;
+test.beforeAll(async () => { c = await newCustomer({ tag: 'a12' }); });
+test.afterAll(async () => { await c?.actor.dispose(); });
+
+async function promoRow(a: Actor, code: string) {
+  const rows = (await adminRows(a, 'promotions', code, 100)).filter(r => r.code_normalized === code);
+  expect(rows, 'promotion ' + code).toHaveLength(1);
+  return rows[0];
+}
+const code = () => 'E2E' + randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase();
+const window = () => ({ startsAt: new Date(Date.now() - 3600_000).toISOString(), endsAt: new Date(Date.now() + 7 * 86400_000).toISOString() });
+async function customers(n: number, tagName: string) { return Promise.all(Array.from({ length: n }, (_, i) => newCustomer({ tag: tagName + i }))); }
+
+test.describe('12 Ưu đãi', () => {
+  test('[ADM-12-A-001] ma trận quyền: chỉ O tạo ưu đãi; O/D/C đọc, K không đọc', async ({ as }) => {
+    await expectMatrix('create_promotion', as, ['owner'], commandProbe('create_promotion'), c.actor);
+    await expectMatrix('GET admin/data/promotions', as, ['owner', 'order', 'content'], getProbe('/api/admin/data/promotions?pageSize=1'), c.actor);
+  });
+
+  test('[ADM-12-A-002] O tạo mã (gõ chữ thường, có khoảng trắng): lưu chữ hoa, phiên bản 1 đủ điều kiện; D và C đọc được giá trị và thời hạn', async ({ as }) => {
+    const o = await as('owner');
+    const p = await sellable({ label: 'Ưu đãi 12' });
+    const want = code();
+    const r = await o.command('create_promotion', { code: '  ' + want.toLowerCase() + ' ', discountType: 'fixed', value: '100000', minPurchaseVnd: '500000', maxDiscountVnd: null,
+      ...window(), allProducts: false, targets: [{ productId: p.productId }], maxUses: 5, maxUsesPerCustomer: 1, active: true, reason: 'Ưu đãi thử cho phụ kiện mới.' });
+    expect(r).toMatchObject({ version: 1, promotionId: expect.any(String), versionId: expect.any(String) });
+    for (const role of ['owner', 'order', 'content'] as const) {
+      const row = await promoRow(await as(role), want);
+      expect(row).toMatchObject({ active: true, max_uses: 5, max_uses_per_customer: 1, used_count: 0, held_count: 0, version_count: 1 });
+      expect(row.versions).toHaveLength(1);
+      expect(row.versions[0]).toMatchObject({ version_no: 1, discount_type: 'fixed', value: '100000', min_purchase_vnd: '500000', max_discount_vnd: null, all_products: false, reason: 'Ưu đãi thử cho phụ kiện mới.' });
+      expect(row.versions[0].targets).toEqual([{ kind: 'product', id: p.productId, name: p.nameVi }]);
+      expect(row.versions[0].created_by).toBeTruthy();
+    }
+  });
+
+  test('[ADM-12-A-003] dữ liệu sai bị 400 và không ghi gì: mã 1 ký tự, % trên 100, giá trị 0, kết thúc trước bắt đầu, phạm vi không nhất quán, đích hai loại', async ({ as }) => {
+    const o = await as('owner');
+    const p = await sellable({ label: 'Sai 12' });
+    const base = (more: Record<string, unknown>) => ({ code: code(), discountType: 'fixed', value: '50000', minPurchaseVnd: '0', maxDiscountVnd: null, ...window(), allProducts: true, targets: [], maxUses: 0, maxUsesPerCustomer: 0, active: true, ...more });
+    const bad = [
+      base({ code: 'A' }),
+      base({ discountType: 'percentage', value: '101' }),
+      base({ value: '0' }),
+      base({ startsAt: new Date(Date.now() + 86400_000).toISOString(), endsAt: new Date().toISOString() }),
+      base({ allProducts: false, targets: [] }),
+      base({ allProducts: true, targets: [{ productId: p.productId }] }),
+      base({ allProducts: false, targets: [{ productId: p.productId, variantId: p.variantId }] }),
+    ];
+    for (const input of bad) {
+      await expectRejected(o.command('create_promotion', input), 400, 'VALIDATION_ERROR');
+      expect((await adminRows(o, 'promotions', String(input.code).toUpperCase())).filter(r => r.code_normalized === String(input.code).toUpperCase()), 'nothing written for ' + input.code).toEqual([]);
+    }
+  });
+
+  test('[ADM-12-A-004] áp dụng khi tính giá: chưa đạt tối thiểu thì 409; giảm cố định chia theo dòng; giảm % bị chặn trần', async () => {
+    const p = await sellable({ label: 'Giá 12' });
+    const line = (quantity: number) => [{ variantId: p.variantId, quantity }];
+    const fixed = await newPromotion({ value: '100000', minPurchaseVnd: '1500000', targets: [{ productId: p.productId }] });
+    await expectRejected(quote(c, line(1), { promotionCode: fixed.code }), 409, 'PROMO_INVALID');
+    const two = await quote(c, line(2), { promotionCode: fixed.code });
+    // 1.880.000 after the discount is under the free-shipping line, so 30.000 shipping is added (subtotal counts it too).
+    expect([two.items[0].grossVnd, two.discountVnd, two.items[0].voucherVnd, two.shippingVnd, two.totalVnd]).toEqual(['1980000', '100000', '100000', '30000', '1910000']);
+    const percent = await newPromotion({ discountType: 'percentage', value: '10', maxDiscountVnd: '150000', targets: [{ variantId: p.variantId }] });
+    expect((await quote(c, line(2), { promotionCode: percent.code })).discountVnd).toBe('150000');
+    expect((await quote(c, line(1), { promotionCode: percent.code })).discountVnd).toBe('99000');
+  });
+
+  test('[ADM-12-A-005] phạm vi: mã cho sản phẩm A không dùng được cho giỏ chỉ có B; giỏ A + B chỉ giảm dòng A', async () => {
+    const a = await sellable({ label: 'Phạm vi A 12' }), b = await sellable({ label: 'Phạm vi B 12', priceVnd: '500000' });
+    const promo = await newPromotion({ discountType: 'percentage', value: '20', targets: [{ productId: a.productId }] });
+    await expectRejected(quote(c, [{ variantId: b.variantId, quantity: 1 }], { promotionCode: promo.code }), 409, 'PROMO_INVALID');
+    const q = await quote(c, [{ variantId: a.variantId, quantity: 1 }, { variantId: b.variantId, quantity: 1 }], { promotionCode: promo.code });
+    const by = (id: string) => q.items.find((i: any) => i.variantId === id);
+    expect([by(a.variantId).voucherVnd, by(b.variantId).voucherVnd, q.discountVnd]).toEqual(['198000', '0', '198000']);
+  });
+
+  test('[ADM-12-A-006] mã đang tắt, chưa tới ngày, đã qua ngày đều không dùng được', async ({ as }) => {
+    const o = await as('owner');
+    const p = await sellable({ label: 'Hiệu lực 12' });
+    const off = code();
+    await o.command('create_promotion', { code: off, discountType: 'fixed', value: '50000', minPurchaseVnd: '0', maxDiscountVnd: null, ...window(), allProducts: true, targets: [], maxUses: 0, maxUsesPerCustomer: 0, active: false });
+    const later = await newPromotion({ value: '50000', startsInHours: 2 });
+    const past = await newPromotion({ value: '50000', startsInHours: -72, days: 2 });
+    for (const promotionCode of [off, later.code, past.code]) await expectRejected(quote(c, [{ variantId: p.variantId, quantity: 1 }], { promotionCode }), 409, 'PROMO_INVALID');
+    expect((await promoRow(o, off)).active).toBe(false);
+  });
+
+  test('[ADM-12-A-007] lập phiên bản 2 cùng mã: danh sách có hai phiên bản, mới ở trên; giá tính theo bản mới; đơn đã đặt giữ mức giảm cũ', async ({ as, orders }) => {
+    const o = await as('owner');
+    const p = await sellable({ label: 'Phiên bản 12' });
+    const v1 = await newPromotion({ value: '50000', targets: [{ productId: p.productId }] });
+    const { orderId } = await placeOrder(c, [{ variantId: p.variantId, quantity: 1 }], { promotionCode: v1.code }); orders.push(orderId);
+    const v2 = await o.command('create_promotion', { code: v1.code, discountType: 'fixed', value: '80000', minPurchaseVnd: '0', maxDiscountVnd: null, ...window(), allProducts: false, targets: [{ productId: p.productId }], maxUses: 0, maxUsesPerCustomer: 0, active: true });
+    expect(v2).toMatchObject({ promotionId: v1.promotionId, version: 2 });
+    const row = await promoRow(await as('order'), v1.code);
+    expect(row.version_count).toBe(2);
+    expect(row.versions.map((v: any) => [v.version_no, v.value])).toEqual([[2, '80000'], [1, '50000']]);
+    expect((await quote(c, [{ variantId: p.variantId, quantity: 1 }], { promotionCode: v1.code })).discountVnd).toBe('80000');
+    const placed = await c.actor.get('/api/orders/' + orderId);
+    expect(placed.items.reduce((n: bigint, i: any) => n + BigInt(i.voucher_discount_vnd), 0n)).toBe(50_000n);
+  });
+
+  test('[ADM-12-A-008] giới hạn 1 lượt toàn chương trình: đơn chờ giữ lượt; hủy đơn trả lượt; xác nhận đơn thì lượt đã dùng', async ({ as }) => {
+    const o = await as('owner'), d = await as('order');
+    const p = await sellable({ label: 'Lượt 12' });
+    const promo = await newPromotion({ value: '50000', maxUses: 1 });
+    const [a, b] = await customers(2, 'a12l');
+    try {
+      const line = [{ variantId: p.variantId, quantity: 1 }];
+      const first = await placeOrder(a, line, { promotionCode: promo.code });
+      expect(await promoRow(o, promo.code)).toMatchObject({ held_count: 1, used_count: 0 });
+      await expectRejected(quote(b, line, { promotionCode: promo.code }), 409, 'PROMO_LIMIT');
+      await d.command('cancel_order', { orderId: first.orderId });
+      expect(await promoRow(o, promo.code)).toMatchObject({ held_count: 0, used_count: 0 });
+      const second = await placeOrder(b, line, { promotionCode: promo.code });
+      await d.command('confirm_order', { orderId: second.orderId });
+      expect(await promoRow(o, promo.code)).toMatchObject({ held_count: 0, used_count: 1 });
+      await expectRejected(quote(a, line, { promotionCode: promo.code }), 409, 'PROMO_LIMIT');
+      await d.command('cancel_order', { orderId: second.orderId });
+    } finally { await a.actor.dispose(); await b.actor.dispose(); }
+  });
+
+  test('[ADM-12-A-009] giới hạn 1 lượt mỗi khách: khách đã dùng bị 409, khách khác vẫn dùng được', async ({ as, orders }) => {
+    const p = await sellable({ label: 'Mỗi khách 12' });
+    const promo = await newPromotion({ value: '50000', maxUsesPerCustomer: 1 });
+    const [a, b] = await customers(2, 'a12k');
+    try {
+      const line = [{ variantId: p.variantId, quantity: 1 }];
+      orders.push((await placeOrder(a, line, { promotionCode: promo.code })).orderId);
+      await expectRejected(quote(a, line, { promotionCode: promo.code }), 409, 'PROMO_LIMIT');
+      expect((await quote(b, line, { promotionCode: promo.code })).discountVnd).toBe('50000');
+      void as;
+    } finally { await a.actor.dispose(); await b.actor.dispose(); }
+  });
+
+  test('[ADM-12-A-010] hai khách đặt cùng lúc với mã còn 1 lượt: đúng một đơn được, đơn kia 409 PROMO_LIMIT', async ({ as, orders }) => {
+    const o = await as('owner');
+    const p = await sellable({ label: 'Đồng thời 12' });
+    const promo = await newPromotion({ value: '50000', maxUses: 1 });
+    const [a, b] = await customers(2, 'a12d');
+    try {
+      const line = [{ variantId: p.variantId, quantity: 1, care: false }];
+      const send = async (x: Customer) => {
+        const q = await quote(x, line, { promotionCode: promo.code });
+        return x.actor.tryCommand('place_order', { items: line, points: 0, creditVnd: '0', promotionCode: promo.code, quoteHash: q.quoteHash, address: (await import('../fixtures/data')).ADDRESS, method: 'cod', saveAddress: false });
+      };
+      const r = await Promise.all([send(a), send(b)]);
+      expect(r.map(x => x.status).sort()).toEqual([200, 409]);
+      expect(r.find(x => x.status === 409)!.body.error.code).toBe('PROMO_LIMIT');
+      for (const x of r) if (x.status === 200) orders.push(x.body.orderId);
+      expect((await promoRow(o, promo.code)).held_count).toBe(1);
+    } finally { await a.actor.dispose(); await b.actor.dispose(); }
+  });
+
+  test('[ADM-12-A-011] khách gõ mã chữ thường kèm khoảng trắng khi thanh toán vẫn được áp dụng', async () => {
+    const p = await sellable({ label: 'Chữ thường 12' });
+    const promo = await newPromotion({ value: '70000' });
+    expect((await quote(c, [{ variantId: p.variantId, quantity: 1 }], { promotionCode: '  ' + promo.code.toLowerCase() + ' ' })).discountVnd).toBe('70000');
+  });
+});
