@@ -8,7 +8,7 @@ Mỗi session cập nhật file này trước khi kết thúc. Session sau đọ
 - **Đợt 2 (admin bán hàng: 01, 02, 03, 04, 11, 17, 18, X01, X02):** Khang nghiệm thu 14/12/2026. Commit `5284878`.
 - **Đợt 3 (admin kho và nhập hàng: 05, 06, 07, 08, 09, 10, X06, X09):** Khang nghiệm thu 14/12/2026. Commit `09a3365`.
 - **Đợt 4 (admin hậu mãi: 12, 13, 14, 15, 16, X03, X04, X05, X07):**
-  - **Khang nghiệm thu ngày 14/12/2026.** Commit: xem `git log` (commit "Add business-flow batch 4 …").
+  - **Khang nghiệm thu ngày 14/12/2026.** Commit `cb19ff9`.
   - Tầng A: 51 case trong `admin-api/12…16-*.spec.ts`. Cross: 15 case (`cross/x03-*`, `x04-*`, `x05-*`, `x07-*`, có kiểm trang web của khách). Tầng U: 13 case trong `tests/BotZone.Admin.UxChecks/FlowAfterSalesChecks.cs` (mode `--flows-aftersales`).
   - Fixture mới `fixtures/aftersales.ts` (`sellable`, `requestReturn`, `inspectedReturn`, `refundCase`, `requestTradeIn`, `inspectedTradeIn`, `grantCredit`, `evidence`, `activeCare`, `care`…). `fixtures/api.ts` thêm `upload()`. `fixtures/clock.ts` thêm `careStartedDaysAgo`, `expireTradeInQuoteNow`.
   - Chạy cuối sau reset (10:30 14/12/2026): Playwright 313/313, `--flows-sales` 10/10, `--flows-goods` 15/15, `--flows-aftersales` 13/13. Tổng 334 case xanh.

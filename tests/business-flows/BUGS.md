@@ -50,8 +50,8 @@ Ghi mọi bug mà test phát hiện, kể cả bug đã sửa. Một bug giữ n
 | BUG-008 | S4 | client | 10 Kiểm kê (`StockCountsView`) | Cùng trường hợp BUG-007, trang ghi "Vướng hàng giữ cho đơn" và "lô sẽ còn -1, ít hơn 0 đang giữ cho đơn. Xử lý đơn trước" | ADM-10-U-002 | Đã xác minh | 09a3365 | Claude tự sửa theo D139 |
 | BUG-009 | S4 | server | 08 Nhà cung cấp (`save_supplier`) | Server không kiểm gì: lưu được nhà cung cấp mã trống, tên trống, mã chữ thường. Trang 08 có chặn, nhưng API thì không | ADM-08-A-006 | Đã xác minh | 09a3365 | D140: server kiểm như trang 08 |
 | BUG-010 | S4 | server | 09 Nhập hàng (`approve_purchase`) | Duyệt được phiếu có SKU đã ngừng bán sau khi lập (lúc lập thì bị chặn `SKU_INACTIVE`; nhà cung cấp ngừng thì duyệt bị chặn) | ADM-09-A-011 | Đã xác minh | 09a3365 | D141: duyệt cũng chặn SKU ngừng |
-| BUG-011 | S3 | server | 13 Trả hàng (`resolve_return`) | D ghi "gửi trả hàng" kèm mã vận đơn được cho hồ sơ bị từ chối ngay khi tiếp nhận, dù hàng chưa bao giờ về cửa hàng; khách nhận thông báo có mã vận đơn của một kiện không tồn tại | ADM-13-A-008 | Đã xác minh |  | D142: server chặn |
-| BUG-012 | S3 | client | W13 / tab Bảo hành (`OrderStatus`, commerce.tsx) | Khi K vừa kết luận "không sửa được", web báo khách "Đã duyệt thay thế" dù O chưa duyệt gì (O còn có thể hoàn tiền hoặc từ chối) | X05-002 | Đã xác minh |  | Claude tự sửa nhãn |
+| BUG-011 | S3 | server | 13 Trả hàng (`resolve_return`) | D ghi "gửi trả hàng" kèm mã vận đơn được cho hồ sơ bị từ chối ngay khi tiếp nhận, dù hàng chưa bao giờ về cửa hàng; khách nhận thông báo có mã vận đơn của một kiện không tồn tại | ADM-13-A-008 | Đã xác minh | cb19ff9 | D142: server chặn |
+| BUG-012 | S3 | client | W13 / tab Bảo hành (`OrderStatus`, commerce.tsx) | Khi K vừa kết luận "không sửa được", web báo khách "Đã duyệt thay thế" dù O chưa duyệt gì (O còn có thể hoàn tiền hoặc từ chối) | X05-002 | Đã xác minh | cb19ff9 | Claude tự sửa nhãn |
 
 ## Chi tiết từng bug
 
