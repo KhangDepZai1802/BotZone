@@ -2,7 +2,7 @@
 
 Mỗi session cập nhật file này trước khi kết thúc. Session sau đọc file này, rồi đến `PROGRESS.md`, `BUGS.md`, `RUNS.md`, và cuối cùng là kế hoạch tại `C:\Users\khang\.claude\plans\c-ng-t-i-l-n-k-enchanted-starfish-of-4f5516ab-f82a-4105-8d45-bb5e580109c3.md`.
 
-## Trạng thái (cập nhật 14/12/2026, 10:4x)
+## Trạng thái (cập nhật 14/12/2026, 10:45)
 
 - **Đợt 1 (môi trường e2e, khung, storefront W01–W16):** Khang nghiệm thu 13/12/2026. Commit `4b22bac`.
 - **Đợt 2 (admin bán hàng: 01, 02, 03, 04, 11, 17, 18, X01, X02):** Khang nghiệm thu 14/12/2026. Commit `5284878`.
