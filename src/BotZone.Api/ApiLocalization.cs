@@ -100,7 +100,11 @@ public static class ApiLocalization
         ["Hồ sơ không thuộc tài khoản của bạn."] = "This request does not belong to your account.",
         ["Bằng chứng cần hồ sơ liên quan."] = "Evidence must be linked to a request.",
         ["Bằng chứng chưa liên kết hồ sơ hợp lệ."] = "This evidence is not linked to a valid request.",
-        ["Tệp media không còn trong thư viện."] = "This media file is no longer available."
+        ["Tệp media không còn trong thư viện."] = "This media file is no longer available.",
+        ["Care cần thời hạn bảo hành tiêu chuẩn."] = "BotZone Care needs a standard warranty period.",
+        ["Mã nhà cung cấp cần từ 2 đến 40 ký tự."] = "The supplier code must have 2–40 characters.",
+        ["Tên nhà cung cấp cần từ 1 đến 200 ký tự."] = "The supplier name must have 1–200 characters.",
+        ["Thông tin liên hệ tối đa 500 ký tự."] = "Contact details can have at most 500 characters."
     };
     private static readonly Dictionary<string, string> Codes = new(StringComparer.Ordinal)
     {
@@ -115,7 +119,9 @@ public static class ApiLocalization
         ["EMAIL_IN_USE"] = "This email address is already registered. Sign in or reset your password.",
         ["TOKEN_INVALID"] = "This link is invalid or has expired. Request a new email link.",
         ["TOKEN_USED"] = "This link has already been used.",
-        ["PASSWORD_POLICY"] = "Use a password with at least 6 characters."
+        ["PASSWORD_POLICY"] = "Use a password with at least 6 characters.",
+        ["STOCK_SHORT"] = "The lot does not hold that many units. Count again or reject the request.",
+        ["SKU_INACTIVE"] = "A version on this purchase is no longer sold. Reopen it for sale or make a new purchase."
     };
     public static string Message(HttpContext context, string code, string message)
     {

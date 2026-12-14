@@ -54,6 +54,8 @@ internal sealed class PurchaseOrder
     internal string Supplier { get; }
     internal string SupplierCode { get; }
     internal bool SupplierActive { get; }
+    /// <summary>SKUs of the order's lines that were stopped after drafting; the server refuses to approve such a draft (D141).</summary>
+    internal IReadOnlyList<string> StoppedSkus => Lines.Where(l => !l.Active).Select(l => l.Sku).Distinct().ToList();
     internal DateTimeOffset? Created { get; }
     internal string CreatedBy { get; }
     internal string CreatedByRole { get; }

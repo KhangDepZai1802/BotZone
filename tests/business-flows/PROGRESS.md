@@ -22,7 +22,7 @@ Ký hiệu trạng thái:
 | --- | --- | --- | --- |
 | 1 | Môi trường e2e, khung, storefront W01–W16 | ✅ 98/98 case, 3 lần chạy liên tiếp (13/12/2026). Bug: BUG-001, BUG-002, BUG-003, đều đã sửa và xác minh | ✅ Khang nghiệm thu 13/12/2026 |
 | 2 | Admin bán hàng: 01, 02, 03, 04, 11, 17, 18, cùng X01, X02 | ✅ (14/12/2026): 57 case tầng A, 10 case tầng U (`--flows-sales`), 13 case X01/X02. Bug: BUG-004 (server, Khang chọn phương án A, D137), BUG-005 (web), đều đã sửa và xác minh. Chạy cuối sau reset: Playwright 185/185, `--flows-sales` 10/10 | ✅ Khang nghiệm thu 14/12/2026 |
-| 3 | Admin kho và nhập hàng: 05, 06, 07, 08, 09, 10, cùng X06, X09 | Tiếp theo | — |
+| 3 | Admin kho và nhập hàng: 05, 06, 07, 08, 09, 10, cùng X06, X09 | ✅ (14/12/2026): 51 case tầng A, 15 case tầng U (`--flows-goods`), 11 case X06/X09. Bug: BUG-006, 007, 009, 010 (server, Khang chọn phương án khuyên dùng, D138–D141), BUG-008 (WinForms), đều đã sửa và xác minh. Chạy cuối sau reset: Playwright 247/247, `--flows-sales` 10/10, `--flows-goods` 15/15 | ✅ Khang nghiệm thu 14/12/2026 |
 | 4 | Admin hậu mãi: 12, 13, 14, 15, 16, cùng X03, X04, X05, X07 | ⬜ | — |
 | 5 | Admin nội dung và hệ thống: 19, 20, 21, 22, 23, ma trận quyền, cùng X08, X10 | ⬜ | — |
 
@@ -75,6 +75,19 @@ File case của đợt 2:
 
 Tầng U của cả nhóm nằm trong `tests/BotZone.Admin.UxChecks/FlowSalesChecks.cs`.
 
+File case của đợt 3:
+
+| Module | File case | Spec tầng A |
+| --- | --- | --- |
+| 05 Nhóm sản phẩm | [05](cases/admin/05-nhom-san-pham.md) | `admin-api/05-categories.spec.ts` |
+| 06 Sản phẩm và phiên bản | [06](cases/admin/06-san-pham.md) | `admin-api/06-products.spec.ts` |
+| 07 Kho và thiết bị | [07](cases/admin/07-kho.md) | `admin-api/07-inventory.spec.ts` |
+| 08 Nhà cung cấp | [08](cases/admin/08-nha-cung-cap.md) | `admin-api/08-suppliers.spec.ts` |
+| 09 Nhập hàng | [09](cases/admin/09-nhap-hang.md) | `admin-api/09-purchases.spec.ts` |
+| 10 Kiểm kê/điều chỉnh | [10](cases/admin/10-kiem-ke.md) | `admin-api/10-stock-counts.spec.ts` |
+
+Tầng U của nhóm này nằm trong `tests/BotZone.Admin.UxChecks/FlowGoodsChecks.cs`.
+
 ### Luồng xuyên vai trò
 
 | Mã | Luồng |
@@ -84,18 +97,18 @@ Tầng U của cả nhóm nằm trong `tests/BotZone.Admin.UxChecks/FlowSalesChe
 | X03 | Trả hàng → duyệt → nhận → kiểm → credit note → hoàn tiền |
 | X04 | Thu cũ: yêu cầu → nhận → kiểm → báo giá → khách quyết → chốt → số dư |
 | X05 | Care: yêu cầu bảo hành → xử lý / đổi máy |
-| X06 | Nhập hàng → lô → có hàng trên web |
+| X06 | Nhập hàng → lô → có hàng trên web. [Case](cases/cross/X06-nhap-hang-len-web.md) |
 | X07 | O tạo ưu đãi → khách dùng khi checkout |
 | X08 | C xuất bản landing → web hiển thị |
-| X09 | Kiểm kê → O duyệt → tồn đổi |
+| X09 | Kiểm kê → O duyệt → tồn đổi. [Case](cases/cross/X09-kiem-ke.md) |
 | X10 | O khóa nhân viên → phiên bị thu hồi |
 
 ## 2. Kết quả lần chạy gần nhất
 
 <!-- auto:start -->
-Cập nhật tự động lúc 02:38:11 14/12/2026 từ lần chạy 02:33:17 14/12/2026.
+Cập nhật tự động lúc 09:57:15 14/12/2026 từ lần chạy 09:52:32 14/12/2026.
 
-**Tổng: 178 case · ✅ 178 · ❌ 0 · ⛔ 0 · 🟨 0 · ⬜ 0**
+**Tổng: 255 case · ✅ 255 · ❌ 0 · ⛔ 0 · 🟨 0 · ⬜ 0**
 
 | File case | Tổng | ✅ | ❌ | ⛔ | 🟨 | ⬜ |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -103,11 +116,19 @@ Cập nhật tự động lúc 02:38:11 14/12/2026 từ lần chạy 02:33:17 14
 | [cases/admin/02-don-hang.md](cases/admin/02-don-hang.md) | 20 | 20 | 0 | 0 | 0 | 0 |
 | [cases/admin/03-hoa-don.md](cases/admin/03-hoa-don.md) | 8 | 8 | 0 | 0 | 0 | 0 |
 | [cases/admin/04-thanh-toan.md](cases/admin/04-thanh-toan.md) | 12 | 12 | 0 | 0 | 0 | 0 |
+| [cases/admin/05-nhom-san-pham.md](cases/admin/05-nhom-san-pham.md) | 8 | 8 | 0 | 0 | 0 | 0 |
+| [cases/admin/06-san-pham.md](cases/admin/06-san-pham.md) | 13 | 13 | 0 | 0 | 0 | 0 |
+| [cases/admin/07-kho.md](cases/admin/07-kho.md) | 7 | 7 | 0 | 0 | 0 | 0 |
+| [cases/admin/08-nha-cung-cap.md](cases/admin/08-nha-cung-cap.md) | 9 | 9 | 0 | 0 | 0 | 0 |
+| [cases/admin/09-nhap-hang.md](cases/admin/09-nhap-hang.md) | 15 | 15 | 0 | 0 | 0 | 0 |
+| [cases/admin/10-kiem-ke.md](cases/admin/10-kiem-ke.md) | 14 | 14 | 0 | 0 | 0 | 0 |
 | [cases/admin/11-khach-hang.md](cases/admin/11-khach-hang.md) | 6 | 6 | 0 | 0 | 0 | 0 |
 | [cases/admin/17-thong-ke.md](cases/admin/17-thong-ke.md) | 8 | 8 | 0 | 0 | 0 | 0 |
 | [cases/admin/18-bao-cao.md](cases/admin/18-bao-cao.md) | 8 | 8 | 0 | 0 | 0 | 0 |
 | [cases/cross/X01-don-cod.md](cases/cross/X01-don-cod.md) | 6 | 6 | 0 | 0 | 0 | 0 |
 | [cases/cross/X02-banking-tra-muon.md](cases/cross/X02-banking-tra-muon.md) | 7 | 7 | 0 | 0 | 0 | 0 |
+| [cases/cross/X06-nhap-hang-len-web.md](cases/cross/X06-nhap-hang-len-web.md) | 6 | 6 | 0 | 0 | 0 | 0 |
+| [cases/cross/X09-kiem-ke.md](cases/cross/X09-kiem-ke.md) | 5 | 5 | 0 | 0 | 0 | 0 |
 | [cases/web/W01-landing.md](cases/web/W01-landing.md) | 4 | 4 | 0 | 0 | 0 | 0 |
 | [cases/web/W02-catalogue.md](cases/web/W02-catalogue.md) | 9 | 9 | 0 | 0 | 0 | 0 |
 | [cases/web/W03-product.md](cases/web/W03-product.md) | 6 | 6 | 0 | 0 | 0 | 0 |

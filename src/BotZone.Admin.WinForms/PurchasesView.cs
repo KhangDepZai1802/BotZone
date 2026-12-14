@@ -283,7 +283,7 @@ internal sealed class PurchasesView : WorkspacePage
     {
         var (pill, tone) = x.Queue switch
         {
-            "approve" => x.SupplierActive ? ("", Tone.Neutral) : ("Nhà cung cấp ngừng", Tone.Bad),
+            "approve" => !x.SupplierActive ? ("Nhà cung cấp ngừng", Tone.Bad) : x.StoppedSkus.Count > 0 ? ("Có SKU ngừng bán", Tone.Bad) : ("", Tone.Neutral),
             // Nothing received yet is the usual case and its bars are empty, so only the unusual states are named (Khang, D50).
             "receive" => x.Unclosed ? ("Đủ hàng, chưa đóng", Tone.Warn) : x.Received == 0 ? ("", Tone.Neutral) : ("Nhận dở", Tone.Warn),
             _ => x.Status == "cancelled" ? ("Đã hủy", Tone.Neutral) : ("", Tone.Neutral)
@@ -375,7 +375,7 @@ internal sealed class PurchasesView : WorkspacePage
         var decide = owner && r.Status == "draft";
         var take = warehouse && r.Receivable;
         approve.Text = approve.AccessibleName = $"Duyệt phiếu · {Kit.N(r.Ordered)} sản phẩm";
-        approve.Enabled = decide && r.SupplierActive && r.Lines.Count > 0 && !deciding;
+        approve.Enabled = decide && r.SupplierActive && r.StoppedSkus.Count == 0 && r.Lines.Count > 0 && !deciding;
         receive.Text = receive.AccessibleName = r.Received > 0 ? $"Nhận tiếp · còn {Kit.N(r.Remaining)}" : $"Nhận hàng · {Kit.N(r.Remaining)} sản phẩm";
         receive.Enabled = take && !deciding && ActiveForm is null;
         preview.Footer.Show(approve, decide);
@@ -384,6 +384,7 @@ internal sealed class PurchasesView : WorkspacePage
         var (text, tone) = (r.Status, owner, warehouse) switch
         {
             ("draft", true, _) when !r.SupplierActive => ("Nhà cung cấp đã ngừng hoạt động nên chưa duyệt được. Mở lại nhà cung cấp ở trang Nhà cung cấp, rồi duyệt.", Tone.Bad),
+            ("draft", true, _) when r.StoppedSkus.Count > 0 => ($"Phiếu có SKU đã ngừng bán: {string.Join(", ", r.StoppedSkus)}. Mở bán lại SKU ở trang Sản phẩm, hoặc lập phiếu mới.", Tone.Bad),
             ("draft", true, _) => ("", Tone.Info),
             ("draft", _, _) => ("Chờ chủ cửa hàng duyệt. Chưa nhận hàng được theo phiếu này.", Tone.Info),
             // The figures and the button ("Nhận tiếp · còn N") already say it; the room goes to the lines.

@@ -447,7 +447,9 @@ internal sealed class StockCountsView : WorkspacePage
             var scale = Math.Max(1, Math.Max(book, count));
             lines.Add(new ProgressLine("Sổ", scale, book, Kit.N(book), Ui.Ink, true, "", BookInk));
             lines.Add(new ProgressLine("Đếm", scale, count, $"{Kit.N(count)} · lệch {x.Change}", ink, true, "", CountInk));
-            if (lot.OnHand + x.Delta < lot.Reserved) (pill, tone) = ("Vướng hàng giữ cho đơn", Tone.Bad);
+            // D139: a lot that does not hold what is taken off is short; only a lot that still does can be held up by orders.
+            if (lot.OnHand + x.Delta < 0) (pill, tone) = ("Lô không đủ hàng", Tone.Bad);
+            else if (lot.OnHand + x.Delta < lot.Reserved) (pill, tone) = ("Vướng hàng giữ cho đơn", Tone.Bad);
         }
         else lines.Add(new ProgressLine(waiting ? "Chênh lệch" : x.Status == "approved" ? "Đã điều chỉnh" : "Đề nghị, không áp", 0, 0, x.Change, waiting || x.Status == "approved" ? ink : Ui.Muted, false, ""));
         var (corner, cornerSub) = waiting ? (Kit.Waiting(x.Created) is var age && age == "vừa xong" ? "Vừa gửi" : "Chờ " + age, Person(x.RequestedBy, "Nhân viên kho")) : (x.Decided is null ? "—" : Stamp(x.Decided.Value), Person(x.DecidedBy, "Chủ cửa hàng"));
@@ -547,6 +549,8 @@ internal sealed class StockCountsView : WorkspacePage
     {
         var lot = lots.GetValueOrDefault(r.LotId);
         var need = Math.Abs(r.Delta);
+        if (lot is not null && lot.OnHand + r.Delta < 0)
+            return (false, $"Chưa duyệt được: lô chỉ còn {Kit.N(lot.OnHand)}, không trừ được {Kit.N(need)}. Đếm lại hoặc từ chối.", Tone.Bad);
         if (lot is not null && lot.OnHand + r.Delta < lot.Reserved)
             return (false, $"Chưa duyệt được: lô sẽ còn {Kit.N(lot.OnHand + r.Delta)}, ít hơn {Kit.N(lot.Reserved)} đang giữ cho đơn. Xử lý đơn trước, hoặc từ chối.", Tone.Bad);
         if (Serialized(r) && picked.Count != need)

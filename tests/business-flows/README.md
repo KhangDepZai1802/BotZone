@@ -40,7 +40,7 @@ Lưu ý khi chạy:
 - **Reporter:** đừng thêm `--reporter=...` khi chạy. Cờ này ghi đè reporter JSON, và summarize sẽ không đọc được kết quả.
 - **Mobile:** test có tag `@mobile` chạy thêm ở 390×844 (project `web-mobile`).
 - **Mật khẩu nhân viên:** lấy từ `BOTZONE_SMOKE_PASSWORD`. Nếu biến không được đặt, dùng mật khẩu demo trong README dự án.
-- **Cô lập tồn kho:** các file admin chạy song song (3 worker). File nào kiểm số tồn thì dùng SKU riêng: AP2-DEMO (02-A-007), CABLE60-DEMO (02-A-012), POWER20-DEMO (chỉ 18), CASE18MAX-DEMO (chỉ X02), AP3-DEMO (máy serial, 03-A-003). AIRTAG1-DEMO dùng chung cho các test không so số tồn. Khách demo `customer@botzone.local` chỉ dùng ở 02-A-013 và 11-A-003.
+- **Cô lập tồn kho:** các file admin chạy song song (3 worker). File nào kiểm số tồn thì dùng SKU riêng: AP2-DEMO (02-A-007), CABLE60-DEMO (02-A-012), POWER20-DEMO (chỉ 18), CASE18MAX-DEMO (chỉ X02), AP3-DEMO (máy serial, 03-A-003). AIRTAG1-DEMO dùng chung cho các test không so số tồn. Từ đợt 3, test kho và nhập hàng tự tạo sản phẩm nháp riêng (`fixtures/goods.ts`, `newProduct`), không đụng SKU demo. Khi cần sản phẩm hiện trên web, test chỉ mở bản tiếng Anh (`openInEnglish`), để các test web đếm danh mục tiếng Việt chạy song song không bị lệch. Nhóm sản phẩm test tạo ra luôn để ẩn. Khách demo `customer@botzone.local` chỉ dùng ở 02-A-013 và 11-A-003.
 - **Ngoại lệ SQL:** `fixtures/clock.ts` là chỗ duy nhất của bộ test ghi thẳng DB (qua `docker compose exec db psql`, chỉ trên `botzone_baseline_test_e2e`). Nó chỉ dời thời gian: `expireOrderNow` đặt `expires_at` của đơn đang chờ về quá khứ (X02-001), `deliveredDaysAgo` lùi ngày giao để qua hạn trả hàng (11-A-004). Việc còn lại, kể cả hết hạn và cộng điểm, do worker thật làm.
 
 ### Admin tầng U (WinForms)
@@ -57,6 +57,8 @@ $env:BOTZONE_SMOKE_PASSWORD = "<mật khẩu nhân viên demo>"
 .\tests\BotZone.Admin.UxChecks\bin\Release\net10.0-windows\BotZone.Admin.UxChecks.exe test-results\business-flows\ux --flows-sales
 ```
 
+Mode `--flows-goods` (đợt 3, `FlowGoodsChecks.cs`) cũng ghi dữ liệu và gộp kết quả vào cùng `ux-flows.json`. Nó tạo qua API hai sản phẩm phụ kiện nháp riêng và một lô 5 cái, rồi cho O, kho và nội dung thao tác trên trang thật: thêm và đổi tên nhóm (để ẩn), sửa giá, chặn Care khi bảo hành 0 tháng, soạn nội dung EN, thêm nhà cung cấp và chặn mã trùng, lập, duyệt, nhận một phần phiếu nhập, khóa duyệt phiếu có SKU ngừng, đề nghị kiểm kê đúng lô, duyệt và từ chối kiểm kê. Chạy như trên, thay `--flows-sales` bằng `--flows-goods`.
+
 Ảnh từng bước nằm trong `test-results/business-flows/ux/flow-*.png`. Kết quả từng check của harness nằm trong `result.json` cùng thư mục.
 
 ## Cấu trúc
@@ -72,7 +74,7 @@ $env:BOTZONE_SMOKE_PASSWORD = "<mật khẩu nhân viên demo>"
 | `web/` | Spec storefront |
 | `admin-api/` | Spec admin tầng A |
 | `cross/` | Spec luồng xuyên vai trò |
-| `tests/BotZone.Admin.UxChecks/Flow*.cs` | Admin tầng U (từ đợt 2): `FlowSalesChecks.cs`, mode `--flows-sales` |
+| `tests/BotZone.Admin.UxChecks/Flow*.cs` | Admin tầng U (từ đợt 2): `FlowSalesChecks.cs` mode `--flows-sales`; `FlowGoodsChecks.cs` mode `--flows-goods` (đợt 3) |
 
 ## Quy tắc khi gặp bug
 

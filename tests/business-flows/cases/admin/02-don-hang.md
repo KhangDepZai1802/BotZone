@@ -5,23 +5,23 @@
 
 | ID | Tầng | Vai trò | Bước | Mong đợi | Spec | Trạng thái | Bug |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-02-A-001 | A | O, D, K, C, khách | Gọi `confirm_order`, `handoff`, `shipment_event`, `cancel_order` và đọc sổ đơn | Chỉ đúng vai trò được phép; vai trò khác 403. Khách được hủy đơn của chính mình | 02 | ✅ | [''] |
-| ADM-02-A-002 | A | D | Duyệt đơn COD | Đơn `confirmed`, D thành người phụ trách | 02 | ✅ | [''] |
-| ADM-02-A-003 | A | D | Gửi lại lệnh duyệt | Cùng khóa: trả kết quả cũ. Khóa mới: 409 `STATE_CONFLICT`. Cùng khóa khác nội dung: 409 `IDEMPOTENCY_CONFLICT` | 02 | ✅ | [''] |
-| ADM-02-A-004 | A | D (nv01, nv02) | Hai người duyệt cùng lúc | Đúng một 200, một 409 | 02 | ✅ | [''] |
-| ADM-02-A-005 | A | D | Duyệt đơn chuyển khoản chưa thu | 409 | 02 | ✅ | [''] |
-| ADM-02-A-006 | A | K | Bàn giao đơn chưa duyệt | 409 | 02 | ✅ | [''] |
-| ADM-02-A-007 | A | K | Bàn giao đơn đã duyệt | Hóa đơn `BZ-HD-yyyymmdd…` phát hành; tồn thực giảm đúng số lượng; phần giữ được nhả; khả dụng không đổi | 02 | ✅ | [''] |
-| ADM-02-A-008 | A | K | Đọc danh sách và chi tiết đơn | Không có tổng tiền, giá, phương thức thanh toán | 02 | ✅ | [''] |
-| ADM-02-A-009 | A | K | Gửi lại lệnh bàn giao | Cùng khóa: cùng số hóa đơn, không trừ kho lần hai. Khóa mới: 409 | 02 | ✅ | [''] |
-| ADM-02-A-010 | A | D, K | Cập nhật vận đơn sai thứ tự | Không nhảy thẳng sang đã giao, không lùi sau khi giao; K bị 403 | 02 | ✅ | [''] |
-| ADM-02-A-011 | A | D | Giao thất bại → giao lại → đã giao → thu COD | Đơn hoàn tất | 02 | ✅ | [''] |
-| ADM-02-A-012 | A | D | Hủy đơn đã duyệt; hủy đơn đã bàn giao | Hàng được nhả; đơn đã bàn giao bị 409 | 02 | ✅ | [''] |
-| ADM-02-A-013 | A | Khách demo, D | Đặt đơn dùng điểm, duyệt, rồi hủy | Điểm bị giữ rồi trừ khi duyệt, trả lại đủ khi hủy | 02 | ✅ | [''] |
-| ADM-02-A-014 | A | O, D, K | Tìm đơn DEMO-G01 (nằm ngoài 200 đơn mới nhất) theo mã | Cả ba vai trò đều tìm được | 02 | ✅ | [''] |
-| ADM-02-A-015 | A | D | Duyệt đơn đã hết hạn | 409 | 02 | ✅ | [''] |
-| ADM-02-A-016 | A | K, D | Bàn giao và hủy cùng lúc | Đúng một bên thắng; trạng thái cuối khớp với hóa đơn | 02 | ✅ | [''] |
-| ADM-02-U-001 | U | D | Sổ đơn: gõ mã đơn, chọn đơn, bấm "Duyệt nhanh" | Tìm ra đúng một đơn; đơn `confirmed`; trang báo "Đã duyệt …"; D là người phụ trách | `--flows-sales` | ✅ | [''] |
-| ADM-02-U-002 | U | K | Mở chi tiết đơn đã duyệt, bấm "Bàn giao hàng", gửi hộp thoại | Tiêu đề không có số tiền; không có nút duyệt/hủy/vận đơn; đơn `handed_off`; hóa đơn phát hành | `--flows-sales` | ✅ | [''] |
-| ADM-02-U-003 | U | D | Chi tiết đơn: "Đang giao demo" rồi "Giao thành công demo" | Vận đơn cuối `delivered`; đơn vẫn `handed_off`; hiện nút "Đối soát khoản thu" | `--flows-sales` | ✅ | [''] |
-| ADM-02-U-004 | U | D | Chi tiết đơn đang chờ: "Hủy trước bàn giao" | Đơn `cancelled`; tồn khả dụng tăng 1; không còn nút duyệt hay hủy | `--flows-sales` | ✅ | [''] |
+| ADM-02-A-001 | A | O, D, K, C, khách | Gọi `confirm_order`, `handoff`, `shipment_event`, `cancel_order` và đọc sổ đơn | Chỉ đúng vai trò được phép; vai trò khác 403. Khách được hủy đơn của chính mình | 02 | ✅ |  |
+| ADM-02-A-002 | A | D | Duyệt đơn COD | Đơn `confirmed`, D thành người phụ trách | 02 | ✅ |  |
+| ADM-02-A-003 | A | D | Gửi lại lệnh duyệt | Cùng khóa: trả kết quả cũ. Khóa mới: 409 `STATE_CONFLICT`. Cùng khóa khác nội dung: 409 `IDEMPOTENCY_CONFLICT` | 02 | ✅ |  |
+| ADM-02-A-004 | A | D (nv01, nv02) | Hai người duyệt cùng lúc | Đúng một 200, một 409 | 02 | ✅ |  |
+| ADM-02-A-005 | A | D | Duyệt đơn chuyển khoản chưa thu | 409 | 02 | ✅ |  |
+| ADM-02-A-006 | A | K | Bàn giao đơn chưa duyệt | 409 | 02 | ✅ |  |
+| ADM-02-A-007 | A | K | Bàn giao đơn đã duyệt | Hóa đơn `BZ-HD-yyyymmdd…` phát hành; tồn thực giảm đúng số lượng; phần giữ được nhả; khả dụng không đổi | 02 | ✅ |  |
+| ADM-02-A-008 | A | K | Đọc danh sách và chi tiết đơn | Không có tổng tiền, giá, phương thức thanh toán | 02 | ✅ |  |
+| ADM-02-A-009 | A | K | Gửi lại lệnh bàn giao | Cùng khóa: cùng số hóa đơn, không trừ kho lần hai. Khóa mới: 409 | 02 | ✅ |  |
+| ADM-02-A-010 | A | D, K | Cập nhật vận đơn sai thứ tự | Không nhảy thẳng sang đã giao, không lùi sau khi giao; K bị 403 | 02 | ✅ |  |
+| ADM-02-A-011 | A | D | Giao thất bại → giao lại → đã giao → thu COD | Đơn hoàn tất | 02 | ✅ |  |
+| ADM-02-A-012 | A | D | Hủy đơn đã duyệt; hủy đơn đã bàn giao | Hàng được nhả; đơn đã bàn giao bị 409 | 02 | ✅ |  |
+| ADM-02-A-013 | A | Khách demo, D | Đặt đơn dùng điểm, duyệt, rồi hủy | Điểm bị giữ rồi trừ khi duyệt, trả lại đủ khi hủy | 02 | ✅ |  |
+| ADM-02-A-014 | A | O, D, K | Tìm đơn DEMO-G01 (nằm ngoài 200 đơn mới nhất) theo mã | Cả ba vai trò đều tìm được | 02 | ✅ |  |
+| ADM-02-A-015 | A | D | Duyệt đơn đã hết hạn | 409 | 02 | ✅ |  |
+| ADM-02-A-016 | A | K, D | Bàn giao và hủy cùng lúc | Đúng một bên thắng; trạng thái cuối khớp với hóa đơn | 02 | ✅ |  |
+| ADM-02-U-001 | U | D | Sổ đơn: gõ mã đơn, chọn đơn, bấm "Duyệt nhanh" | Tìm ra đúng một đơn; đơn `confirmed`; trang báo "Đã duyệt …"; D là người phụ trách | `--flows-sales` | ✅ |  |
+| ADM-02-U-002 | U | K | Mở chi tiết đơn đã duyệt, bấm "Bàn giao hàng", gửi hộp thoại | Tiêu đề không có số tiền; không có nút duyệt/hủy/vận đơn; đơn `handed_off`; hóa đơn phát hành | `--flows-sales` | ✅ |  |
+| ADM-02-U-003 | U | D | Chi tiết đơn: "Đang giao demo" rồi "Giao thành công demo" | Vận đơn cuối `delivered`; đơn vẫn `handed_off`; hiện nút "Đối soát khoản thu" | `--flows-sales` | ✅ |  |
+| ADM-02-U-004 | U | D | Chi tiết đơn đang chờ: "Hủy trước bàn giao" | Đơn `cancelled`; tồn khả dụng tăng 1; không còn nút duyệt hay hủy | `--flows-sales` | ✅ |  |

@@ -356,7 +356,7 @@ internal sealed class SuppliersView : WorkspacePage
             using (Ui.Busy(editor.SaveButton, d.IsNew ? "Đang thêm…" : "Đang lưu…"))
             {
                 editor.Update(d, true);
-                // save_supplier checks nothing: no version, no unique code before the database. Read again just before
+                // save_supplier checks the lengths (D140) but no version and no unique code before the database. Read again just before
                 // sending, so a change made in another session or a reply lost earlier is seen first.
                 var fresh = await ReadAll(CancellationToken.None);
                 if (IsDisposed) return;

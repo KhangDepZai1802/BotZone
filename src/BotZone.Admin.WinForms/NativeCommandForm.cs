@@ -151,6 +151,12 @@ internal sealed class NativeCommandForm : Form
             }
             catch (Exception ex) { errors.SetError(control, ex.Message);if(fieldErrors.TryGetValue(field.Key,out var label))label.Text=ex.Message;firstError??=control;valid = false; }
         }
+        // D138: Care extends the standard warranty, so a version with Care needs one. The server refuses it too; say it on the field before sending.
+        if (valid && action.Command is "create_variant" or "update_variant" && data.GetValueOrDefault("careFeeVnd") is string care && care.Length > 0 && data.GetValueOrDefault("standardWarrantyMonths") is int months && months <= 0 && inputs.TryGetValue("standardWarrantyMonths", out var warranty))
+        {
+            const string message = "Care cần thời hạn bảo hành tiêu chuẩn: đặt bảo hành trên 0 tháng, hoặc để trống phí Care.";
+            errors.SetError(warranty, message); if (fieldErrors.TryGetValue("standardWarrantyMonths", out var label)) label.Text = message; firstError = warranty; valid = false;
+        }
         if (!valid) { status.Text = "Kiểm tra các trường được đánh dấu. Nội dung đã nhập được giữ nguyên.";status.ForeColor=Ui.Danger;if(firstError is not null){if(inputPages.TryGetValue(firstError,out var page)&&formSections is not null)formSections.SelectedTab=page;firstError.Focus();for(Control? parent=firstError.Parent;parent is not null;parent=parent.Parent)if(parent is ScrollableControl scroll&&scroll.AutoScroll)scroll.ScrollControlIntoView(firstError);if(firstError is LinesEditor lines)lines.FocusError();}return; }
         object input;try{input=action.Map?.Invoke(data)??data;}catch(Exception ex){status.Text=Ui.Error(ex);status.ForeColor=Ui.Danger;return;}
         submitting=true;using var busy=Ui.Busy(submit,action.Command=="update_translation"&&data.GetValueOrDefault("contentStatus")?.ToString()=="published"?"Đang xuất bản…":"Đang lưu…");status.ForeColor=Ui.Muted;status.Text = "Đang gửi, vui lòng chờ xác nhận…";

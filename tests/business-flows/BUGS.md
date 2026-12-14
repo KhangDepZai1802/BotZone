@@ -33,8 +33,8 @@ Ghi mọi bug mà test phát hiện, kể cả bug đã sửa. Một bug giữ n
 | --- | --- | --- | --- | --- | --- |
 | S1 | 0 | 0 | 0 | 0 | 0 |
 | S2 | 0 | 0 | 0 | 0 | 0 |
-| S3 | 0 | 0 | 0 | 3 | 0 |
-| S4 | 0 | 0 | 0 | 2 | 0 |
+| S3 | 0 | 0 | 0 | 4 | 0 |
+| S4 | 0 | 0 | 0 | 6 | 0 |
 
 ## Danh sách
 
@@ -45,6 +45,11 @@ Ghi mọi bug mà test phát hiện, kể cả bug đã sửa. Một bug giữ n
 | BUG-003 | S4 | client | W05 Yêu thích (`/vi/wishlist`) | Trang yêu thích trống hiện "Chưa có sản phẩm phù hợp – Thử từ khóa khác hoặc xóa bộ lọc" kèm nút "Xóa bộ lọc" vô tác dụng | WEB-WSH-001, WEB-WSH-004 | Đã xác minh | 4b22bac | Sửa `Catalogue` (storefront.tsx) |
 | BUG-004 | S3 | server | Hoàn tiền / đơn đối soát (`AfterSalesFinance.Refund`, `ReadService.OrderDetail`) | Đơn tiền về muộn đã hoàn đủ vẫn ở "Chờ đối soát" mãi; API đơn của khách không trả các lần hoàn | X02-005, X02-006 | Đã xác minh | 5284878 | Khang chọn phương án A ngày 14/12/2026 (D137) |
 | BUG-005 | S3 | client | W10 chi tiết đơn (`commerce.tsx`) | Đơn hết hạn, chờ đối soát hoặc đã hủy vẫn ghi "Đơn đang được chuẩn bị…", "Hóa đơn sẽ có tại đây…"; đơn chuyển khoản bị nhắc "chưa thu COD"; không hiện số đã hoàn | X02-001, X02-002, X02-007, WEB-ORD-003 | Đã xác minh | 5284878 | Câu chữ Khang duyệt ngày 14/12/2026 |
+| BUG-006 | S3 | server | 06 Sản phẩm (`update_variant`) | Sửa phiên bản không theo quy tắc Care của lúc tạo: lưu được Care khi bảo hành tiêu chuẩn 0 tháng; lưu không kèm trường phí Care thì phí thành 0 ₫ (web mời "BotZone Care + 0 ₫") | ADM-06-A-008 | Đã xác minh |  | D138: cùng quy tắc lúc tạo; trang 06 chặn trong form |
+| BUG-007 | S4 | server | 10 Kiểm kê (`approve_stock_adjustment`) | Duyệt phiếu trừ nhiều hơn số trong lô (không đơn nào giữ) bị từ chối với mã `STOCK_RESERVED` "không được làm thiếu phần đang giữ cho đơn", trong khi chẳng có đơn nào giữ | ADM-10-A-007 | Đã xác minh |  | D139: mã riêng STOCK_SHORT. Tồn không sai, chỉ lý do sai |
+| BUG-008 | S4 | client | 10 Kiểm kê (`StockCountsView`) | Cùng trường hợp BUG-007, trang ghi "Vướng hàng giữ cho đơn" và "lô sẽ còn -1, ít hơn 0 đang giữ cho đơn. Xử lý đơn trước" | ADM-10-U-002 | Đã xác minh |  | Claude tự sửa theo D139 |
+| BUG-009 | S4 | server | 08 Nhà cung cấp (`save_supplier`) | Server không kiểm gì: lưu được nhà cung cấp mã trống, tên trống, mã chữ thường. Trang 08 có chặn, nhưng API thì không | ADM-08-A-006 | Đã xác minh |  | D140: server kiểm như trang 08 |
+| BUG-010 | S4 | server | 09 Nhập hàng (`approve_purchase`) | Duyệt được phiếu có SKU đã ngừng bán sau khi lập (lúc lập thì bị chặn `SKU_INACTIVE`; nhà cung cấp ngừng thì duyệt bị chặn) | ADM-09-A-011 | Đã xác minh |  | D141: duyệt cũng chặn SKU ngừng |
 
 ## Chi tiết từng bug
 
@@ -138,6 +143,52 @@ Mỗi bug có một mục `### BUG-NNN — tiêu đề`, gồm:
   - Ẩn nút mô phỏng khi đối soát.
   - Mỗi lần hoàn `completed` hiện một dòng "Đã hoàn demo" kèm số tiền.
 - **Xác minh:** X02-001 fail trên bản storefront cũ (14/12/2026 khoảng 02:19: khung giao hàng vẫn "Đơn đang được chuẩn bị", đơn chuyển khoản bị nhắc COD). Sau khi rebuild lúc 02:21: X02-001…007 và WEB-ORD-003 pass (8/8).
+
+### BUG-006 — Sửa phiên bản không theo quy tắc Care của lúc tạo
+
+- **Tái hiện (trên clone e2e, 14/12/2026):**
+  1. O tạo phiên bản có bảo hành 12 tháng, không có Care.
+  2. O sửa phiên bản (`update_variant`, trang 06 "Sửa giá / mở bán"): bảo hành tiêu chuẩn 0 tháng, phí Care 200.000 ₫. Server trả 200.
+  3. Lúc tạo (`create_variant`) cùng dữ liệu này bị 400 "Care cần thời hạn bảo hành tiêu chuẩn."
+  4. Web mời "BotZone Care + 200.000 ₫ · 12 months of hardware coverage after the 0-month standard warranty".
+  5. Gọi `update_variant` không có trường `careFeeVnd`: server ghi phí Care = 0 (trước đó là không có Care). Web coi "0" là có Care và hiện "BotZone Care + 0 ₫".
+- **Nguyên nhân:** `CommandService.Profile` nhánh `update_variant` không có kiểm `fee is null || months > 0`; `p.Money("careFeeVnd")` trả 0 khi thiếu trường.
+- **Trang 06:** form gửi đủ trường (ô phí Care trống thì gửi null), nên bước 5 chỉ xảy ra khi gọi API trực tiếp. Bước 2 thì làm được trên trang.
+- **Quyết định (Khang, 14/12/2026, D138):** `update_variant` theo đúng quy tắc của `create_variant`.
+- **Sửa (server, `CommandService.cs`):** thiếu trường `careFeeVnd` thì giữ phí Care đã lưu; `""` hoặc null nghĩa là không có Care; có Care mà bảo hành tiêu chuẩn 0 tháng → 400 `VALIDATION_ERROR` "Care cần thời hạn bảo hành tiêu chuẩn." Trang 06 báo lỗi ngay trong form trước khi gửi (`NativeCommandForm.cs`, ô bảo hành: "Care cần thời hạn bảo hành tiêu chuẩn: đặt bảo hành trên 0 tháng, hoặc để trống phí Care.").
+- **Xác minh:** ADM-06-U-003 fail trên bản WinForms cũ (~09:48), pass trên bản đã sửa (~09:51). ADM-06-A-008 fail trên API 75E874D3 (~09:20 14/12/2026), pass trên API 8520728D (09:31).
+
+### BUG-007 — Trừ quá số trong lô bị từ chối với lý do "đang giữ cho đơn"
+
+- **Tái hiện:** lô phụ kiện 2 cái, không có đơn nào giữ. K đề nghị −3. O duyệt → 409 `STOCK_RESERVED` "Điều chỉnh không được làm thiếu phần đang giữ cho đơn."
+- **Thực tế:** tồn không đổi (đúng), nhưng lý do làm O đi tìm một đơn không tồn tại.
+- **Nguyên nhân:** `InventoryService.ApproveAdjustment` dùng một điều kiện `qty_on_hand + delta >= qty_reserved` cho cả hai trường hợp.
+- **Quyết định (Khang, 14/12/2026, D139):** mã riêng `STOCK_SHORT`.
+- **Sửa (server, `InventoryService.cs`):** kiểm `qty_on_hand + delta >= 0` trước, trả 409 `STOCK_SHORT` "Lô chỉ còn 2, không trừ được 3. Đếm lại hoặc từ chối." (có bản tiếng Anh). `STOCK_RESERVED` chỉ còn cho trường hợp vướng đơn thật.
+- **Xác minh:** ADM-10-A-007 fail trên API 75E874D3, pass trên API 8520728D (09:31 14/12/2026). ADM-10-A-006 (vướng đơn thật) vẫn `STOCK_RESERVED`.
+
+### BUG-008 — Trang Kiểm kê nói "đang giữ cho đơn" và hiện số âm khi phiếu trừ quá số trong lô
+
+- **Tái hiện:** cùng dữ liệu BUG-007. Thẻ phiếu gắn nhãn "Vướng hàng giữ cho đơn"; khung quyết định ghi "Chưa duyệt được: lô sẽ còn -1, ít hơn 0 đang giữ cho đơn. Xử lý đơn trước, hoặc từ chối."
+- **Nguyên nhân:** `StockCountsView.Readiness` và thẻ phiếu chỉ có một nhánh `OnHand + Delta < Reserved`.
+- **Sửa (client, `StockCountsView.cs`, D139):** tách nhánh lô không đủ hàng. Thẻ phiếu gắn "Lô không đủ hàng"; khung quyết định ghi "Chưa duyệt được: lô chỉ còn 2, không trừ được 3. Đếm lại hoặc từ chối." Nhánh "Vướng hàng giữ cho đơn" chỉ còn cho trường hợp lô đủ hàng nhưng vướng đơn.
+- **Xác minh:** ADM-10-U-002 fail trên bản WinForms cũ (~09:48 14/12/2026), pass trên bản đã sửa (~09:51).
+
+### BUG-009 — Server lưu nhà cung cấp không có mã hoặc tên
+
+- **Tái hiện:** gọi `save_supplier` với `name: ""` → 200, có nhà cung cấp không tên trong bộ chọn lập phiếu nhập. Mã trống, mã 1 ký tự cũng lưu được (chỉ bị 409 khi trùng một mã trống đã có).
+- **Trang 08:** đã chặn trước khi gửi (mã 2–40 ký tự, viết hoa, không trùng; tên bắt buộc). Server thì không kiểm gì (`CommandService.Profile`, nhánh `save_supplier`).
+- **Quyết định (Khang, 14/12/2026, D140):** server kiểm như trang 08.
+- **Sửa (server, `CommandService.cs`):** mã cắt khoảng trắng, viết hoa, 2–40 ký tự; tên 1–200 ký tự; liên hệ tối đa 500 ký tự; sai thì 400 `VALIDATION_ERROR`. Server lưu giá trị đã chuẩn hóa.
+- **Xác minh:** ADM-08-A-006 fail trên API 75E874D3, pass trên API 8520728D (09:31 14/12/2026).
+
+### BUG-010 — Duyệt được phiếu nhập có SKU đã ngừng bán
+
+- **Tái hiện:** K lập phiếu 2 cái cho SKU X. O ngừng bán X (`update_variant active=false`). O duyệt phiếu → 200 `approved`; K nhận hàng thì kho có thêm hàng của SKU đã ngừng.
+- **So sánh:** lập phiếu với SKU ngừng bị 409 `SKU_INACTIVE`; duyệt phiếu của nhà cung cấp ngừng bị 409 `SUPPLIER_INACTIVE`. Trang 09 chỉ ghi "· ngừng bán" cạnh dòng, nút duyệt vẫn bật.
+- **Quyết định (Khang, 14/12/2026, D141):** duyệt cũng chặn SKU ngừng bán.
+- **Sửa (server, `InventoryService.cs`):** `approve_purchase` trả 409 `SKU_INACTIVE` "Phiếu có SKU đã ngừng bán: X. Mở bán lại SKU hoặc lập phiếu mới.", phiếu vẫn nháp. Trang 09 (`PurchasesView.cs`) gắn nhãn "Có SKU ngừng bán" cho phiếu nháp, khóa nút Duyệt và ghi "Phiếu có SKU đã ngừng bán: …. Mở bán lại SKU ở trang Sản phẩm, hoặc lập phiếu mới."
+- **Xác minh:** ADM-09-U-004 fail trên bản WinForms cũ (~09:48), pass trên bản đã sửa (~09:51). ADM-09-A-011 fail trên API 75E874D3, pass trên API 8520728D (09:31 14/12/2026).
 
 ## Giới hạn đã biết (không phải bug)
 

@@ -48,6 +48,8 @@ public sealed class InventoryService(SqlStore sql)
         Access.Require(actor,"owner");var id=input.Id("purchaseId");var purchase=await sql.One("SELECT p.*,s.active supplier_active FROM purchase_orders p JOIN suppliers s ON s.id=p.supplier_id WHERE p.id=$1 FOR UPDATE OF p",id);
         Access.Ensure(purchase.S("status")=="draft","PURCHASE_STATE","Chỉ phiếu nháp mới được phê duyệt.");Access.Ensure(purchase.B("supplier_active"),"SUPPLIER_INACTIVE","Nhà cung cấp đã ngừng hoạt động.");
         var count=await sql.One("SELECT count(*)::int n FROM purchase_order_items WHERE purchase_order_id=$1",id);Access.Ensure(count.I("n")>0,"EMPTY_PURCHASE","Phiếu nhập chưa có dòng hàng.");
+        // D141 (BUG-010): a SKU stopped after the draft was made blocks approval, as it blocks create_purchase.
+        var stopped=await sql.Rows("SELECT v.sku FROM purchase_order_items i JOIN product_variants v ON v.id=i.variant_id WHERE i.purchase_order_id=$1 AND NOT v.active ORDER BY v.sku",id);Access.Ensure(stopped.Count==0,"SKU_INACTIVE","Phiếu có SKU đã ngừng bán: "+string.Join(", ",stopped.Select(r=>r.S("sku")))+". Mở bán lại SKU hoặc lập phiếu mới.");
         await sql.Exec("UPDATE purchase_orders SET status='approved',approved_by=$2 WHERE id=$1",id,actor.Id);return new{purchaseId=id,status="approved"};
     }
     private async Task<object?> ReceiveGoods(Actor actor,JsonElement input,string key)
@@ -99,7 +101,10 @@ public sealed class InventoryService(SqlStore sql)
         Access.Ensure(row.S("status")=="requested","ADJUSTMENT_STATE","Đề nghị đã có quyết định.");Access.Ensure(row.S("requested_by")!=actor.Id,"SEPARATION_OF_DUTIES","Người đề nghị không tự duyệt đề nghị của mình.",403);
         Access.Ensure(input.TryGetProperty("approve",out var decision)&&decision.ValueKind is JsonValueKind.True or JsonValueKind.False,"VALIDATION_ERROR","Chọn duyệt hoặc từ chối.",400);
         if(!decision.GetBoolean()){await sql.Exec("UPDATE stock_adjustments SET status='rejected',approved_by=$2,decision_note=$3,decided_at=now() WHERE id=$1",id,actor.Id,reason);return new{adjustmentId=id,status="rejected"};}
-        var delta=row.I("quantity_delta");var lot=row.G("lot_id");var variant=row.G("variant_id");Access.Ensure((long)row.I("qty_on_hand")+delta>=row.I("qty_reserved"),"STOCK_RESERVED","Điều chỉnh không được làm thiếu phần đang giữ cho đơn.");
+        var delta=row.I("quantity_delta");var lot=row.G("lot_id");var variant=row.G("variant_id");
+        // D139 (BUG-007): a count below what the lot holds is its own reason; STOCK_RESERVED stays for units held for orders.
+        Access.Ensure((long)row.I("qty_on_hand")+delta>=0,"STOCK_SHORT",$"Lô chỉ còn {row.I("qty_on_hand")}, không trừ được {-delta}. Đếm lại hoặc từ chối.");
+        Access.Ensure((long)row.I("qty_on_hand")+delta>=row.I("qty_reserved"),"STOCK_RESERVED","Điều chỉnh không được làm thiếu phần đang giữ cho đơn.");
         Access.Ensure((long)row.I("qty_on_hand")+delta<=int.MaxValue,"STOCK_RANGE","Số lượng sau điều chỉnh vượt miền dữ liệu.",400);
         if(row.S("tracking_mode")=="serialized")
         {
