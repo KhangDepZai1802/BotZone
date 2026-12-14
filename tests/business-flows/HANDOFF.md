@@ -7,7 +7,7 @@ Mỗi session cập nhật file này trước khi kết thúc. Session sau đọ
 - **Đợt 1 (môi trường e2e, khung, storefront W01–W16):** Khang nghiệm thu 13/12/2026. Commit `4b22bac`.
 - **Đợt 2 (admin bán hàng: 01, 02, 03, 04, 11, 17, 18, X01, X02):** Khang nghiệm thu 14/12/2026. Commit `5284878`.
 - **Đợt 3 (admin kho và nhập hàng: 05, 06, 07, 08, 09, 10, X06, X09):**
-  - **Khang nghiệm thu ngày 14/12/2026.** Commit: xem `git log` (dòng "business-flow batch 3").
+  - **Khang nghiệm thu ngày 14/12/2026.** Commit `09a3365`.
   - Tầng A: 51 case trong `admin-api/05…10-*.spec.ts`. Cross: 11 case (`cross/x06-*.spec.ts`, `cross/x09-*.spec.ts`). Tầng U: 15 case trong `tests/BotZone.Admin.UxChecks/FlowGoodsChecks.cs` (mode `--flows-goods`).
   - Fixture mới `fixtures/goods.ts`: mỗi test tự tạo sản phẩm nháp riêng (`newProduct`), chỉ mở bản EN khi cần lên web (`openInEnglish`), `receivedLot`, `draftPurchase`, `lotRow`, `adjustmentRow`, `lotUnits`.
   - Chạy cuối sau reset: Playwright 247/247, `--flows-sales` 10/10, `--flows-goods` 15/15. Tổng 255 case xanh.
