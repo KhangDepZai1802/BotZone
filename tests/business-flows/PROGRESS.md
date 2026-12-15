@@ -118,14 +118,14 @@ Tầng U của nhóm này nằm trong `tests/BotZone.Admin.UxChecks/FlowAfterSal
 ## 2. Kết quả lần chạy gần nhất
 
 <!-- auto:start -->
-Cập nhật tự động lúc 23:14:48 15/12/2026 từ lần chạy 23:08:55 15/12/2026.
+Cập nhật tự động lúc 00:44:43 16/12/2026 từ lần chạy 00:32:07 16/12/2026.
 
-**Tổng: 338 case · ✅ 338 · ❌ 0 · ⛔ 0 · 🟨 0 · ⬜ 0**
+**Tổng: 340 case · ✅ 340 · ❌ 0 · ⛔ 0 · 🟨 0 · ⬜ 0**
 
 | File case | Tổng | ✅ | ❌ | ⛔ | 🟨 | ⬜ |
 | --- | --- | --- | --- | --- | --- | --- |
 | [cases/admin/01-tong-quan.md](cases/admin/01-tong-quan.md) | 5 | 5 | 0 | 0 | 0 | 0 |
-| [cases/admin/02-don-hang.md](cases/admin/02-don-hang.md) | 20 | 20 | 0 | 0 | 0 | 0 |
+| [cases/admin/02-don-hang.md](cases/admin/02-don-hang.md) | 22 | 22 | 0 | 0 | 0 | 0 |
 | [cases/admin/03-hoa-don.md](cases/admin/03-hoa-don.md) | 8 | 8 | 0 | 0 | 0 | 0 |
 | [cases/admin/04-thanh-toan.md](cases/admin/04-thanh-toan.md) | 12 | 12 | 0 | 0 | 0 | 0 |
 | [cases/admin/05-nhom-san-pham.md](cases/admin/05-nhom-san-pham.md) | 8 | 8 | 0 | 0 | 0 | 0 |
