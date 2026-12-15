@@ -24,10 +24,20 @@ if ("$exists".Trim() -eq '1') { Invoke-Db @('dropdb', '-U', 'postgres', '--force
 Invoke-Db @('createdb', '-U', 'postgres', '-O', 'botzone', $E2eDatabase)
 Invoke-Db @('pg_restore', '-U', 'postgres', '-d', $E2eDatabase, '--exit-on-error', $inContainer)
 
+# The golden snapshot can be older than the newest migration in src (it was taken at 20261204): apply what is missing,
+# so the clone has the same schema as the source the API is built from.
+Assert-E2eName $E2eDatabase
 New-Item -ItemType Directory -Force -Path $RuntimeDir | Out-Null
+$env:BOTZONE_MIGRATION_CONNECTION = $OwnerConnection
+try {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ProjectRoot 'scripts\migrate-ef.ps1') *> (Join-Path $RuntimeDir 'migrate.log')
+    if ($LASTEXITCODE -ne 0) { throw 'Migrating the e2e clone failed; see .tmp/e2e/migrate.log' }
+} finally { Remove-Item Env:BOTZONE_MIGRATION_CONNECTION -ErrorAction SilentlyContinue }
+$migration = (Invoke-Db @('psql', '-U', 'postgres', '-d', $E2eDatabase, '-Atc', 'select max(\"MigrationId\") from \"__EFMigrationsHistory\"')) | Select-Object -First 1
+
 & robocopy (Join-Path $GoldenDir 'uploads') $UploadsDir /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
-[pscustomobject]@{ database = $E2eDatabase; restoredAt = (Get-Date).ToString('o'); golden = $manifest.createdAt; migration = $manifest.migration } |
+[pscustomobject]@{ database = $E2eDatabase; restoredAt = (Get-Date).ToString('o'); golden = $manifest.createdAt; goldenMigration = $manifest.migration; migration = "$migration".Trim() } |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $RuntimeDir 'clone.json') -Encoding utf8
-Write-Output "Reset $E2eDatabase from golden $($manifest.createdAt) ($($manifest.migration))."
+Write-Output "Reset $E2eDatabase from golden $($manifest.createdAt) ($($manifest.migration)), migrated to $("$migration".Trim())."
 $global:LASTEXITCODE = 0

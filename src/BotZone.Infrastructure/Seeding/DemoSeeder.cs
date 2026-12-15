@@ -118,7 +118,7 @@ public sealed class DemoSeeder(BotZoneDbContext db)
         }
         await Insert("warranty_plans",("id",Id("care-plan")),("code","BOTZONE-CARE"));
         await Insert("warranty_plan_versions",("id",Id("care-v1")),("plan_id",Id("care-plan")),("version_no",1),("term_months",12),("fee_vnd",500_000L),("policy_snapshot",J(new{hardware=true,accidental=false,liquid=false,price="snapshot_per_order"})));
-        await Insert("promotions",("id",Id("promo")),("code_normalized","DEMO1M"),("max_uses",100),("max_uses_per_customer",10));
+        await Insert("promotions",("id",Id("promo")),("code_normalized","DEMO1M"),("name","Giảm 1 triệu cho iPhone 13"),("max_uses",100),("max_uses_per_customer",10));
         await Insert("promotion_versions",("id",Id("promo-v1")),("promotion_id",Id("promo")),("version_no",1),("discount_type","fixed"),("value",1_000_000L),("starts_at",At("2026-01-01T00:00:00+07:00")),("ends_at",At("2030-01-01T00:00:00+07:00")),("all_products",false));
         await Insert("promotion_targets",("id",Id("promo-target")),("promotion_version_id",Id("promo-v1")),("product_id",Id("product:P13")));
         await Insert("app_settings",("key","commerce"),("value",J(new{shippingVnd="30000",freeShippingVnd="2000000",pointsPerVnd="100000",pointValueVnd="1000",maxPointsPercent=5,returnDays=14})));

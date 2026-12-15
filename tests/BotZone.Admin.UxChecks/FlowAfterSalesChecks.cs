@@ -191,12 +191,16 @@ internal sealed partial class Harness
                 TextBox Box(string key) => (TextBox)page.GetType().GetMethod("Field", Instance)!.Invoke(page, [key])!;
                 ComboBox Combo(string key) => (ComboBox)page.GetType().GetMethod("Field", Instance)!.Invoke(page, [key])!;
                 Box("code").Text = code;
+                Box("name").Text = "Ưu đãi UI " + tag;
                 Choose(Combo("type"), "fixed");
                 Box("value").Text = "50000";
                 Box("maxUses").Text = "1";
                 Box("perCustomer").Text = "1";
-                Choose(Combo("scope"), "product");
-                Choose(Combo("target"), goods.ProductId);
+                Choose(Combo("scope"), "pick"); await Settle();
+                var include = (Control)Property(page, "IncludePicker")!;
+                Choose((ComboBox)Property(include, "KindBox")!, "product"); await Settle();
+                Choose((ComboBox)Property(include, "ItemBox")!, goods.ProductId); await Settle();
+                ((Button)Property(include, "AddButton")!).PerformClick(); await Settle();
                 Box("reason").Text = "Ưu đãi thử lập từ trang Ưu đãi (UI " + tag + ").";
                 var save = (Button)Property(page, "SaveButton")!;
                 await Wait(() => save.Enabled, "Save stayed locked: " + Property(page, "GateText"));
@@ -207,7 +211,9 @@ internal sealed partial class Harness
                 var version = row.GetProperty("versions").EnumerateArray().First();
                 var quote = await customer.Post("api/quote", new { items = new[] { new { variantId = goods.VariantId, quantity = 1, care = false } }, points = 0, creditVnd = "0", promotionCode = code.ToLowerInvariant() });
                 Snap(ownerMain, "promotion-created");
-                if (FlowText(row, "max_uses") != "1" || FlowText(row, "max_uses_per_customer") != "1" || FlowText(version, "value") != "50000" || FlowText(version, "discount_type") != "fixed" || FlowText(version, "all_products").ToLowerInvariant() != "false" || FlowText(quote, "discountVnd") != "50000")
+                var targets = version.GetProperty("targets").EnumerateArray().ToList();
+                if (FlowText(row, "name") != "Ưu đãi UI " + tag || targets.Count != 1 || FlowText(targets[0], "id") != goods.ProductId || FlowText(targets[0], "excluded").ToLowerInvariant() != "false"
+                    || FlowText(row, "max_uses") != "1" || FlowText(row, "max_uses_per_customer") != "1" || FlowText(version, "value") != "50000" || FlowText(version, "discount_type") != "fixed" || FlowText(version, "all_products").ToLowerInvariant() != "false" || FlowText(quote, "discountVnd") != "50000")
                     throw new InvalidOperationException(JsonSerializer.Serialize(new { row = row.ToString(), discount = FlowText(quote, "discountVnd"), status = Message(page) }));
                 return new { code, version = FlowText(version, "version_no"), discount = FlowText(quote, "discountVnd"), status = Message(page) };
             });

@@ -6,6 +6,7 @@ import { expectRejected, staff, type Actor } from '../fixtures/api';
 import { newCustomer, newPromotion, quote, placeOrder, adminRows, type Customer } from '../fixtures/data';
 import { expectMatrix, commandProbe, getProbe } from '../fixtures/admin';
 import { sellable } from '../fixtures/aftersales';
+import { tag } from '../fixtures/goods';
 
 let c: Customer;
 test.beforeAll(async () => { c = await newCustomer({ tag: 'a12' }); });
@@ -30,15 +31,15 @@ test.describe('12 Ưu đãi', () => {
     const o = await as('owner');
     const p = await sellable({ label: 'Ưu đãi 12' });
     const want = code();
-    const r = await o.command('create_promotion', { code: '  ' + want.toLowerCase() + ' ', discountType: 'fixed', value: '100000', minPurchaseVnd: '500000', maxDiscountVnd: null,
+    const r = await o.command('create_promotion', { code: '  ' + want.toLowerCase() + ' ', name: '  Ưu đãi phụ kiện mới  ', discountType: 'fixed', value: '100000', minPurchaseVnd: '500000', maxDiscountVnd: null,
       ...window(), allProducts: false, targets: [{ productId: p.productId }], maxUses: 5, maxUsesPerCustomer: 1, active: true, reason: 'Ưu đãi thử cho phụ kiện mới.' });
     expect(r).toMatchObject({ version: 1, promotionId: expect.any(String), versionId: expect.any(String) });
     for (const role of ['owner', 'order', 'content'] as const) {
       const row = await promoRow(await as(role), want);
-      expect(row).toMatchObject({ active: true, max_uses: 5, max_uses_per_customer: 1, used_count: 0, held_count: 0, version_count: 1 });
+      expect(row).toMatchObject({ name: 'Ưu đãi phụ kiện mới', active: true, max_uses: 5, max_uses_per_customer: 1, used_count: 0, held_count: 0, version_count: 1 });
       expect(row.versions).toHaveLength(1);
       expect(row.versions[0]).toMatchObject({ version_no: 1, discount_type: 'fixed', value: '100000', min_purchase_vnd: '500000', max_discount_vnd: null, all_products: false, reason: 'Ưu đãi thử cho phụ kiện mới.' });
-      expect(row.versions[0].targets).toEqual([{ kind: 'product', id: p.productId, name: p.nameVi }]);
+      expect(row.versions[0].targets).toEqual([{ kind: 'product', id: p.productId, name: p.nameVi, excluded: false }]);
       expect(row.versions[0].created_by).toBeTruthy();
     }
   });
@@ -55,6 +56,9 @@ test.describe('12 Ưu đãi', () => {
       base({ allProducts: false, targets: [] }),
       base({ allProducts: true, targets: [{ productId: p.productId }] }),
       base({ allProducts: false, targets: [{ productId: p.productId, variantId: p.variantId }] }),
+      base({ name: 'x'.repeat(121) }),
+      base({ allProducts: false, targets: [{ productId: p.productId, excluded: true }] }),
+      base({ allProducts: false, targets: [{ productId: p.productId }, { productId: p.productId, excluded: true }] }),
     ];
     for (const input of bad) {
       await expectRejected(o.command('create_promotion', input), 400, 'VALIDATION_ERROR');
@@ -166,5 +170,48 @@ test.describe('12 Ưu đãi', () => {
     const p = await sellable({ label: 'Chữ thường 12' });
     const promo = await newPromotion({ value: '70000' });
     expect((await quote(c, [{ variantId: p.variantId, quantity: 1 }], { promotionCode: '  ' + promo.code.toLowerCase() + ' ' })).discountVnd).toBe('70000');
+  });
+
+  test('[ADM-12-A-012] tên chương trình: lưu trong database, D và C đọc được; bản mới không gửi tên thì giữ tên cũ, gửi tên mới thì đổi', async ({ as }) => {
+    const o = await as('owner');
+    const promo = await newPromotion({ value: '60000', name: 'Tết giảm 60.000 ₫' });
+    for (const role of ['owner', 'order', 'content'] as const) expect((await promoRow(await as(role), promo.code)).name).toBe('Tết giảm 60.000 ₫');
+    const again = (name?: string) => o.command('create_promotion', { code: promo.code, ...(name === undefined ? {} : { name }), discountType: 'fixed', value: '60000', minPurchaseVnd: '0', maxDiscountVnd: null, ...window(), allProducts: true, targets: [], maxUses: 0, maxUsesPerCustomer: 0, active: true });
+    await again();
+    expect(await promoRow(o, promo.code)).toMatchObject({ name: 'Tết giảm 60.000 ₫', version_count: 2 });
+    await again('Tết giảm sâu');
+    expect(await promoRow(o, promo.code)).toMatchObject({ name: 'Tết giảm sâu', version_count: 3 });
+  });
+
+  test('[ADM-12-A-013] áp cho một dòng sản phẩm: sản phẩm thuộc dòng được giảm, sản phẩm dòng khác không', async ({ as }) => {
+    const o = await as('owner'), t = tag();
+    const line = await o.command('save_category', { code: 'E2EL' + t, slug: 'e2e-line-' + t.toLowerCase(), nameVi: 'Dòng E2E ' + t, nameEn: 'E2E line ' + t, active: false });
+    const inLine = await sellable({ label: 'Trong dòng 12', category: line.id }), other = await sellable({ label: 'Ngoài dòng 12', priceVnd: '500000' });
+    const promo = await newPromotion({ discountType: 'percentage', value: '10', targets: [{ categoryId: line.id }] });
+    expect((await promoRow(o, promo.code)).versions[0].targets).toEqual([{ kind: 'category', id: line.id, name: 'Dòng E2E ' + t, excluded: false }]);
+    await expectRejected(quote(c, [{ variantId: other.variantId, quantity: 1 }], { promotionCode: promo.code }), 409, 'PROMO_INVALID');
+    const q = await quote(c, [{ variantId: inLine.variantId, quantity: 1 }, { variantId: other.variantId, quantity: 1 }], { promotionCode: promo.code });
+    const by = (id: string) => q.items.find((i: any) => i.variantId === id);
+    expect([by(inLine.variantId).voucherVnd, by(other.variantId).voucherVnd, q.discountVnd]).toEqual(['99000', '0', '99000']);
+  });
+
+  test('[ADM-12-A-014] mọi sản phẩm trừ một mẫu: mẫu bị loại trừ không được giảm; giỏ chỉ có mẫu đó thì 409', async ({ as }) => {
+    const a = await sellable({ label: 'Được giảm 12' }), b = await sellable({ label: 'Bị trừ 12', priceVnd: '500000' });
+    const promo = await newPromotion({ discountType: 'percentage', value: '20', allProducts: true, targets: [{ productId: b.productId, excluded: true }] });
+    const row = await promoRow(await as('order'), promo.code);
+    expect(row.versions[0]).toMatchObject({ all_products: true, targets: [{ kind: 'product', id: b.productId, name: b.nameVi, excluded: true }] });
+    await expectRejected(quote(c, [{ variantId: b.variantId, quantity: 1 }], { promotionCode: promo.code }), 409, 'PROMO_INVALID');
+    const q = await quote(c, [{ variantId: a.variantId, quantity: 1 }, { variantId: b.variantId, quantity: 1 }], { promotionCode: promo.code });
+    const by = (id: string) => q.items.find((i: any) => i.variantId === id);
+    expect([by(a.variantId).voucherVnd, by(b.variantId).voucherVnd, q.discountVnd]).toEqual(['198000', '0', '198000']);
+  });
+
+  test('[ADM-12-A-015] áp cho hai mẫu nhưng trừ một phiên bản: chỉ phiên bản bị trừ không giảm; danh sách đọc trả mục áp dụng trước, mục loại trừ sau', async ({ as }) => {
+    const a = await sellable({ label: 'Mẫu A 12' }), b = await sellable({ label: 'Mẫu B 12', priceVnd: '500000' });
+    const promo = await newPromotion({ value: '50000', targets: [{ variantId: b.variantId, excluded: true }, { productId: a.productId }, { productId: b.productId }] });
+    const targets = (await promoRow(await as('owner'), promo.code)).versions[0].targets;
+    expect(targets.map((x: any) => [x.kind, x.excluded])).toEqual([['product', false], ['product', false], ['variant', true]]);
+    expect((await quote(c, [{ variantId: a.variantId, quantity: 1 }], { promotionCode: promo.code })).discountVnd).toBe('50000');
+    await expectRejected(quote(c, [{ variantId: b.variantId, quantity: 1 }], { promotionCode: promo.code }), 409, 'PROMO_INVALID');
   });
 });

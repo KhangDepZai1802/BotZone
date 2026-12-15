@@ -15,6 +15,8 @@ $script:WebPort = 3100
 $script:ApiUrl = "http://127.0.0.1:$ApiPort"
 $script:WebUrl = "http://127.0.0.1:$WebPort"
 $script:AppConnection = "Host=127.0.0.1;Port=54329;Database=$E2eDatabase;Username=botzone_app;Password=botzone_app_local"
+# Schema owner of the local compose database (compose.yaml), used only to bring the clone up to the newest migration.
+$script:OwnerConnection = "Host=127.0.0.1;Port=54329;Database=$E2eDatabase;Username=botzone;Password=botzone_local"
 
 function Invoke-Db {
     param([Parameter(Mandatory)][string[]]$Arguments)

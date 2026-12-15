@@ -14,8 +14,8 @@ import { careStartedDaysAgo } from './clock';
 export type Sellable = TestProduct & { lotId: string; serials: string[] };
 
 /** A product of its own, for sale on /en only, with `quantity` units (serials for a device) in one lot. */
-export async function sellable(o: { tracking?: 'quantity' | 'serialized'; quantity?: number; priceVnd?: string; careFeeVnd?: string; months?: number; label?: string } = {}): Promise<Sellable> {
-  const p = await newProduct({ tracking: o.tracking, priceVnd: o.priceVnd, careFeeVnd: o.careFeeVnd, months: o.months, label: o.label });
+export async function sellable(o: { tracking?: 'quantity' | 'serialized'; quantity?: number; priceVnd?: string; careFeeVnd?: string; months?: number; label?: string; category?: string } = {}): Promise<Sellable> {
+  const p = await newProduct({ tracking: o.tracking, priceVnd: o.priceVnd, careFeeVnd: o.careFeeVnd, months: o.months, label: o.label, category: o.category });
   await openInEnglish(p);
   const quantity = o.quantity ?? 3;
   const codes = p.tracking === 'serialized' ? serials(quantity, 'AS') : undefined;

@@ -15,6 +15,8 @@ public partial class PromotionTarget
 
     public Guid? CategoryId { get; set; }
 
+    public bool Excluded { get; set; }
+
     public virtual Category? Category { get; set; }
 
     public virtual Product? Product { get; set; }

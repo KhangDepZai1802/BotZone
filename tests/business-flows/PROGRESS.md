@@ -118,9 +118,9 @@ Tầng U của nhóm này nằm trong `tests/BotZone.Admin.UxChecks/FlowAfterSal
 ## 2. Kết quả lần chạy gần nhất
 
 <!-- auto:start -->
-Cập nhật tự động lúc 10:37:35 14/12/2026 từ lần chạy 10:30:54 14/12/2026.
+Cập nhật tự động lúc 23:14:48 15/12/2026 từ lần chạy 23:08:55 15/12/2026.
 
-**Tổng: 334 case · ✅ 334 · ❌ 0 · ⛔ 0 · 🟨 0 · ⬜ 0**
+**Tổng: 338 case · ✅ 338 · ❌ 0 · ⛔ 0 · 🟨 0 · ⬜ 0**
 
 | File case | Tổng | ✅ | ❌ | ⛔ | 🟨 | ⬜ |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -135,7 +135,7 @@ Cập nhật tự động lúc 10:37:35 14/12/2026 từ lần chạy 10:30:54 14
 | [cases/admin/09-nhap-hang.md](cases/admin/09-nhap-hang.md) | 15 | 15 | 0 | 0 | 0 | 0 |
 | [cases/admin/10-kiem-ke.md](cases/admin/10-kiem-ke.md) | 14 | 14 | 0 | 0 | 0 | 0 |
 | [cases/admin/11-khach-hang.md](cases/admin/11-khach-hang.md) | 6 | 6 | 0 | 0 | 0 | 0 |
-| [cases/admin/12-uu-dai.md](cases/admin/12-uu-dai.md) | 12 | 12 | 0 | 0 | 0 | 0 |
+| [cases/admin/12-uu-dai.md](cases/admin/12-uu-dai.md) | 16 | 16 | 0 | 0 | 0 | 0 |
 | [cases/admin/13-tra-hang.md](cases/admin/13-tra-hang.md) | 17 | 17 | 0 | 0 | 0 | 0 |
 | [cases/admin/14-hoan-tien.md](cases/admin/14-hoan-tien.md) | 9 | 9 | 0 | 0 | 0 | 0 |
 | [cases/admin/15-thu-cu.md](cases/admin/15-thu-cu.md) | 13 | 13 | 0 | 0 | 0 | 0 |

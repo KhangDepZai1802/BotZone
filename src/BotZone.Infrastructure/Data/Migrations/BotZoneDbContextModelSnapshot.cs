@@ -2355,13 +2355,23 @@ namespace BotZone.Infrastructure.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("max_uses_per_customer");
 
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("name");
+
                     b.HasKey("Id")
                         .HasName("promotions_pkey");
 
                     b.HasIndex(new[] { "CodeNormalized" }, "promotions_code_normalized_key")
                         .IsUnique();
 
-                    b.ToTable("promotions", (string)null);
+                    b.ToTable("promotions", null, t =>
+                        {
+                            t.HasCheckConstraint("promotions_name_check", "char_length(name) <= 120");
+                        });
                 });
 
             modelBuilder.Entity("BotZone.Infrastructure.Data.Entities.PromotionRedemption", b =>
@@ -2438,6 +2448,12 @@ namespace BotZone.Infrastructure.Data.Migrations
                     b.Property<Guid?>("CategoryId")
                         .HasColumnType("uuid")
                         .HasColumnName("category_id");
+
+                    b.Property<bool>("Excluded")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("excluded");
 
                     b.Property<Guid?>("ProductId")
                         .HasColumnType("uuid")

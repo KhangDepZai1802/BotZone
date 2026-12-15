@@ -9,6 +9,8 @@ public partial class Promotion
 
     public string CodeNormalized { get; set; } = null!;
 
+    public string Name { get; set; } = "";
+
     public bool Active { get; set; }
 
     public int? MaxUses { get; set; }

@@ -1667,7 +1667,7 @@ public partial class BotZoneDbContext : Microsoft.AspNetCore.Identity.EntityFram
         {
             entity.HasKey(e => e.Id).HasName("promotions_pkey");
 
-            entity.ToTable("promotions");
+            entity.ToTable("promotions", t => t.HasCheckConstraint("promotions_name_check", "char_length(name) <= 120"));
 
             entity.HasIndex(e => e.CodeNormalized, "promotions_code_normalized_key").IsUnique();
 
@@ -1678,6 +1678,9 @@ public partial class BotZoneDbContext : Microsoft.AspNetCore.Identity.EntityFram
                 .HasDefaultValue(true)
                 .HasColumnName("active");
             entity.Property(e => e.CodeNormalized).HasColumnName("code_normalized");
+            entity.Property(e => e.Name)
+                .HasDefaultValue("")
+                .HasColumnName("name");
             entity.Property(e => e.MaxUses).HasColumnName("max_uses");
             entity.Property(e => e.MaxUsesPerCustomer).HasColumnName("max_uses_per_customer");
         });
@@ -1739,6 +1742,9 @@ public partial class BotZoneDbContext : Microsoft.AspNetCore.Identity.EntityFram
                 .HasDefaultValueSql("gen_random_uuid()")
                 .HasColumnName("id");
             entity.Property(e => e.CategoryId).HasColumnName("category_id");
+            entity.Property(e => e.Excluded)
+                .HasDefaultValue(false)
+                .HasColumnName("excluded");
             entity.Property(e => e.ProductId).HasColumnName("product_id");
             entity.Property(e => e.PromotionVersionId).HasColumnName("promotion_version_id");
             entity.Property(e => e.VariantId).HasColumnName("variant_id");

@@ -46,18 +46,30 @@ internal sealed partial class Harness
         // ── A new version: the same limits as create_promotion ──
         var entryType = admin.GetType("BotZone.Admin.WinForms.PromotionsView+Entry")!;
         var start = DateTime.Now.Date.AddDays(1); var end = start.AddDays(10);
-        object Entry(string code = "NEWCODE", string type = "percentage", string value = "10", string cap = "", string min = "", DateTime? s = null, DateTime? e = null, string max = "0", string per = "0", string scope = "all", string scopeId = "", string reason = "Kiểm tra quy tắc") =>
-            Activator.CreateInstance(entryType, [code, type, value, cap, min, s ?? start, e ?? end, max, per, scope, scopeId, "", reason])!;
+        var targetType = admin.GetType("BotZone.Admin.WinForms.PromotionsView+Target")!;
+        object Target(string kind, string id, bool excluded = false) => Activator.CreateInstance(targetType, [kind, id, kind + " " + id[..4], excluded])!;
+        IList Targets(params object[] items) { var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(targetType))!; foreach (var t in items) list.Add(t); return list; }
+        object Entry(string code = "NEWCODE", string name = "Chương trình thử", string type = "percentage", string value = "10", string cap = "", string min = "", DateTime? s = null, DateTime? e = null, string max = "0", string per = "0", string scope = "all", IList? targets = null, string reason = "Kiểm tra quy tắc") =>
+            Activator.CreateInstance(entryType, [code, name, type, value, cap, min, s ?? start, e ?? end, max, per, scope, targets ?? Targets(), reason])!;
         var codes = new HashSet<string> { "TETSALE" };
         Dictionary<string, string> Problems(object e, bool isNew = true) => (Dictionary<string, string>)S("Problems", e, isNew, codes)!;
         Check("promotions-valid-entry-has-no-problem", Problems(Entry()).Count == 0, Problems(Entry()));
         Check("promotions-value-limits", Problems(Entry(value: "101")).ContainsKey("value") && Problems(Entry(value: "0")).ContainsKey("value") && !Problems(Entry(value: "100")).ContainsKey("value") && !Problems(Entry(type: "fixed", value: "250.000")).ContainsKey("value"));
         Check("promotions-dates-must-order", Problems(Entry(e: start)).ContainsKey("ends") && Problems(Entry(e: start.AddMinutes(-1))).ContainsKey("ends"));
         Check("promotions-code-rules", Problems(Entry(code: "A")).ContainsKey("code") && Problems(Entry(code: "tetsale")).TryGetValue("code", out var dup) && dup.Contains("đã có", StringComparison.Ordinal) && Problems(Entry(code: "AB CD")).ContainsKey("code") && !Problems(Entry(code: "TETSALE"), false).ContainsKey("code"));
-        Check("promotions-scope-needs-choice", Problems(Entry(scope: "product")).ContainsKey("scope") && !Problems(Entry(scope: "product", scopeId: Guid.NewGuid().ToString())).ContainsKey("scope"));
+        var someId = Guid.NewGuid().ToString();
+        Check("promotions-scope-needs-choice", Problems(Entry(scope: "pick")).ContainsKey("scope") && Problems(Entry(scope: "pick", targets: Targets(Target("product", someId, true)))).ContainsKey("scope")
+            && !Problems(Entry(scope: "pick", targets: Targets(Target("category", someId)))).ContainsKey("scope") && !Problems(Entry(scope: "all", targets: Targets(Target("product", someId, true)))).ContainsKey("scope"));
+        Check("promotions-name-required", Problems(Entry(name: "")).ContainsKey("name") && Problems(Entry(name: "   ")).ContainsKey("name") && Problems(Entry(name: new string('a', 121))).ContainsKey("name") && !Problems(Entry(name: new string('a', 120))).ContainsKey("name"));
         Check("promotions-reason-limits", Problems(Entry(reason: "")).ContainsKey("reason") && Problems(Entry(reason: "abcd")).ContainsKey("reason") && !Problems(Entry(reason: "abcde")).ContainsKey("reason"));
         var pid = Guid.NewGuid().ToString();
-        var pay = JsonSerializer.SerializeToElement(S("Payload", Entry(code: " tet2 ", cap: "1.000.000", min: "5.000.000", max: "0", per: "2", scope: "product", scopeId: pid, reason: "  lý do  "), null));
+        var cid = Guid.NewGuid().ToString(); var vid = Guid.NewGuid().ToString();
+        var pay = JsonSerializer.SerializeToElement(S("Payload", Entry(code: " tet2 ", name: "  Tết giảm iPhone  ", cap: "1.000.000", min: "5.000.000", max: "0", per: "2", scope: "pick", targets: Targets(Target("product", pid), Target("category", cid), Target("variant", vid, true)), reason: "  lý do  "), null));
+        var payTargets = pay.GetProperty("targets").EnumerateArray().ToList();
+        Check("promotions-payload-targets", payTargets.Count == 3 && payTargets[0].GetProperty("productId").GetString() == pid && !payTargets[0].GetProperty("excluded").GetBoolean() && payTargets[1].GetProperty("categoryId").GetString() == cid
+            && payTargets[2].GetProperty("variantId").GetString() == vid && payTargets[2].GetProperty("excluded").GetBoolean() && Text(pay, "name") == "Tết giảm iPhone", pay.ToString());
+        var allPay = JsonSerializer.SerializeToElement(S("Payload", Entry(scope: "all", targets: Targets(Target("product", pid), Target("variant", vid, true))), null));
+        Check("promotions-payload-all-sends-only-exclusions", allPay.GetProperty("allProducts").GetBoolean() && allPay.GetProperty("targets").GetArrayLength() == 1 && allPay.GetProperty("targets")[0].GetProperty("excluded").GetBoolean(), allPay.ToString());
         Check("promotions-payload-shape", Text(pay, "code") == "TET2" && Text(pay, "value") == "10" && pay.GetProperty("value").ValueKind == JsonValueKind.String && Text(pay, "maxDiscountVnd") == "1000000" && Text(pay, "minPurchaseVnd") == "5000000"
             && pay.GetProperty("maxUses").ValueKind == JsonValueKind.Null && pay.GetProperty("maxUsesPerCustomer").GetInt32() == 2 && !pay.GetProperty("allProducts").GetBoolean() && pay.GetProperty("targets")[0].GetProperty("productId").GetString() == pid
             && Text(pay, "startsAt").EndsWith("+07:00", StringComparison.Ordinal) && pay.GetProperty("active").GetBoolean() && Text(pay, "reason") == "lý do", pay.ToString());
@@ -157,9 +169,11 @@ internal sealed partial class Harness
         bool Shown(string key) => (bool)view.GetMethod("FieldShown", Instance)!.Invoke(page, [key])!;
             var save = (Button)Property(page, "SaveButton")!;
             Check("promotions-editor-prefills-current-" + size, F("value").Text == "8" && F("cap").Text == "1.000.000" && F("min").Text == "5.000.000" && F("maxUses").Text == "200" && F("perCustomer").Text == "2"
-                && Chosen(F("type")) == "percentage" && Chosen(F("scope")) == "all" && !Shown("code") && Shown("cap") && !Shown("target"), new { v = F("value").Text, cap = F("cap").Text, min = F("min").Text });
+                && Chosen(F("type")) == "percentage" && Chosen(F("scope")) == "all" && !Shown("code") && Shown("cap") && Shown("name") && F("name").Text == (string)Property(Selected(), "Name")!, new { v = F("value").Text, cap = F("cap").Text, min = F("min").Text });
             Check("promotions-editor-starts-unchanged-" + size, !save.Enabled && (string)Property(page, "GateText")! == "Chưa đổi gì để lưu." && ((string)Property(page, "ChangesText")!).StartsWith("Chưa đổi gì so với bản 2", StringComparison.Ordinal), new { gate = Property(page, "GateText"), changes = Property(page, "ChangesText") });
             Check("promotions-editor-locks-list-" + size, !((Control)Property(page, "CreateButton")!).Enabled || !((Control)Property(page, "CreateButton")!).Visible);
+            // A code made before names existed has none: the editor asks for one before anything else.
+            if (F("name").Text.Length == 0) { F("value").Text = "10"; await Settle(); Check("promotions-editor-asks-name-first-" + size, ((string)Property(page, "GateText")!).StartsWith("Đặt tên chương trình", StringComparison.Ordinal), Property(page, "GateText")); F("name").Text = "Tết giảm cho iPhone"; F("value").Text = "8"; }
             F("value").Text = "10"; await Settle();
             Check("promotions-editor-preview-follows-" + size, (long)Property(Property(face, "Version")!, "Value")! == 10 && (int)Property(Property(face, "Version")!, "No")! == 3 && ((string)Property(page, "ChangesText")!).Contains("Mức giảm: 8% → 10%", StringComparison.Ordinal) && !save.Enabled && (string)Property(page, "GateText")! == "Cần lý do để lưu.");
             F("reason").Text = "Kiểm tra trình lập bản"; await Settle();
@@ -171,7 +185,23 @@ internal sealed partial class Harness
             F("value").Text = "150"; await Settle();
             Check("promotions-editor-blocks-invalid-" + size, !save.Enabled && Hint("value") == "Tối đa 100%." && (long)Property(Property(face, "Version")!, "Value")! == 8);
             ((ComboBox)F("scope")).SelectedIndex = 1; await Settle();
-            Check("promotions-editor-product-picker-" + size, Shown("target") && ((ComboBox)F("target")).Items.Count > 1 && Hint("target") == "Chọn mẫu sản phẩm.");
+            var include = (Control)Property(page, "IncludePicker")!; var exclude = (Control)Property(page, "ExcludePicker")!;
+            var includeKind = (ComboBox)Property(include, "KindBox")!; var includeItem = (ComboBox)Property(include, "ItemBox")!;
+            Check("promotions-editor-scope-picker-" + size, include.Visible && exclude.Visible && Chosen(includeKind) == "category" && includeItem.Items.Count > 1 && ((string)Property(include, "HintText")!).StartsWith("Thêm ít nhất", StringComparison.Ordinal) && (string)Property(page, "GateText")! == "Tối đa 100%.",
+                new { hint = Property(include, "HintText"), gate = Property(page, "GateText") });
+            includeItem.SelectedIndex = 1; await Settle(); ((Button)Property(include, "AddButton")!).PerformClick(); await Settle();
+            var picked = ((IEnumerable)Property(include, "Items")!).Cast<object>().ToList();
+            var excludeKind = (ComboBox)Property(exclude, "KindBox")!; var excludeItem = (ComboBox)Property(exclude, "ItemBox")!;
+            Check("promotions-editor-adds-line-" + size, picked.Count == 1 && (string)Property(picked[0], "Kind")! == "category" && ((string)Property(page, "ChangesText")!).Contains("Phạm vi: Mọi sản phẩm → Dòng ", StringComparison.Ordinal) && Chosen(excludeKind) == "product",
+                new { changes = Property(page, "ChangesText") });
+            excludeKind.SelectedIndex = 0; await Settle();
+            var lineId = (string)Property(picked[0], "Id")!;
+            var sameLine = Enumerable.Range(0, excludeItem.Items.Count).FirstOrDefault(i => excludeItem.Items[i] is { } it && (string)Property(it, "Value")! == lineId, -1);
+            excludeItem.SelectedIndex = sameLine; await Settle();
+            Check("promotions-editor-refuses-both-lists-" + size, sameLine > 0 && !((Button)Property(exclude, "AddButton")!).Enabled && ((string)Property(exclude, "HintText")!).StartsWith("Mục này đang ở danh sách được giảm", StringComparison.Ordinal));
+            excludeKind.SelectedIndex = 1; await Settle(); excludeItem.SelectedIndex = 1; await Settle(); ((Button)Property(exclude, "AddButton")!).PerformClick(); await Settle();
+            var faceScope = (string)S("Scope", Property(face, "Version"))!;
+            Check("promotions-editor-exclusion-in-preview-" + size, ((IEnumerable)Property(exclude, "Items")!).Cast<object>().Count() == 1 && faceScope.Contains(", trừ ", StringComparison.Ordinal) && (string)S("ScopeOut", Property(face, "Version"))! != "", faceScope);
             var editor = Desc(page).Where(c => c.Visible && c.Parent?.Parent?.GetType().Name == "ScrollArea" && c.Parent.Parent.Parent?.Name == "promotionDetail").ToList();
             var body = editor.FirstOrDefault()?.Parent;
             Check("promotions-editor-inside-column-" + size, body is not null && editor.All(c => c.Left >= 0 && c.Right <= body.ClientSize.Width + 1), editor.Where(c => body is not null && c.Right > body.ClientSize.Width + 1).Select(c => new { c.Name, c.Bounds }).Take(4));

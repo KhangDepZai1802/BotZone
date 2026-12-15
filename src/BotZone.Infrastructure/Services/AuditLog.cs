@@ -237,7 +237,7 @@ public static class AuditLog
             ["trade_shipment"] = await Look("trade_shipment", "SELECT id k,request_id::text id,NULL::text label FROM trade_in_shipments WHERE id=ANY($1)"),
             ["purchase"] = await Look("purchase", "SELECT id k,NULL::text id,code label FROM purchase_orders WHERE id=ANY($1)"),
             ["adjustment"] = await Look("adjustment", "SELECT a.id k,NULL::text id,v.sku label FROM stock_adjustments a JOIN inventory_lots l ON l.id=a.lot_id JOIN product_variants v ON v.id=l.variant_id WHERE a.id=ANY($1)"),
-            ["promotion"] = await Look("promotion", "SELECT id k,NULL::text id,code_normalized label FROM promotions WHERE id=ANY($1)"),
+            ["promotion"] = await Look("promotion", "SELECT id k,NULL::text id,code_normalized||COALESCE(' · '||NULLIF(name,''),'') label FROM promotions WHERE id=ANY($1)"),
             ["product"] = await Look("product", "SELECT id k,NULL::text id,model_code label FROM products WHERE id=ANY($1)"),
             ["variant"] = await Look("variant", "SELECT v.id k,v.product_id::text id,v.sku label FROM product_variants v WHERE v.id=ANY($1)"),
             ["category"] = await Look("category", "SELECT id k,NULL::text id,name_vi label FROM categories WHERE id=ANY($1)"),
