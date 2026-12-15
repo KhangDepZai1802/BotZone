@@ -56,7 +56,7 @@ internal sealed partial class Harness
         Check("reports-stock-date-change-asks-nothing", requests.Entries.Length == before && ReferenceEquals(loadedBefore, Property(page, "Loaded")), new { before, after = requests.Entries.Length });
         fromPicker.Value = original; await Task.Delay(700); await Settle();
         var stockRows = await Read(owner, page, "inventory"); var stock = Board(page); var lines = List(stock, "Lines");
-        var bySku = stockRows.GroupBy(r => Text(r, "sku")).ToDictionary(g => g.Key, g => (A: g.Sum(r => Int(r, "available")), R: g.Sum(r => Int(r, "reserved")), Q: g.Sum(r => Int(r, "quarantine")), V: g.Sum(r => Dec(r, "stock_value_vnd")), Lots: g.Count()));
+        var bySku = stockRows.GroupBy(r => Text(r, "sku")).ToDictionary(g => g.Key, g => (A: g.Sum(r => Int(r, "available")), R: g.Sum(r => Int(r, "reserved")), Q: g.Sum(r => Int(r, "quarantine")), V: g.Sum(r => Dec(r, "stock_value_vnd")), Lots: g.Count(r => Int(r, "available") + Int(r, "reserved") + Int(r, "quarantine") > 0)));
         Check("reports-stock-one-line-per-sku", lines.Count == bySku.Count && lines.All(l => bySku.TryGetValue((string)P(l, "Sku")!, out var s)
             && (int)P(l, "Available")! == s.A && (int)P(l, "Reserved")! == s.R && (int)P(l, "Quarantine")! == s.Q && (decimal)P(l, "Value")! == s.V && (int)P(l, "Lots")! == s.Lots), new { lines = lines.Count, skus = bySku.Count });
         var filter = Field<object>(stock, "filter"); var counts = ((IEnumerable)Property(filter, "Items")!).Cast<object>().ToDictionary(x => (string)Property(x, "Key")!, x => (string)Property(x, "CountText")!);
@@ -168,9 +168,38 @@ internal sealed partial class Harness
                 Check("reports-staff-promotions-only", ((IEnumerable<string>)Property(p, "ReportKinds")!).SequenceEqual(["promotions"]));
                 await Foreground(main); await Capture(main, "reports-staff-promotions");
 
-                await Call(main, "NavigateAsync", "reports", null);
-                var stats = (Control)Property(main, "CurrentPage")!;
-                await Until(() => Field<InvoiceStatisticsResult?>(stats, "result") is not null && !(bool)Property(Field<object>(stats, "Status"), "IsBusy")!, "Statistics did not load for order staff.");
+                // The free report is the fourth tab ("Tùy chỉnh"); the first three are the statistics pages.
+                async Task<Control> Custom(string failure)
+                {
+                    await Call(main, "NavigateAsync", "reports", null);
+                    var page = (Control)Property(main, "CurrentPage")!; Field<TabControl>(page, "views").SelectedIndex = 3;
+                    await Until(() => Field<InvoiceStatisticsResult?>(page, "result") is not null && !(bool)Property(Field<object>(page, "Status"), "IsBusy")!, failure);
+                    return page;
+                }
+                // "Theo thời gian": every month of this year opens exactly the invoices its cell monthCounts, in the order staff's scope.
+                {
+                    await Call(main, "NavigateAsync", "reports", null);
+                    var reports = (Control)Property(main, "CurrentPage")!;
+                    await Until(() => Property(reports, "Current") is Control c && Field<InvoiceStatisticsResult?>(c, "result") is not null && !(bool)Property(Field<object>(c, "Status"), "IsBusy")!, "The time tab did not load for order staff.");
+                    var timePanel = (Control)Property(reports, "Current")!; await Foreground(main); await Capture(main, "reports-17-time-staff");
+                    var line = ((IEnumerable)Property(timePanel, "Lines")!).Cast<object>().First(); var id = (string)P(line, "Id")!;
+                    var monthCounts = (decimal[])P(line, "Quantity")!; var monthAmounts = (decimal[])P(line, "Amount")!; var opened = 0; var wrong = new List<object>();
+                    for (var i = 0; i < monthCounts.Length; i++)
+                    {
+                        if (monthCounts[i] == 0) continue;
+                        timePanel.GetType().GetMethod("Drill", Instance)!.Invoke(timePanel, [id, i]);
+                        await Until(() => Property(main, "CurrentPage")?.GetType().Name == "InvoicesView", "A month did not open its invoices.");
+                        var query = Field<InvoiceQuery>(Property(main, "CurrentPage")!, "query");
+                        var list = await other.PostAsync<InvoiceListResult>("api/admin/invoices/search", query with { Lifecycle = "issued", Page = 1, PageSize = 100 });
+                        if (list.MatchedCount != monthCounts[i] || decimal.Parse(list.MatchedTotalVnd, NumberStyles.Number, CultureInfo.InvariantCulture) != monthAmounts[i]) wrong.Add(new { i, count = monthCounts[i], amount = monthAmounts[i], list.MatchedCount, list.MatchedTotalVnd });
+                        opened++;
+                        await Call(main, "NavigateAsync", "reports", null); reports = (Control)Property(main, "CurrentPage")!;
+                        await Until(() => Property(reports, "Current") is Control c && Field<InvoiceStatisticsResult?>(c, "result") is not null && !(bool)Property(Field<object>(c, "Status"), "IsBusy")!, "The time tab did not reload.");
+                        timePanel = (Control)Property(reports, "Current")!;
+                    }
+                    Check("reports-17-time-months-open-what-they-count", opened > 0 && wrong.Count == 0, new { opened, wrong });
+                }
+                var stats = await Custom("Statistics did not load for order staff.");
                 var hint = Field<Label>(stats, "drillHint");
                 Check("reports-17-drill-hint-says-scope", hint.Text.Contains("tôi phụ trách", StringComparison.Ordinal), new { hint.Text });
                 var result = Field<InvoiceStatisticsResult>(stats, "result"); var binding = Field<BindingSource>(stats, "binding");
@@ -183,9 +212,7 @@ internal sealed partial class Harness
                     var list = await other.PostAsync<InvoiceListResult>("api/admin/invoices/search", query with { Lifecycle = "issued", Page = 1, PageSize = 100 });
                     var total = decimal.Parse(list.MatchedTotalVnd, NumberStyles.Number, CultureInfo.InvariantCulture); var expected = decimal.Parse(row.TotalVnd, NumberStyles.Number, CultureInfo.InvariantCulture);
                     if (list.MatchedCount != row.InvoiceCount || total != expected) mismatches.Add(new { row.Period, row.InvoiceCount, row.TotalVnd, list.MatchedCount, list.MatchedTotalVnd });
-                    await Call(main, "NavigateAsync", "reports", null);
-                    stats = (Control)Property(main, "CurrentPage")!;
-                    await Until(() => Field<InvoiceStatisticsResult?>(stats, "result") is not null && !(bool)Property(Field<object>(stats, "Status"), "IsBusy")!, "Statistics did not reload.");
+                    stats = await Custom("Statistics did not reload.");
                     binding = Field<BindingSource>(stats, "binding");
                 }
                 Check("reports-17-staff-periods-open-what-they-count", periods.Count > 0 && mismatches.Count == 0, new { periods = periods.Count, mismatches });

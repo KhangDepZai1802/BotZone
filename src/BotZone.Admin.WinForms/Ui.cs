@@ -67,6 +67,8 @@ internal abstract class PageView(ApiClient api) : UserControl
     private CancellationTokenSource? pending;
     private long generation;
     internal bool HasLoaded { get; private set; }
+    /// <summary>For a page whose data is read by a page inside it (a tab): the page counts as loaded once that one has.</summary>
+    protected void MarkLoaded() => HasLoaded = true;
     internal string StatusMessage => Status.Text;
     internal bool HasLoadError => Status.ForeColor == Ui.Danger;
     public virtual Task RefreshAsync() => Task.CompletedTask;

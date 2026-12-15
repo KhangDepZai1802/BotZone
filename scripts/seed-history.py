@@ -239,8 +239,29 @@ class History:
             for i in range(0, len(data), 400):
                 values = ',\n'.join('(' + ','.join(self.lit(v) for v in row) + ')' for row in data[i:i + 400])
                 out.append(f'INSERT INTO "{table}" ({",".join(chr(34) + c + chr(34) for c in cols)}) VALUES\n{values}{conflict};')
+        out.extend(self.finish())
         out.append('COMMIT;')
         return '\n'.join(out) + '\n'
+
+    @staticmethod
+    def finish():
+        """After the history is in: the fixture orders take numbers of the app's form after that day's orders, and their parcels
+        GHN numbers. Issued invoices and credit notes keep their numbers and the staff names they were issued with: the database
+        guards them, so staff names stay as they are everywhere else too."""
+        out = []
+        out.append("""CREATE TEMP TABLE fixture_numbers ON COMMIT DROP AS
+  SELECT o.id, o.order_no AS old_no,
+         'BZ' || to_char(o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYMMDD') || '-' ||
+         lpad((coalesce((SELECT max(substring(x.order_no from 10)::int) FROM orders x
+                         WHERE x.order_no LIKE 'BZ' || to_char(o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYMMDD') || '-%'), 0)
+               + row_number() OVER (PARTITION BY to_char(o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYMMDD') ORDER BY o.created_at, o.order_no))::text, 3, '0') AS new_no
+  FROM orders o WHERE o.order_no LIKE 'DEMO-%';""")
+        out.append("UPDATE orders o SET order_no = m.new_no FROM fixture_numbers m WHERE m.id = o.id;")
+        out.append("""UPDATE audit_events a SET after_data = replace(a.after_data::text, '"' || m.old_no || '"', '"' || m.new_no || '"')::jsonb
+  FROM fixture_numbers m WHERE a.after_data::text LIKE '%"' || m.old_no || '"%';""")
+        out.append("""UPDATE shipments s SET tracking_no = 'GHN' || replace(replace(o.order_no, 'BZ', ''), '-', '') || substr(s.id::text, 1, 2)
+  FROM orders o WHERE o.id = s.order_id AND s.tracking_no LIKE 'DEMO-%';""")
+        return out
 
     def tidy(self):
         """Make what was already there read like a running shop: no "demo" or "mô phỏng" on goods, suppliers or deliveries."""

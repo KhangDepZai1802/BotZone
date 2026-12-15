@@ -21,7 +21,7 @@ internal sealed partial class Harness
         // Server truth: one entry per product with its values per period, ranked the way the page promises.
         async Task<(List<(string Id, decimal[] Q, decimal[] A)> Lines, InvoiceStatisticsResult Raw)> Server(ApiClient api, string grain, string metric, int forYear)
         {
-            var raw = await api.PostAsync<InvoiceStatisticsResult>("api/admin/reports/invoices", new ReportRequest { GroupBy = "product", ProductLevel = "model", Granularity = grain, Metric = metric, Query = new InvoiceQuery { FromInclusive = $"{(grain == "year" ? forYear - 2 : forYear)}-01-01", ToExclusive = $"{forYear + 1}-01-01" } });
+            var raw = await api.PostAsync<InvoiceStatisticsResult>("api/admin/reports/invoices", new ReportRequest { GroupBy = "product", ProductLevel = "model", Granularity = grain, Metric = metric, Query = new InvoiceQuery { FromInclusive = $"{(grain == "year" ? forYear - 3 : forYear)}-01-01", ToExclusive = $"{forYear + 1}-01-01" } });
             var periods = raw.Rows.Select(x => x.Period).Distinct().Order(StringComparer.Ordinal).ToList();
             var lines = raw.Rows.Where(x => x.DimensionId is not null).GroupBy(x => x.DimensionId!).Select(g => (Id: g.Key, Q: periods.Select(p => (decimal)g.Where(x => x.Period == p).Sum(x => x.Quantity)).ToArray(), A: periods.Select(p => g.Where(x => x.Period == p).Sum(x => Money(x.TotalVnd))).ToArray()))
                 .Where(x => x.Q.Any(v => v != 0) || x.A.Any(v => v != 0)).ToList();
@@ -35,9 +35,9 @@ internal sealed partial class Harness
             await Call(main, "NavigateAsync", "reports", null);
             var report = (Control)Property(main, "CurrentPage")!;
             var views = Field<TabControl>(report, "views"); views.SelectedIndex = 2;
-            await Until(() => Field<object?>(report, "products") is Control panel && (bool)Property(panel, "HasLoaded")! && !(bool)Property(Field<object>(panel, "Status"), "IsBusy")!, "The product tab did not load for " + role + ".");
+            await Until(() => Property(report, "Products") is Control panel && (bool)Property(panel, "HasLoaded")! && !(bool)Property(Field<object>(panel, "Status"), "IsBusy")!, "The product tab did not load for " + role + ".");
             await Settle();
-            return Field<Control>(report, "products");
+            return (Control)Property(report, "Products")!;
         }
         async Task Choose(Control panel, string tabs, string key)
         {
@@ -63,7 +63,7 @@ internal sealed partial class Harness
             Check(label + "-rows-match-server", shown.Select(Id).SequenceEqual(want) && wrong.Count == 0, new { shown = shown.Count, want = want.Count, wrong });
             var periods = raw.Rows.Select(x => x.Period).Distinct().Count();
             var table = Field<DataGridView>(panel, "table");
-            Check(label + "-one-column-per-period", table.Columns.Cast<DataGridViewColumn>().Count(c => c.Name.StartsWith('p')) == periods && periods == (grain == "month" ? 12 : grain == "quarter" ? 4 : 3), new { periods });
+            Check(label + "-one-column-per-period", table.Columns.Cast<DataGridViewColumn>().Count(c => c.Name.StartsWith('p')) == periods && periods == (grain == "month" ? 12 : grain == "quarter" ? 4 : 4), new { periods });
             var footers = Footers(panel); var all = server.Sum(x => money ? x.A.Sum() : x.Q.Sum()); var top = want.Sum(id => money ? byId[id].A.Sum() : byId[id].Q.Sum());
             var footerTotals = footers.Select(f => (decimal)Property(f, "Total")!).ToList();
             Check(label + "-totals", server.Count == 0 ? footers.Count == 0 : count < server.Count ? footerTotals.SequenceEqual([top, all]) : footerTotals.SequenceEqual([all]), new { footerTotals, top, all });

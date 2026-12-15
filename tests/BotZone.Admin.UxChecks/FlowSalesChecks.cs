@@ -368,8 +368,10 @@ internal sealed partial class Harness
             // ADM-17-U-001: order staff's invoice statistics count this invoice and equal the same read.
             await Run("ADM-17-U-001", async () =>
             {
-                var page = await Navigate(staffMain, "reports");
-                await Wait(() => Field<InvoiceStatisticsResult?>(page, "result") is not null && !(bool)Property(Field<object>(page, "Status"), "IsBusy")!, "Statistics did not load.");
+                // The first tab is the store over time; it reads the statistics for this year and the one before.
+                var reports = await Navigate(staffMain, "reports");
+                await Wait(() => Property(reports, "Current") is Control current && Field<InvoiceStatisticsResult?>(current, "result") is not null && !(bool)Property(Field<object>(current, "Status"), "IsBusy")!, "Statistics did not load.");
+                var page = (Control)Property(reports, "Current")!;
                 var result = Field<InvoiceStatisticsResult>(page, "result");
                 var request = Field<object>(page, "loadedRequest");
                 var again = await orderApi.PostAsync<InvoiceStatisticsResult>("api/admin/reports/invoices", request);

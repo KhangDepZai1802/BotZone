@@ -11,8 +11,8 @@ internal sealed class ReportsView : PageView
     private readonly ComboBox metric=Ui.Combo(new("issued","Giá trị hóa đơn"),new("adjustments","Điều chỉnh giảm"),new("net","Sau điều chỉnh"),new("receipts","Tiền đã thu"),new("refunds","Tiền đã hoàn"));
     private readonly ComboBox productLevel=Ui.Combo(new("model","Mẫu sản phẩm"),new("sku","Mã phiên bản"));
     private readonly ComboBox dimension=Ui.Combo(new Choice("","Tất cả đối tượng"));
-    private readonly DateTimePicker from=new BzDateTimePicker(){Format=DateTimePickerFormat.Custom,CustomFormat="dd/MM/yyyy",Value=new DateTime(2024,1,1),Width=180};
-    private readonly DateTimePicker to=new BzDateTimePicker(){Format=DateTimePickerFormat.Custom,CustomFormat="dd/MM/yyyy",Value=new DateTime(2026,12,31),Width=180};
+    private readonly DateTimePicker from=new BzDateTimePicker(){Format=DateTimePickerFormat.Custom,CustomFormat="dd/MM/yyyy",Value=new DateTime(2023,1,1),Width=180};
+    private readonly DateTimePicker to=new BzDateTimePicker(){Format=DateTimePickerFormat.Custom,CustomFormat="dd/MM/yyyy",Value=DateTime.UtcNow.AddHours(7).Date,Width=180};
     private readonly DataGridView grid=Ui.Grid();
     private readonly BindingSource binding=new();
     private readonly Label total=Ui.Label("—");
@@ -30,9 +30,12 @@ internal sealed class ReportsView : PageView
     private CancellationTokenSource? dimensionsCancellation;
     private bool dimensionsLoaded;
     private HashSet<string>? selectedColumns;
-    private ProductStatsPanel? products;
-    private bool focusingProduct;
-    internal ProductStatsPanel? Products=>products;
+    // Tabs 0–2 are the statistics pages (over time, by staff, by product); tab 3 is the free report with its own dates and metrics.
+    private readonly ProductStatsPanel?[] stats=new ProductStatsPanel?[3];
+    private bool focusingProduct,quiet;
+    internal ProductStatsPanel? Products=>stats[2];
+    internal ProductStatsPanel? Current=>views.SelectedIndex is >=0 and <=2?stats[views.SelectedIndex]:null;
+    private const int Custom=3;
 
     public ReportsView(ApiClient api,Action<InvoiceQuery> drillDown):base(api)
     {
@@ -47,23 +50,25 @@ internal sealed class ReportsView : PageView
         };
         var apply=Ui.Button("&Áp dụng",async(_,_)=>await RefreshAsync());export=Ui.Button("&Xuất báo cáo",async(_,_)=>await ExportAsync(),true);export.Enabled=false;
         advanced=Ui.Button("Lọc tập hóa đơn",async(_,_)=>await AdvancedAsync());
-        granularity.Width=140;metric.Width=240;productLevel.Width=150;dimension.Width=260;
+        granularity.Width=140;metric.Width=240;grouping.Width=210;productLevel.Width=150;dimension.Width=260;
         var productField=Ui.Field("Cấp sản phẩm",productLevel);var dimensionField=Ui.Field("Đối tượng",dimension);productField.Visible=dimensionField.Visible=false;
         var extra=Ui.Bar(Ui.Field("Nhóm kỳ",granularity),productField,dimensionField,advanced);extra.Visible=false;extra.BackColor=Color.White;extra.Padding=new Padding(12,4,12,8);
         Button? more=null;more=Ui.Button("Thêm bộ lọc",(_,_)=>{extra.Visible=!extra.Visible;more!.Text=extra.Visible?"Thu gọn bộ lọc":"Thêm bộ lọc";Ui.Pulse(extra);});
         apply.Anchor=more.Anchor=advanced.Anchor=AnchorStyles.Left|AnchorStyles.Bottom;
-        var filters=Ui.Bar(Ui.Field("Từ ngày",from),Ui.Field("Đến ngày",to),Ui.Field("Chỉ tiêu",metric),apply,more);filters.BackColor=Color.White;filters.Padding=new Padding(12,8,12,4);
+        var filters=Ui.Bar(Ui.Field("Nhóm theo",grouping),Ui.Field("Từ ngày",from),Ui.Field("Đến ngày",to),Ui.Field("Chỉ tiêu",metric),apply,more);filters.BackColor=Color.White;filters.Padding=new Padding(12,8,12,4);
         total.Font=new Font("Segoe UI",16,FontStyle.Bold);total.ForeColor=Ui.Primary;total.Padding=new Padding(12);total.Margin=new Padding(0,8,0,8);
         var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(12),AutoScroll=true};panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));for(var i=0;i<3;i++)panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));panel.Controls.Add(filters,0,0);panel.Controls.Add(extra,0,1);var lineMode=(BzButton)Ui.Button("Đường",(_,_)=>{chart.Kind=InsightKind.Line;showChart.Checked=true;});var barMode=(BzButton)Ui.Button("Thanh",(_,_)=>{chart.Kind=InsightKind.Bars;showChart.Checked=true;});var tableMode=(BzButton)Ui.Button("Bảng",(_,_)=>showChart.Checked=false);
         lineMode.Name="chartLine";barMode.Name="chartBars";tableMode.Name="chartTable";lineMode.AccessibleName="Biểu đồ đường";barMode.AccessibleName="Biểu đồ thanh";tableMode.AccessibleName="Bảng số liệu";
-        void MarkMode(){lineMode.Primary=showChart.Checked&&chart.Kind==InsightKind.Line;barMode.Primary=showChart.Checked&&chart.Kind==InsightKind.Bars;tableMode.Primary=!showChart.Checked;lineMode.Enabled=views.SelectedIndex<=0;}
+        void MarkMode(){lineMode.Primary=showChart.Checked&&chart.Kind==InsightKind.Line;barMode.Primary=showChart.Checked&&chart.Kind==InsightKind.Bars;tableMode.Primary=!showChart.Checked;lineMode.Enabled=Ui.Selected(grouping)=="period";}
         foreach(var button in new[]{lineMode,barMode,tableMode})button.Click+=(_,_)=>MarkMode();showChart.CheckedChanged+=(_,_)=>MarkMode();views.SelectedIndexChanged+=(_,_)=>MarkMode();MarkMode();
         var modes=Ui.Bar(total,lineMode,barMode,tableMode,drillHint);panel.Controls.Add(modes,0,2);
         grid.Visible=false;var dataHost=new Panel{Dock=DockStyle.Fill,MinimumSize=new Size(0,300)};dataHost.Controls.Add(grid);dataHost.Controls.Add(chart);panel.Controls.Add(dataHost,0,3);panel.Controls.Add(Status,0,4);
-        var actions=Ui.MenuButton("Thao tác",("Mở hóa đơn nguồn",Drill),("Cột hiển thị",async()=>{if(views.SelectedIndex==2){Ui.ShowInformation(FindForm(),"Cột hiển thị","Bảng xếp hạng sản phẩm luôn hiện đủ các kỳ và cột Tổng.");return;}if(await FinancePanels.ChooseColumnsAsync(FindForm()!,grid,"Cột báo cáo",result?.GroupBy=="period"?["Period","TotalVnd"]:["Period","TotalVnd","DimensionName"],result?.GroupBy=="period"?["DimensionName"]:[])){selectedColumns=grid.Columns.Cast<DataGridViewColumn>().Where(c=>c.Visible).Select(c=>c.Name).ToHashSet();ConfigureColumns();}}),("Thông tin báo cáo",ShowReportInfo));
-        foreach(var title in new[]{"Theo thời gian","Theo nhân viên","Theo sản phẩm"})views.TabPages.Add(new TabPage(title));views.TabPages[0].Controls.Add(panel);
+        var actions=Ui.MenuButton("Thao tác",("Mở hóa đơn nguồn",Drill),("Cột hiển thị",async()=>{if(views.SelectedIndex<Custom){Ui.ShowInformation(FindForm(),"Cột hiển thị","Bảng thống kê luôn hiện đủ các kỳ và cột Tổng. Chọn tab Tùy chỉnh để tự chọn cột.");return;}if(await FinancePanels.ChooseColumnsAsync(FindForm()!,grid,"Cột báo cáo",result?.GroupBy=="period"?["Period","TotalVnd"]:["Period","TotalVnd","DimensionName"],result?.GroupBy=="period"?["DimensionName"]:[])){selectedColumns=grid.Columns.Cast<DataGridViewColumn>().Where(c=>c.Visible).Select(c=>c.Name).ToHashSet();ConfigureColumns();}}),("Thông tin báo cáo",ShowReportInfo));
+        foreach(var title in new[]{"Theo thời gian","Theo nhân viên","Theo sản phẩm","Tùy chỉnh"})views.TabPages.Add(new TabPage(title));views.TabPages[Custom].Controls.Add(panel);
         var layout=new Panel{Dock=DockStyle.Fill};layout.Controls.Add(views);layout.Controls.Add(Ui.PageHeader("Thống kê hóa đơn",api.Actor?.Role=="order_staff"?"Dữ liệu của tôi":"",export,actions));Controls.Add(layout);
-        views.SelectedIndexChanged+=async(_,_)=>{if(views.SelectedTab is null)return;if(views.SelectedIndex==2){if(!focusingProduct)await ShowProductsAsync();return;}views.SelectedTab.Controls.Add(panel);grouping.SelectedIndex=views.SelectedIndex;chart.Kind=views.SelectedIndex==0?InsightKind.Line:InsightKind.Bars;showChart.Checked=true;extra.Visible=views.SelectedIndex!=0;productField.Visible=views.SelectedIndex==2;dimensionField.Visible=views.SelectedIndex!=0;MarkMode();await LoadDimensionsAsync();if(!IsDisposed)await RefreshAsync();};
+        views.SelectedIndexChanged+=async(_,_)=>{if(views.SelectedTab is null||quiet)return;if(views.SelectedIndex<Custom){if(!focusingProduct)await ShowStatsAsync(views.SelectedIndex);return;}export.Enabled=result is not null;if(result is null)await RefreshAsync();};
+        // The free report groups by time, staff or product as chosen; the line chart is for time only.
+        grouping.SelectedIndexChanged+=async(_,_)=>{var g=Ui.Selected(grouping);chart.Kind=g=="period"?InsightKind.Line:InsightKind.Bars;showChart.Checked=true;productField.Visible=g=="product";dimensionField.Visible=g!="period";if(g!="period"&&!extra.Visible){extra.Visible=true;more.Text="Thu gọn bộ lọc";}MarkMode();if(quiet)return;await LoadDimensionsAsync();if(!IsDisposed)await RefreshAsync();};
         productLevel.SelectedIndexChanged+=async(_,_)=>{await LoadDimensionsAsync();if(!IsDisposed)Status.Text="Đã đổi cấp sản phẩm. Chọn Áp dụng để cập nhật.";};
         showChart.CheckedChanged+=(_,_)=>{chart.Visible=showChart.Checked;grid.Visible=!showChart.Checked;if(showChart.Checked){chart.SelectRow(binding.Position);chart.BringToFront();}Ui.Pulse(dataHost);};
         chart.RowSelected+=index=>{if(index>=0&&index<binding.Count)binding.Position=index;};chart.RowActivated+=Drill;
@@ -82,27 +87,30 @@ internal sealed class ReportsView : PageView
             column.FillWeight=column.Name switch{"DimensionName"=>40,"Period"=>25,"TotalVnd"=>30,_=>15};column.DefaultCellStyle.Alignment=column.Name.EndsWith("Vnd")?DataGridViewContentAlignment.MiddleRight:column.Name is "InvoiceCount" or "Quantity"?DataGridViewContentAlignment.MiddleCenter:DataGridViewContentAlignment.MiddleLeft;
         }
     }
-    // "Theo sản phẩm" has its own page: rankings by period with a grouped chart, on the same statistics read.
-    private async Task ShowProductsAsync()
+    // Each statistics tab is its own page on the same statistics read: over time, by staff and by product.
+    private ProductStatsPanel Stats(int index)
     {
-        products??=new ProductStatsPanel(Api,drillDown);if(products.Parent!=views.TabPages[2])views.TabPages[2].Controls.Add(products);export.Enabled=true;await products.RefreshAsync();
+        if(stats[index] is {} made)return made;
+        made=new ProductStatsPanel(Api,drillDown,(StatsSubject)index);views.TabPages[index].Controls.Add(made);stats[index]=made;return made;
     }
+    private async Task ShowStatsAsync(int index){var page=Stats(index);export.Enabled=true;await page.RefreshAsync();if(page.HasLoaded&&!IsDisposed)MarkLoaded();}
     internal async Task ShowProductAsync(string productId,int year)
     {
-        products??=new ProductStatsPanel(Api,drillDown);if(products.Parent!=views.TabPages[2])views.TabPages[2].Controls.Add(products);export.Enabled=true;
+        var page=Stats(2);export.Enabled=true;
         focusingProduct=true;try{views.SelectedIndex=2;}finally{focusingProduct=false;}
-        await products.FocusProductAsync(productId,year);
+        await page.FocusProductAsync(productId,year);if(page.HasLoaded&&!IsDisposed)MarkLoaded();
     }
+    /// <summary>Opened from another page with its own dates and metric: those go to the free report.</summary>
     internal async Task ShowPeriodAsync(DateTime first,DateTime last,string chosen)
     {
-        if(views.SelectedIndex==2)views.SelectedIndex=0;
+        quiet=true;try{views.SelectedIndex=Custom;}finally{quiet=false;}
         from.Value=first;to.Value=last;for(var i=0;i<metric.Items.Count;i++)if(metric.Items[i] is Choice c&&c.Value==chosen){metric.SelectedIndex=i;break;}
         await RefreshAsync();
     }
     private ReportRequest Request()=>new(){Query=new InvoiceQuery{FromInclusive=from.Value.Date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),ToExclusive=to.Value.Date.AddDays(1).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),Filter=filter},GroupBy=Ui.Selected(grouping),Granularity=Ui.Selected(granularity),Metric=Ui.Selected(metric),DimensionId=string.IsNullOrEmpty(Ui.Selected(dimension))?null:Ui.Selected(dimension),ProductLevel=Ui.Selected(productLevel)};
     public override async Task RefreshAsync()
     {
-        if(views.SelectedIndex==2){await ShowProductsAsync();return;}
+        if(views.SelectedIndex<Custom){await ShowStatsAsync(Math.Max(0,views.SelectedIndex));return;}
         Deactivate();if(!dimensionsLoaded){await LoadDimensionsAsync();if(IsDisposed||Parent is null)return;}
         if(from.Value.Date>to.Value.Date){Status.Text="Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.";Status.ForeColor=Ui.Danger;to.Focus();return;}
         var request=Request();var label=(metric.SelectedItem as Choice)?.Label??request.Metric;
@@ -122,18 +130,18 @@ internal sealed class ReportsView : PageView
     }
     private void ShowReportInfo()
     {
-        if(views.SelectedIndex==2){products?.ShowInfo();return;}
+        if(views.SelectedIndex<Custom){Current?.ShowInfo();return;}
         if(loadedRequest is not {} request||result is null)return;
         Ui.ShowInformation(FindForm(),"Thông tin báo cáo",$"{MetricDefinition(request.Metric)}.\n\nKỳ: {request.Query.FromInclusive} → trước {request.Query.ToExclusive} (giờ Việt Nam).\n{FilterDialog.Describe(request.Query.Filter)}.\n\n{result.Rows.Count} dòng · Dữ liệu đọc lúc {Ui.VietDate(result.ReadAt)}.\nSố dư mua hàng là nguồn thanh toán; các cột kiểm tra tiền thu có trong Cột hiển thị.");
     }
     private async Task ExportAsync()
     {
-        if(views.SelectedIndex==2&&products is not null){await products.ExportAsync(export);return;}
+        if(views.SelectedIndex<Custom){if(Current is {} page)await page.ExportAsync(export);return;}
         if(loadedRequest is not {} r||result is null)return;using var busy=Ui.Busy(export,"Đang xuất…");await ExportFlow.RunAsync(FindForm()!,Api,new ExportRequest{Kind="report",Formats=["xlsx","pdf"],Query=r.Query,GroupBy=r.GroupBy,Granularity=r.Granularity,Metric=r.Metric,DimensionId=r.DimensionId,ProductLevel=r.ProductLevel},$"{r.Query.FromInclusive} → trước {r.Query.ToExclusive} · Tổng đang xem {Ui.Money(result.TotalVnd)}.");
     }
     private void Drill()
     {
-        if(views.SelectedIndex==2){products?.OpenSelected();return;}
+        if(views.SelectedIndex<Custom){Current?.OpenSelected();return;}
         if(binding.Current is not InvoiceStatisticDto row||result is null)return;
         if(result.Metric!="issued"){Status.Text="Mở hóa đơn nguồn áp dụng cho chỉ tiêu giá trị phát hành.";return;}
         if(result.GroupBy=="product"&&loadedProductLevel=="sku"){Status.Text="Chọn cấp Mẫu sản phẩm trong Thêm bộ lọc để mở tập hóa đơn nguồn.";return;}

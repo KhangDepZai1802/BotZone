@@ -4,6 +4,13 @@ Mỗi session cập nhật file này trước khi kết thúc. Session sau đọ
 
 ## Trạng thái (cập nhật 16/12/2026)
 
+- **Ngoài đợt, 16/12/2026 (đêm): D151–D154 (lịch sử cửa hàng từ 2023, thống kê làm lại).** Khang cần shop trông thật để chấm đồ án ngày 16/12.
+  - DB thật `botzone` đã nạp lịch sử 1/1/2023 → 16/12/2026 bằng `scripts/seed-history.py` (~3.780 đơn, ~2.880 khách, 58 trả hàng; mật khẩu khách `BotZoneDemo!2026`, email `…@botzone.local`). Backup trước khi nạp: `backups/botzone-20261216-014546-07857e19`; trước bước đổi số đơn mẫu: `backups/botzone-20261216-pre-finish`. DB thử `botzone_history_trial`, `botzone_history_trial2` giữ lại (không xóa). Đơn thử của Khang ngày 18/11 (`BZ-20261118…`) không đụng tới.
+  - Hóa đơn và chứng từ giảm đã phát hành bị trigger khóa (`ISSUED_INVOICE_IMMUTABLE`, `ISSUED_CREDIT_NOTE_IMMUTABLE`): số `G01…G08`, `CN01/CN02`, `BZ-HD-0000000x` (app) và `BZ-HD-yyyy-nnnnn`, `BZ-GG-yyyy-nnnn` (lịch sử) cùng tồn tại; tên nhân viên trên hóa đơn là ảnh chụp lúc lập, nên tên "Nhân viên 01…" giữ nguyên ở mọi nơi. Không tắt trigger.
+  - Admin: chi tiết đơn ghi đủ mã/tổng/giờ (D151); Thống kê hóa đơn có 4 tab: Theo thời gian (năm này cạnh năm trước), Theo nhân viên, Theo sản phẩm, Tùy chỉnh (báo cáo linh hoạt cũ) (D153); tab sản phẩm cuộn tới biểu đồ, báo cáo tồn đếm lô còn hàng (D154). Lớp chung `ProductStatsPanel` + `StatsSubject`.
+  - Test: `--product-stats` 111/111, `--flows-sales` 16/16, `--reports` 90/90 (thêm `reports-17-time-months-open-what-they-count`). UxChecks `--snap` (DrawToBitmap, không cần idle): `BOTZONE_SNAP="reports:0,reports:2:month,record:orders:<id>"`.
+  - Còn mở: mốc "Duyệt đơn" trên chi tiết đơn không có giờ (API không trả thời điểm duyệt); `src/lib/payment-account.ts` vẫn là số tài khoản giữ chỗ.
+
 - **Ngoài đợt, 16/12/2026: D144–D150 (chủ cửa hàng làm trọn đơn, duyệt nhanh thật, checkout mới).** Khang yêu cầu sửa thẳng, không hỏi lại.
   - Server: `handoff` và `inspect_failed_shipment` cho O và K (D144). Đặt hàng không cần xác minh email (D148). Mã đơn `BZ{yyMMdd}-{số thứ tự trong ngày}` (D149). Báo giá trả danh sách ưu đãi (`offers`: đủ điều kiện hay lý do `scope`/`min`/`used`/`exhausted`, số tiền giảm, sản phẩm được giảm) và tự chọn ưu đãi tốt nhất khi `autoPromotion`; `usePoints`/`useCredit` để server tự tính mức tối đa. Bỏ chữ "demo/mô phỏng" ở thanh toán, hoàn tiền, hóa đơn.
   - Web: khách chọn ưu đãi trong danh sách (không gõ mã), hai công tắc điểm thưởng và số dư, "Xem lại đơn hàng" mở hóa đơn nháp cả trang rồi mới đặt, trang đơn có khung thanh toán (thẻ Visa có kiểm số thẻ, MoMo, chuyển khoản có nút chép). Thông tin tài khoản nhận chuyển khoản trong `src/lib/payment-account.ts` là giá trị mẫu, Khang phải thay bằng tài khoản thật. Thẻ `4000000000000002` luôn bị từ chối.

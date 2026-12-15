@@ -192,7 +192,7 @@ internal sealed partial class Harness:Form
                 }
                 if(key=="landing"){var block=((System.Collections.IEnumerable)Property(page!,"Draft")!).Cast<object>().FirstOrDefault(s=>Property(s,"Type") is "collection");if(block is not null)page!.GetType().GetMethod("SelectSection",Instance)!.Invoke(page,[(string)Property(block,"Id")!]);await Settle();await Capture(main,"landing-collection-live");}
             }
-            await Call(main,"NavigateAsync","reports",null);var report=Property(main,"CurrentPage")!;var metric=Field<ComboBox>(report,"metric");metric.Focus();metric.DroppedDown=true;await Settle();await Capture(main,"reports-dropdown-live",true);metric.DroppedDown=false;
+            await Call(main,"NavigateAsync","reports",null);var report=Property(main,"CurrentPage")!;Field<TabControl>(report,"views").SelectedIndex=3;await Settle();var metric=Field<ComboBox>(report,"metric");metric.Focus();metric.DroppedDown=true;await Settle();await Capture(main,"reports-dropdown-live",true);metric.DroppedDown=false;
             if(!Program.Targeted)
             {
             var date=Field<DateTimePicker>(report,"from");date.Focus();await Settle();await Capture(main,"reports-date-focused-live");

@@ -159,18 +159,20 @@ internal sealed class StockBoard : ReportBoard
         grid.AddColumn("available", "Có thể bán", 11, 100, true); grid.AddColumn("reserved", "Đang giữ", 10, 80, true); grid.AddColumn("quarantine", "Chờ kiểm tra", 11, 92, true); grid.AddColumn("value", "Giá trị tồn", 14, 120, true);
         Controls.AddRange([summary, filter, listCard]);
     }
-    /// <summary>One line per SKU: lots of one SKU add up; two variants with the same product name stay apart.</summary>
+    /// <summary>One line per SKU: lots of one SKU add up; two variants with the same product name stay apart.
+    /// A lot counts while it still holds stock: years of sold-out receipts are history, not stock.</summary>
     internal static List<StockLine> Group(IEnumerable<JsonElement> rows) => rows.GroupBy(x => Ui.Text(x, "sku")).Select(g =>
     {
         var name = g.Select(x => Ui.Text(x, "product_name")).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? "";
-        return new StockLine(g.Key, name.Length == 0 ? "Chưa có tên sản phẩm" : name, g.Sum(x => Kit.Int(x, "available")), g.Sum(x => Kit.Int(x, "reserved")), g.Sum(x => Kit.Int(x, "quarantine")), g.Count(), g.Sum(x => Number(x, "stock_value_vnd")));
+        return new StockLine(g.Key, name.Length == 0 ? "Chưa có tên sản phẩm" : name, g.Sum(x => Kit.Int(x, "available")), g.Sum(x => Kit.Int(x, "reserved")), g.Sum(x => Kit.Int(x, "quarantine")), g.Count(Holds), g.Sum(x => Number(x, "stock_value_vnd")));
     }).OrderBy(x => x.Name, StringComparer.Create(ProductLook.Vi, true)).ThenBy(x => x.Sku, StringComparer.Ordinal).ToList();
+    internal static bool Holds(JsonElement lot) => Kit.Int(lot, "available") + Kit.Int(lot, "reserved") + Kit.Int(lot, "quarantine") > 0;
     internal override void Show(ReportData data)
     {
         owner = data.Owner; lines = Group(data.Rows);
         var available = lines.Sum(x => x.Available); var reserved = lines.Sum(x => x.Reserved); var quarantine = lines.Sum(x => x.Quarantine);
         totals.Set(("Có thể bán", available, Kit.Available), ("Đang giữ cho đơn", reserved, Kit.Held), ("Chờ kiểm tra", quarantine, Kit.Check));
-        summary.Note = $"{lines.Count} mã · {data.Rows.Count} lô";
+        summary.Note = $"{lines.Count} mã · {data.Rows.Count(Holds)} lô còn hàng";
         if (owner) summary.SetPill("Giá trị tồn " + Short(lines.Sum(x => x.Value)), Tone.Neutral); else summary.SetPill("", Tone.Neutral);
         grid.Columns["value"]!.Visible = owner;
         filter.SetCount("all", lines.Count); filter.SetCount("out", lines.Count(x => x.Available == 0)); filter.SetCount("check", lines.Count(x => x.Quarantine > 0));
@@ -182,7 +184,7 @@ internal sealed class StockBoard : ReportBoard
         var shown = lines.Where(keep).ToList();
         var scale = Math.Max(1, lines.Select(x => x.Available + x.Reserved + x.Quarantine).DefaultIfEmpty(0).Max());
         grid.Fill(shown.Select(x => new KitRow(x.Sku, x,
-            new KitCell(x.Name, x.Sku + (x.Lots > 1 ? $" · {x.Lots} lô" : " · 1 lô"), Bold: true),
+            new KitCell(x.Name, x.Sku + (x.Lots > 0 ? $" · {x.Lots} lô" : " · hết hàng"), Bold: true),
             new KitCell(x.Available == 0 ? "Hết hàng có thể bán" : $"{Kit.N(x.Available)} có thể bán", x.Reserved + x.Quarantine > 0 ? $"giữ {Kit.N(x.Reserved)} · chờ kiểm {Kit.N(x.Quarantine)}" : "", Color: x.Available == 0 ? Ui.Danger : null, Order: x.Available, Bar: new KitBar(scale, (x.Available, Kit.Available), (x.Reserved, Kit.Held), (x.Quarantine, Kit.Check))),
             new KitCell(Kit.N(x.Available), Order: x.Available, Bold: true, Color: x.Available == 0 ? Ui.Danger : null), new KitCell(Kit.N(x.Reserved), Order: x.Reserved, Color: x.Reserved == 0 ? Ui.Muted : null),
             new KitCell(Kit.N(x.Quarantine), Order: x.Quarantine, Color: x.Quarantine == 0 ? Ui.Muted : Kit.Check), new KitCell(owner ? Money(x.Value) : "", Order: x.Value))).ToList());

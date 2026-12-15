@@ -49,9 +49,16 @@ internal sealed partial class Harness
                 using var bitmap = new Bitmap(main.Width, main.Height);
                 main.DrawToBitmap(bitmap, new Rectangle(Point.Empty, main.Size));
                 bitmap.Save(Path.Combine(Program.Output, "snap-" + (parts[0] == "record" ? "record-" + parts[1] : step.Replace(':', '-')) + ".png"), ImageFormat.Png);
+                // A statistics tab taller than the window is also saved scrolled to its end.
+                if (Property(main, "CurrentPage") is Control shown && shown.Controls.Cast<Control>().SelectMany(Descend).OfType<ScrollableControl>().FirstOrDefault(c => c.Name.EndsWith("Stats") && c.Visible && c.VerticalScroll.Visible) is { } tall)
+                {
+                    tall.AutoScrollPosition = new Point(0, tall.AutoScrollMinSize.Height); await Task.Delay(300);
+                    using (var low = new Bitmap(main.Width, main.Height)) { main.DrawToBitmap(low, new Rectangle(Point.Empty, main.Size)); low.Save(Path.Combine(Program.Output, "snap-" + step.Replace(':', '-') + "-end.png"), ImageFormat.Png); }
+                    tall.AutoScrollPosition = Point.Empty;
+                }
                 Check("snap-" + step, true);
             }
-            catch (Exception ex) { Check("snap-" + step, false, ex.Message); }
+            catch (Exception ex) { Check("snap-" + step, false, ex.ToString()); }
         }
         static IEnumerable<Control> Descend(Control c) => new[] { c }.Concat(c.Controls.Cast<Control>().SelectMany(Descend));
     }
