@@ -37,7 +37,7 @@ internal sealed class ReportsView : PageView
     public ReportsView(ApiClient api,Action<InvoiceQuery> drillDown):base(api)
     {
         this.drillDown=drillDown;Dock=DockStyle.Fill;
-        foreach(var col in new[]{("Period","Kỳ"),("DimensionName","Đối tượng"),("InvoiceCount","Số hóa đơn"),("Quantity","Số lượng hàng"),("TotalVnd","Giá trị"),("CashDemoVnd","Tiền mô phỏng"),("StoreCreditVnd","Số dư mua hàng")})Ui.Column(grid,col.Item1,col.Item2,col.Item1=="DimensionName"?220:150);
+        foreach(var col in new[]{("Period","Kỳ"),("DimensionName","Đối tượng"),("InvoiceCount","Số hóa đơn"),("Quantity","Số lượng hàng"),("TotalVnd","Giá trị"),("CashDemoVnd","Tiền đã thu"),("StoreCreditVnd","Số dư mua hàng")})Ui.Column(grid,col.Item1,col.Item2,col.Item1=="DimensionName"?220:150);
         grid.DataSource=binding;grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill;
         grid.CellFormatting+=(_,e)=>
         {
@@ -149,7 +149,7 @@ internal sealed class ReportsView : PageView
     protected override void Dispose(bool disposing){if(disposing){var active=dimensionsCancellation;dimensionsCancellation=null;active?.Cancel();active?.Dispose();grouping.Dispose();showChart.Dispose();binding.Dispose();}base.Dispose(disposing);}
     // Says on the page, before anyone tries, whether a figure opens its invoices and with which scope.
     private string DrillHint(InvoiceStatisticsResult data)=>data.Metric!="issued"?"Mở hóa đơn nguồn chỉ có ở chỉ tiêu Giá trị hóa đơn: chỉ tiêu này tính theo ngày chứng từ giảm hoặc ngày giao dịch.":data.GroupBy=="product"&&loadedProductLevel=="sku"?"Chọn cấp Mẫu sản phẩm để mở hóa đơn nguồn.":"Bấm đúp một kỳ để mở hóa đơn của kỳ đó"+(Api.Actor?.Role=="order_staff"?" · chỉ hóa đơn do tôi phụ trách":"")+".";
-    private static string MetricDefinition(string metric)=>metric switch{"adjustments"=>"Điều chỉnh giảm theo ngày chứng từ giảm, không viết lại kỳ phát hành gốc","net"=>"Ròng phát sinh kỳ = phát hành trong kỳ trừ điều chỉnh trong kỳ; có thể âm","receipts"=>"Tiền đã thu theo giao dịch hoàn tất; tách tiền mô phỏng và số dư mua hàng","refunds"=>"Tiền đã hoàn theo giao dịch hoàn tất, khác chứng từ điều chỉnh",_=>"Giá trị hóa đơn phát hành theo ngày hóa đơn; sản phẩm tính riêng giá trị dòng"};
+    private static string MetricDefinition(string metric)=>metric switch{"adjustments"=>"Điều chỉnh giảm theo ngày chứng từ giảm, không viết lại kỳ phát hành gốc","net"=>"Ròng phát sinh kỳ = phát hành trong kỳ trừ điều chỉnh trong kỳ; có thể âm","receipts"=>"Tiền đã thu theo giao dịch hoàn tất; tách tiền khách trả và số dư mua hàng","refunds"=>"Tiền đã hoàn theo giao dịch hoàn tất, khác chứng từ điều chỉnh",_=>"Giá trị hóa đơn phát hành theo ngày hóa đơn; sản phẩm tính riêng giá trị dòng"};
 }
 
 internal sealed class ReportBars : InsightChart

@@ -82,7 +82,7 @@ test.describe('X02 Chuyển khoản trả muộn → đối soát', () => {
     expect((await adminRows(await as('order'), 'orders', statusQuery('reconciliation'))).some(x => x.id === s.orderId)).toBe(false);
     // Written in the same transaction as the refund (not through the outbox).
     const n = (await c.actor.get('/api/account')).notifications.find((x: any) => x.entity_id === s.orderId && x.type === 'refund');
-    expect(n?.message).toContain('original demo payment source');
+    expect(n?.message).toContain('original payment source');
   });
 
   test('[X02-006] bấm hoàn lần nữa: không có tiền để hoàn, không phát sinh lần hoàn mới, đơn vẫn đã hủy', async ({ as }) => {
@@ -101,7 +101,7 @@ test.describe('X02 Chuyển khoản trả muộn → đối soát', () => {
     const main = page.locator('main');
     await expect(main).toContainText('Đã hủy');
     await expect(main).toContainText('Đơn đã hủy nên sẽ không được giao.');
-    await expect(page.locator('.summary-line').filter({ hasText: 'Đã hoàn demo' })).toContainText(vnd(s.amount));
+    await expect(page.locator('.summary-line').filter({ hasText: 'Đã hoàn tiền' })).toContainText(vnd(s.amount));
     for (const stale of ['Chờ đối soát', 'Đơn đang được chuẩn bị', 'Hóa đơn sẽ có tại đây']) await expect(main).not.toContainText(stale);
   });
 });

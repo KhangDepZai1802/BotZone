@@ -1,11 +1,12 @@
 // X07 O tạo ưu đãi → khách dùng khi checkout — see cases/cross/X07-uu-dai-checkout.md
-// O tạo mã giảm 100.000 ₫ cho một sản phẩm riêng, chỉ 1 lượt → D, C đọc được → khách nhập mã trên web (/en, chữ thường)
+// O tạo mã giảm 100.000 ₫ cho một sản phẩm riêng, chỉ 1 lượt → D, C đọc được → web tự áp ưu đãi cho khách (/en, D150)
 // → đơn giữ lượt → khách khác bị báo hết lượt → đơn hoàn tất thì lượt thành "đã dùng". Own product, code and customers.
 import { randomUUID } from 'node:crypto';
 import { test, expect, goto, signIn } from '../fixtures/test';
 import { type Actor } from '../fixtures/api';
 import { newCustomer, adminRows, ADDRESS, seedBrowserCart, confirmAndHandoff, deliver, quote, type Customer } from '../fixtures/data';
 import { sellable, type Sellable } from '../fixtures/aftersales';
+import { amountOf, noOffer, offerCard, pickOffer, placeFromReview, priced, reviewOrder, summaryBox } from '../fixtures/checkout';
 
 test.describe.configure({ mode: 'serial' });
 let c: Customer, other: Customer;
@@ -20,12 +21,8 @@ async function promoRow(a: Actor) {
   expect(rows, 'promotion ' + code).toHaveLength(1);
   return rows[0];
 }
-const summary = (page: any) => page.getByRole('complementary', { name: 'Order summary' });
+const summary = summaryBox;
 const digits = (t: string | null) => BigInt((t ?? '').replace(/\D/g, '') || '0');
-async function applyCode(page: any, value: string) {
-  await page.getByLabel('Promotion code', { exact: true }).fill(value);
-  await page.getByRole('button', { name: 'Apply and recalculate', exact: true }).click();
-}
 
 test.describe('X07 Ưu đãi → checkout', () => {
   test('[X07-001] O tạo mã 100.000 ₫ cho một sản phẩm, đơn từ 500.000 ₫, 1 lượt; D và C đọc được; K không đọc', async ({ as }) => {
@@ -40,37 +37,38 @@ test.describe('X07 Ưu đãi → checkout', () => {
     expect((await (await as('warehouse')).raw('GET', '/api/admin/data/promotions?pageSize=1')).status).toBe(403);
   });
 
-  test('[X07-002] khách nhập mã chữ thường trên trang thanh toán: "Promotion confirmed", giảm 100.000 ₫, tổng 920.000 ₫; đặt đơn qua giao diện thì lượt bị giữ', async ({ page, context, as }) => {
+  test('[X07-002] khách không nhập mã: chọn ưu đãi trong danh sách, giảm 100.000 ₫, tổng 920.000 ₫, sản phẩm ghi "Saves"; đặt đơn qua giao diện thì lượt bị giữ', async ({ page, context, as }) => {
     await signIn(context, c.email, c.password);
     await seedBrowserCart(page, [{ variantId: p.variantId, quantity: 1 }]);
     await goto(page, '/en/checkout');
-    await expect(summary(page).locator('.summary-total')).toBeVisible();
-    expect(digits(await summary(page).locator('.summary-total').textContent())).toBe(1_020_000n);
-    await applyCode(page, code.toLowerCase());
-    await expect(page.getByText('Promotion confirmed', { exact: true })).toBeVisible();
-    await expect(summary(page).locator('.summary-line').filter({ hasText: 'Discounts & points' })).toContainText('100,000');
+    // Other specs run promotions for every product at the same time, so this one is picked by name rather than trusted
+    // to be the best; it covers this product, so it is offered.
+    await pickOffer(page, code);
+    await expect(await offerCard(page, code)).toContainText('Covers your whole bag');
+    await expect(amountOf(summary(page), 'Voucher')).toContainText('100,000');
     expect(digits(await summary(page).locator('.summary-total').textContent())).toBe(920_000n);
+    await expect(page.locator('.cart-line').first()).toContainText('Saves');
     for (const [label, value] of [['Recipient', ADDRESS.recipient], ['Phone number', ADDRESS.phone], ['Province / City', ADDRESS.province], ['Ward', ADDRESS.ward], ['Street address', ADDRESS.addressLine]] as const)
       await page.getByLabel(label, { exact: true }).fill(value);
-    await page.getByRole('button', { name: 'Review order', exact: true }).click();
+    await reviewOrder(page);
     const placed = page.waitForResponse((r: any) => r.url().endsWith('/api/commands') && r.request().postDataJSON()?.command === 'place_order');
-    await page.getByRole('button', { name: 'Confirm order', exact: true }).click();
+    s.orderId = await placeFromReview(page);
     const body = (await placed).request().postDataJSON();
     expect(body.input.promotionCode).toBe(code);
-    await page.waitForURL(/\/en\/orders\/[0-9a-f-]+$/);
-    s.orderId = page.url().split('/').at(-1)!;
     expect(await promoRow(await as('owner'))).toMatchObject({ used_count: 0, held_count: 1 });
   });
 
-  test('[X07-003] khách khác dùng cùng mã khi lượt đang bị giữ: web báo hết lượt, giá không giảm', async ({ page, context }) => {
+  test('[X07-003] khách khác khi lượt đang bị giữ: ưu đãi hiện "đã hết lượt", không chọn được, giá không giảm', async ({ page, context }) => {
     const q = await other.actor.raw('POST', '/api/quote', { items: [{ variantId: p.variantId, quantity: 1, care: false }], points: 0, creditVnd: '0', promotionCode: code });
     expect(q.status, JSON.stringify(q.body)).toBe(409);
     await signIn(context, other.email, other.password);
     await seedBrowserCart(page, [{ variantId: p.variantId, quantity: 1 }]);
     await goto(page, '/en/checkout');
-    await applyCode(page, code);
-    await expect(page.getByText('This promotion has reached its redemption limit.')).toBeVisible();
-    await expect(page.getByText('Promotion confirmed', { exact: true })).toHaveCount(0);
+    await noOffer(page);
+    const offer = await offerCard(page, code);
+    await expect(offer.locator('input')).toBeDisabled();
+    await expect(offer).toContainText('This offer has run out');
+    expect(digits(await summary(page).locator('.summary-total').textContent())).toBe(1_020_000n);
   });
 
   test('[X07-004] đơn có mã được duyệt, giao, thu COD 920.000 ₫: lượt chuyển sang "đã dùng"; mã vẫn hết lượt, khách khác mua không mã thì giá đủ', async ({ as }) => {

@@ -107,6 +107,8 @@ internal class Card : Panel
     internal void SetPill(string text, Tone kind = Tone.Accent) { pill = text; tone = kind; AccessibleDescription = text; Invalidate(); }
     internal T SetBody<T>(T control) where T : Control { body = control; Controls.Add(control); PerformLayout(); return control; }
     internal void SetAction(Button button) { action = button; button.Margin = Padding.Empty; Controls.Add(button); button.BringToFront(); PerformLayout(); }
+    /// <summary>Takes the header button away again (disposing it), for cards whose action depends on the record shown.</summary>
+    internal void ClearAction() { if (action is null) return; Controls.Remove(action); action.Dispose(); action = null; PerformLayout(); Invalidate(); }
     private int HeaderHeight => title.Length == 0 ? 0 : this.S(48);
     protected override void OnLayout(LayoutEventArgs e)
     {
@@ -382,6 +384,10 @@ internal sealed class KitGrid : DataGridView
     internal bool IsFilling => filling;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool Flush { get; set; } // text lines up with the surrounding panel
+    /// <summary>A list only read, never acted on: no hover, no current row, no focus stop, so nothing on it looks clickable.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool Passive { get => passive; set { passive = value; TabStop = !value; } }
+    private bool passive;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal int LogicalRowHeight { get => rowHeight; set { rowHeight = value; RowTemplate.Height = this.S(value); } }
     internal KitGrid(string name, string label, bool headers = true, bool openOnClick = false, int height = 56)
@@ -447,9 +453,9 @@ internal sealed class KitGrid : DataGridView
     protected override void OnCurrentCellChanged(EventArgs e) { base.OnCurrentCellChanged(e); if (filling || IsDisposed || Disposing) return; if (SelectedKey == selected) return; selected = SelectedKey; RowSelected?.Invoke(SelectedSource); }
     protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Enter && SelectedSource is { } item) { e.Handled = e.SuppressKeyPress = true; RowOpened?.Invoke(item); return; } base.OnKeyDown(e); }
     protected override bool ProcessDialogKey(Keys keyData) { if (keyData == Keys.Enter && SelectedSource is { } item) { RowOpened?.Invoke(item); return true; } return base.ProcessDialogKey(keyData); }
-    protected override void OnCellClick(DataGridViewCellEventArgs e) { base.OnCellClick(e); if (oneClick && e.RowIndex >= 0 && Rows[e.RowIndex].Tag is KitRow row) RowOpened?.Invoke(row.Source); }
+    protected override void OnCellClick(DataGridViewCellEventArgs e) { base.OnCellClick(e); if (oneClick && !passive && e.RowIndex >= 0 && Rows[e.RowIndex].Tag is KitRow row) RowOpened?.Invoke(row.Source); }
     protected override void OnCellDoubleClick(DataGridViewCellEventArgs e) { base.OnCellDoubleClick(e); if (!oneClick && e.RowIndex >= 0 && Rows[e.RowIndex].Tag is KitRow row) RowOpened?.Invoke(row.Source); }
-    protected override void OnCellMouseEnter(DataGridViewCellEventArgs e) { base.OnCellMouseEnter(e); if (e.RowIndex == hoverRow) return; var old = hoverRow; hoverRow = e.RowIndex; if (old >= 0 && old < Rows.Count) InvalidateRow(old); if (hoverRow >= 0) InvalidateRow(hoverRow); Cursor = oneClick && hoverRow >= 0 ? Cursors.Hand : Cursors.Default; }
+    protected override void OnCellMouseEnter(DataGridViewCellEventArgs e) { base.OnCellMouseEnter(e); if (passive || e.RowIndex == hoverRow) return; var old = hoverRow; hoverRow = e.RowIndex; if (old >= 0 && old < Rows.Count) InvalidateRow(old); if (hoverRow >= 0) InvalidateRow(hoverRow); Cursor = oneClick && hoverRow >= 0 ? Cursors.Hand : Cursors.Default; }
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); var old = hoverRow; hoverRow = -1; if (old >= 0 && old < Rows.Count) InvalidateRow(old); }
     protected override void OnCellToolTipTextNeeded(DataGridViewCellToolTipTextNeededEventArgs e) { base.OnCellToolTipTextNeeded(e); if (e.RowIndex >= 0 && e.ColumnIndex >= 0 && Rows[e.RowIndex].Cells[e.ColumnIndex].Value is KitCell cell && cell.Pill is null) e.ToolTipText = cell.Sub.Length > 0 ? cell.Main + "\n" + cell.Sub : cell.Main; }
     protected override void OnCellPainting(DataGridViewCellPaintingEventArgs e)
@@ -468,7 +474,7 @@ internal sealed class KitGrid : DataGridView
         }
         if (e.ColumnIndex < 0 || e.Value is not KitCell cell) return;
         // oneClick lists are links: the current row is marked only while the list has keyboard focus.
-        var current = (e.State & DataGridViewElementStates.Selected) != 0 && (!oneClick || Focused); var bounds = e.CellBounds;
+        var current = !passive && (e.State & DataGridViewElementStates.Selected) != 0 && (!oneClick || Focused); var bounds = e.CellBounds;
         using (var fill = new SolidBrush(current ? Ui.Soft : e.RowIndex == hoverRow ? Ui.Paper : Ui.Surface)) g.FillRectangle(fill, bounds);
         using (var line = new Pen(Ui.Line)) if (e.RowIndex < Rows.Count - 1 || ColumnHeadersVisible) g.DrawLine(line, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
         var leading = e.ColumnIndex == FirstColumn; var trailing = e.ColumnIndex == LastColumn; if (leading && current && !oneClick) { using var marker = new SolidBrush(Ui.Primary); g.FillRectangle(marker, bounds.Left, bounds.Top, this.S(3), bounds.Height - 1); }

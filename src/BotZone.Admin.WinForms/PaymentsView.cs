@@ -42,33 +42,7 @@ internal sealed record PaymentAttempt(string Id, string OrderNo, string OrderId,
     internal string AmountText => Kit.N(Amount) + " ₫";
 }
 
-/// <summary>Fixed reminder in the page header that nothing here moves real money.</summary>
-internal sealed class DemoBadge : Control
-{
-    private readonly string whole;
-    internal DemoBadge(string text)
-    {
-        Name = "demoBadge"; Text = whole = text; AccessibleName = text; AccessibleRole = AccessibleRole.StaticText; TabStop = false; BackColor = Ui.Paper;
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-    }
-    /// <summary>On a narrow page the badge says only "Mô phỏng", so a long page title keeps its words; it is still read in full.</summary>
-    internal void SetBrief(bool brief) => Text = brief ? whole.Split(" · ")[0] : whole;
-    public override Size GetPreferredSize(Size proposedSize) => new(TextRenderer.MeasureText(Text, Kit.SmallStrong, Size.Empty, TextFormatFlags.NoPrefix).Width + this.S(40), this.S(32));
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics; g.Clear(BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var path = FieldPaint.Shape(new Rectangle(0, 0, Width - 1, Height - 1), this.S(8)))
-        {
-            using var fill = new SolidBrush(Kit.Back(Tone.Warn)); g.FillPath(fill, path);
-            using var edge = new Pen(Motion.Blend(Kit.Back(Tone.Warn), Ui.Warning, .3)); g.DrawPath(edge, path);
-        }
-        var dot = this.S(8);
-        using (var mark = new SolidBrush(Ui.Warning)) g.FillEllipse(mark, this.S(13), (Height - dot) / 2, dot, dot);
-        Kit.Draw(g, Text, Kit.SmallStrong, new Rectangle(this.S(28), 0, Width - this.S(34), Height), Ui.Warning);
-    }
-}
-
-// Thanh toán & đối soát: every simulated payment attempt in queues by what can be done with it. A result can be
+// Thanh toán & đối soát: every payment attempt in queues by what can be done with it. A result can be
 // recorded only where the server will accept it, and the page says why before anyone presses when it will not.
 //
 // Reconciliation is work by the day (D44): under the groups, a calendar of the last fourteen days says how many items of
@@ -88,7 +62,6 @@ internal sealed class PaymentsView : WorkspacePage
     private readonly Card listCard = new() { Name = "paymentList" };
     private readonly SearchField search = new("paymentSearch", "Tìm mã đơn, khách, số tiền");
     private readonly FixedHost searchHost;
-    private readonly DemoBadge badge;
     private bool narrowHeader;
     private readonly KitGrid list = new("paymentAttempts", "Lần thanh toán");
     private readonly EmptyPanel empty = new("paymentEmpty");
@@ -100,7 +73,7 @@ internal sealed class PaymentsView : WorkspacePage
     private readonly CountFigures pFigures = new() { Name = "paymentFigures" };
     private readonly KitGrid pHistory = new("paymentHistory", "Các lần thanh toán của đơn", headers: false, openOnClick: true, height: 44) { Flush = true };
     private readonly Panel decision = new() { Name = "paymentDecision", BackColor = Ui.Surface };
-    private readonly Label scenarioTitle = Kit.Text("Kết quả mô phỏng nhận được", Kit.SmallStrong, Ui.Muted);
+    private readonly Label scenarioTitle = Kit.Text("Kết quả thanh toán", Kit.SmallStrong, Ui.Muted);
     private SegmentTabs scenarios = new();
     private string scenarioMethod = "";
     private readonly Button record, showOrder, refunds;
@@ -134,8 +107,7 @@ internal sealed class PaymentsView : WorkspacePage
         this.navigate = navigate;
         this.openOrder = openOrder;
         this.openRefund = openRefund;
-        Subtitle = "Ghi kết quả mô phỏng cho khoản đang chờ. Số tiền lấy đúng theo yêu cầu thanh toán, không nhập tay.";
-        badge = AddAction(new DemoBadge("Mô phỏng · không thu tiền thật"));
+        Subtitle = "Ghi nhận tiền về cho khoản đang chờ. Số tiền lấy đúng theo yêu cầu thanh toán, không nhập tay.";
         searchHost = AddAction(new FixedHost(search, 290, 38, share: .22f) { Name = "paymentSearchHost" });
         AddAction(QuietRefresh(async (_, _) => await RefreshAsync()));
         foreach (var (key, title, _) in Queues) steps.Add(key, title).Spoken = title;
@@ -192,7 +164,7 @@ internal sealed class PaymentsView : WorkspacePage
     };
     private static string Unstarted(PaymentAttempt p) => p.Earlier > 0 ? "Thu lại" : "Chưa tạo lần thu";
     private static string MethodLong(string method) => method == "cod" ? "COD, thu tiền khi giao" : MethodLabel(method);
-    private static string Tender(string kind) => kind switch { "cash_demo" => "Tiền mô phỏng", "store_credit" => "Số dư thu cũ", _ => kind };
+    private static string Tender(string kind) => kind switch { "cash_demo" => "Tiền đã thu", "store_credit" => "Số dư thu cũ", _ => kind };
     private static (string Key, string Label)[] ScenarioSet(string method) => method switch
     {
         "cod" => [("success", "Đã thu tiền"), ("failed", "Không thu được")],
@@ -247,12 +219,11 @@ internal sealed class PaymentsView : WorkspacePage
         var gap = this.S(Compact ? 8 : 12);
         stacked = this.Logical(area.Width) < 860;
         var side = this.S(this.Logical(area.Width) < 1100 ? 390 : 460);
-        // The page title is long: on a narrow page the badge says only "Mô phỏng" and the search gives way, so the title keeps
+        // The page title is long: on a narrow page the search gives way, so the title keeps
         // its words. The header is laid out before this, so a change lays the page out once more.
         if (narrowHeader != stacked)
         {
             narrowHeader = stacked;
-            badge.SetBrief(stacked);
             searchHost.GiveWay(stacked ? .13f : .22f, 130);
             if (IsHandleCreated) BeginInvoke(Rearrange);
         }
@@ -359,7 +330,7 @@ internal sealed class PaymentsView : WorkspacePage
         if (scenarioMethod == method) { scenarios.Select("success", false); return; }
         scenarioMethod = method;
         var old = scenarios;
-        scenarios = new SegmentTabs { Name = "paymentScenarios", BackColor = Ui.Surface, AccessibleName = "Kết quả mô phỏng nhận được" };
+        scenarios = new SegmentTabs { Name = "paymentScenarios", BackColor = Ui.Surface, AccessibleName = "Kết quả thanh toán" };
         foreach (var (key, label) in ScenarioSet(method)) scenarios.Add(key, label);
         scenarios.Changed += _ => Evaluate();
         decision.Controls.Remove(old);

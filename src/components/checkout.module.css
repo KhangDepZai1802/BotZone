@@ -1,0 +1,132 @@
+/* Checkout choices: vouchers, benefits, payment method, the draft invoice and the order's payment step. */
+.section { border: 1px solid var(--border); border-radius: 22px; padding: 26px; background: #fff; }
+.section > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
+.section > header h2 { font-size: 21px; letter-spacing: -.025em; margin: 0; }
+.section > header p { margin: 6px 0 0; color: var(--muted-foreground); font-size: 14px; line-height: 1.6; }
+.sectionNote { color: var(--muted-foreground); font-size: 13px; line-height: 1.6; margin: 14px 0 0; }
+
+/* Vouchers ---------------------------------------------------------------- */
+.offers { display: grid; gap: 10px; }
+.offer { position: relative; display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: stretch; border: 1px solid var(--border); border-radius: 16px; background: #fff; cursor: pointer; transition: border-color var(--motion-fast, 150ms), box-shadow var(--motion-fast, 150ms); }
+.offer:hover { border-color: #b9b9be; }
+.offer:has(input:checked) { border-color: var(--burgundy); box-shadow: 0 0 0 1px var(--burgundy); }
+.offer:has(input:focus-visible) { outline: 2px solid var(--burgundy); outline-offset: 3px; }
+.offer input { position: absolute; opacity: 0; pointer-events: none; }
+.offerOff { cursor: default; background: #fafafa; }
+.offerOff:hover { border-color: var(--border); }
+.ticket { display: grid; place-items: center; align-content: center; gap: 2px; border-radius: 15px 0 0 15px; background: var(--burgundy); color: #fff; font-weight: 750; font-size: 19px; letter-spacing: -.02em; border-right: 2px dashed #ffffff8c; padding: 12px 6px; text-align: center; }
+.ticket small { font-size: 10px; font-weight: 600; letter-spacing: .06em; opacity: .85; }
+.offerOff .ticket { background: #c7c7cc; }
+.offerBody { padding: 13px 16px; min-width: 0; }
+.offerBody strong { display: block; font-size: 15px; }
+.offerBody span { display: block; color: var(--muted-foreground); font-size: 13px; margin-top: 3px; line-height: 1.5; overflow-wrap: anywhere; }
+.offerSide { display: grid; align-content: center; justify-items: end; gap: 6px; padding: 12px 16px 12px 0; text-align: right; font-size: 13px; }
+.saving { color: var(--success); font-weight: 750; font-size: 15px; white-space: nowrap; }
+.why { color: var(--muted-foreground); max-width: 190px; line-height: 1.45; }
+.radio { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid #a9a9ae; display: grid; place-items: center; }
+.offer:has(input:checked) .radio, .method:has(input:checked) .radio { border-color: var(--burgundy); }
+.offer:has(input:checked) .radio::after, .method:has(input:checked) .radio::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--burgundy); }
+.noOffer { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px; cursor: pointer; font-size: 14px; }
+.noOffer:has(input:checked) { border-color: var(--burgundy); box-shadow: 0 0 0 1px var(--burgundy); }
+.noOffer:has(input:focus-visible) { outline: 2px solid var(--burgundy); outline-offset: 3px; }
+.noOffer input { position: absolute; opacity: 0; pointer-events: none; }
+.empty { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: 16px; background: var(--muted); color: #44444a; font-size: 14px; line-height: 1.6; }
+.empty svg { flex: 0 0 auto; margin-top: 2px; color: var(--muted-foreground); }
+.empty strong { display: block; color: var(--foreground); }
+.applied { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px; border-radius: 999px; background: #e8f2ec; color: var(--success); font-size: 12.5px; font-weight: 650; }
+.notApplied { display: inline-flex; margin-top: 8px; padding: 4px 10px; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: 12.5px; }
+.swap { color: var(--muted-foreground); font-size: 13px; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: #fdf6e7; }
+
+/* Points and store credit ------------------------------------------------- */
+.benefits { display: grid; gap: 10px; }
+.benefit { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px; cursor: pointer; }
+.benefit[aria-disabled="true"] { cursor: default; background: #fafafa; }
+.benefitIcon { width: 40px; height: 40px; border-radius: 12px; background: var(--muted); display: grid; place-items: center; color: var(--burgundy); }
+.benefit strong { display: block; font-size: 15px; }
+.benefit span { display: block; color: var(--muted-foreground); font-size: 13px; margin-top: 2px; line-height: 1.5; }
+.switch { appearance: none; width: 44px; height: 26px; border-radius: 999px; background: #d4d4d8; position: relative; cursor: pointer; transition: background var(--motion-fast, 150ms); margin: 0; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0003; transition: transform var(--motion-fast, 150ms); }
+.switch:checked { background: var(--burgundy); }
+.switch:checked::after { transform: translateX(18px); }
+.switch:disabled { opacity: .45; cursor: default; }
+.switch:focus-visible { outline: 2px solid var(--burgundy); outline-offset: 3px; }
+
+/* Payment method ---------------------------------------------------------- */
+.methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.method { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) 20px; gap: 12px; align-items: start; padding: 16px; border: 1px solid var(--border); border-radius: 16px; cursor: pointer; }
+.method:hover { border-color: #b9b9be; }
+.method:has(input:checked) { border-color: var(--burgundy); box-shadow: 0 0 0 1px var(--burgundy); }
+.method:has(input:focus-visible) { outline: 2px solid var(--burgundy); outline-offset: 3px; }
+.method input { position: absolute; opacity: 0; pointer-events: none; }
+.method strong { display: block; font-size: 15px; }
+.method span { display: block; color: var(--muted-foreground); font-size: 13px; line-height: 1.5; margin-top: 3px; }
+
+/* Draft invoice (review) -------------------------------------------------- */
+.review { max-width: 980px; margin-inline: auto; }
+.draft { border: 1px solid var(--border); border-radius: 22px; background: #fff; padding: 36px; box-shadow: 0 12px 48px #17171908; }
+.draftHead { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; padding-bottom: 22px; border-bottom: 2px solid var(--foreground); }
+.draftHead h2 { margin: 0; font-size: 26px; letter-spacing: -.03em; }
+.draftHead p { margin: 6px 0 0; color: var(--muted-foreground); font-size: 14px; }
+.stamp { align-self: flex-start; padding: 6px 14px; border: 1.5px solid var(--burgundy); border-radius: 999px; color: var(--burgundy); font-size: 12px; font-weight: 750; letter-spacing: .08em; }
+.parties { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding: 22px 0; border-bottom: 1px solid var(--border); }
+.parties h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; color: var(--muted-foreground); font-weight: 700; }
+.parties p { margin: 0; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+.lines { width: 100%; border-collapse: collapse; margin: 8px 0 0; font-size: 14px; }
+.lines th { text-align: left; font-size: 12px; letter-spacing: .06em; color: var(--muted-foreground); font-weight: 700; padding: 14px 8px 10px; border-bottom: 1px solid var(--border); }
+.lines td { padding: 14px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.lines th:not(:first-child), .lines td:not(:first-child) { text-align: right; white-space: nowrap; }
+.lines td small { display: block; color: var(--muted-foreground); font-size: 12.5px; margin-top: 3px; white-space: normal; }
+.lineSaving { color: var(--success); }
+.totals { margin-left: auto; width: min(100%, 380px); padding-top: 18px; display: grid; gap: 10px; font-size: 15px; }
+.totals > div { display: flex; justify-content: space-between; gap: 16px; }
+.totals > div > :last-child { text-align: right; white-space: nowrap; }
+.totals .grand { font-size: 21px; font-weight: 750; padding-top: 12px; border-top: 1px solid var(--border); }
+.totals .due { font-size: 17px; font-weight: 750; color: var(--burgundy); }
+.reviewActions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+.reviewActions > p { flex: 1 1 260px; margin: 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.6; align-self: center; }
+.reviewActions > div { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* Paying an order --------------------------------------------------------- */
+.pay { border: 1px solid var(--burgundy); border-radius: 22px; padding: 26px; background: #fff; box-shadow: 0 0 0 4px #6b263d0f; }
+.pay > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.pay > header h2 { margin: 0; font-size: 21px; letter-spacing: -.025em; }
+.pay > header p { margin: 6px 0 0; color: var(--muted-foreground); font-size: 14px; }
+.amount { font-size: 26px; font-weight: 780; letter-spacing: -.03em; }
+.deadline { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #fdf6e7; color: #7a5a12; font-size: 13px; font-weight: 600; }
+.card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.card > :first-child, .card > :nth-child(2) { grid-column: 1 / -1; }
+.cardBrand { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 13px; margin: 2px 0 14px; }
+.transfer { display: grid; gap: 0; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+.transfer > div { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 15px; }
+.transfer > div:last-child { border-bottom: 0; }
+.transfer dt { color: var(--muted-foreground); font-size: 13px; }
+.transfer dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.copy { border: 0; background: none; color: var(--burgundy); display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 13px; cursor: pointer; padding: 6px 8px; border-radius: 8px; }
+.copy:hover { background: var(--muted); }
+.copy:focus-visible { outline: 2px solid var(--burgundy); outline-offset: 2px; }
+.wallet { display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 16px; background: #fbf0f5; }
+.walletMark { width: 52px; height: 52px; border-radius: 14px; background: #a50064; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 13px; flex: 0 0 auto; }
+.wallet p { margin: 0; font-size: 14px; line-height: 1.6; }
+.payActions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; align-items: center; }
+.payActions p { margin: 0; color: var(--muted-foreground); font-size: 13px; }
+.declined { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #fbeced; color: var(--danger); font-size: 14px; }
+
+@media (max-width: 720px) {
+  .methods, .parties, .card { grid-template-columns: minmax(0, 1fr); }
+  .draft { padding: 22px 16px; }
+  .section, .pay { padding: 20px 16px; border-radius: 18px; }
+  .offer { grid-template-columns: 70px minmax(0, 1fr); }
+  .offerSide { grid-column: 2; justify-items: start; text-align: left; padding: 0 16px 12px; }
+  .transfer > div { grid-template-columns: minmax(0, 1fr) auto; }
+  .transfer dt { grid-column: 1 / -1; }
+  .lines th:nth-child(3), .lines td:nth-child(3) { display: none; }
+}
+
+/* The totals of the draft invoice read as one block, not as separate rows. */
+.totals { gap: 0; }
+.totals :global(.summary-line) { margin: 0; padding: 7px 0; font-size: 15px; }
+.totals :global(.summary-total) { margin: 8px 0 0; padding-top: 14px; border-top: 1px solid var(--border); font-size: 21px; }
+.reviewActions > p svg { display: inline; vertical-align: -2px; margin-right: 4px; }
+/* The method card styles its text spans as blocks; its radio keeps its own layout so the dot shows. */
+.method .radio { display: grid; margin-top: 0; }
+.radio::after { display: block; }

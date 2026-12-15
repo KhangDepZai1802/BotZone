@@ -77,8 +77,8 @@ internal sealed class RefundsView : WorkspacePage
     private readonly CountFigures pFigures = new() { Name = "refundFigures" };
     private readonly CaseTimeline pHistory = new("refundHistory");
     private readonly Panel decision = new() { Name = "refundDecision", BackColor = Ui.Surface };
-    private readonly Label outcomeTitle = Kit.Text("Kết quả mô phỏng", Kit.SmallStrong, Ui.Muted);
-    private readonly SegmentTabs outcomes = new() { Name = "refundOutcome", BackColor = Ui.Surface, AccessibleName = "Kết quả mô phỏng" };
+    private readonly Label outcomeTitle = Kit.Text("Kết quả hoàn tiền", Kit.SmallStrong, Ui.Muted);
+    private readonly SegmentTabs outcomes = new() { Name = "refundOutcome", BackColor = Ui.Surface, AccessibleName = "Kết quả hoàn tiền" };
     private readonly Button act, openCase, showOrder, showPayment, showInvoice;
     private List<RefundCase> all = [];
     private RefundCase? shown;
@@ -102,7 +102,6 @@ internal sealed class RefundsView : WorkspacePage
         Subtitle = role == "owner"
             ? "Hoàn cho khách phần tiền còn lại của chứng từ giảm hoặc đơn đã hủy. Số tiền và nguồn hoàn do máy chủ tính, không nhập tay."
             : "Xem khoản nào đã hoàn, khoản nào còn chờ để trả lời khách. Chủ cửa hàng thực hiện hoàn tiền.";
-        AddAction(new DemoBadge("Mô phỏng · không chuyển tiền thật"));
         searchHost = AddAction(new FixedHost(search, 290, 38, share: .22f) { Name = "refundSearchHost" });
         AddAction(QuietRefresh(async (_, _) => await RefreshAsync()));
         foreach (var (key, title, _) in Queues) steps.Add(key, title).Spoken = title;
@@ -183,7 +182,7 @@ internal sealed class RefundsView : WorkspacePage
     private static string Split(long total, long credit, string method)
     {
         var cash = total - credit;
-        return string.Join(", ", new[] { cash > 0 ? $"{Money(cash)} tiền mô phỏng ({PaymentsView.MethodLabel(method)})" : "", credit > 0 ? $"{Money(credit)} về số dư mua hàng" : "" }.Where(x => x.Length > 0));
+        return string.Join(", ", new[] { cash > 0 ? $"{Money(cash)} tiền về {PaymentsView.MethodLabel(method)}" : "", credit > 0 ? $"{Money(credit)} về số dư mua hàng" : "" }.Where(x => x.Length > 0));
     }
     // The queue a case waits in, and since when; settled cases by when they settled.
     private static DateTimeOffset? Since(RefundCase c) => c.Queue switch

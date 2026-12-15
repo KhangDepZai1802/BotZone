@@ -4,6 +4,7 @@
 import { test, expect, goto, signIn } from '../fixtures/test';
 import { expectRejected } from '../fixtures/api';
 import { newCustomer, freshCatalogue, ADDRESS, seedBrowserCart, quote, confirmAndHandoff, deliver, type Customer } from '../fixtures/data';
+import { amountOf, digits as amount, noOffer, placeFromReview, priced, reviewOrder, summaryBox } from '../fixtures/checkout';
 import { sellable, tradeRow, quoteItem, creditOf, notices, inspection } from '../fixtures/aftersales';
 
 test.describe.configure({ mode: 'serial' });
@@ -73,32 +74,34 @@ test.describe('X04 Thu cũ → số dư mua hàng', () => {
     await expect(page.locator('.kpi-card').filter({ hasText: 'Số dư mua hàng' })).toContainText('1.500.000');
   });
 
-  test('[X04-004] khách dùng 1.000.000 ₫ số dư khi đặt hàng trên web: còn trả 20.000 ₫; đơn giữ số dư đến khi hoàn tất rồi ghi khoản số dư; số dư còn 500.000 ₫', async ({ page, context }) => {
+  test('[X04-004] khách bật "Use store credit" khi đặt hàng trên web: số dư trả hết 1.020.000 ₫, không còn tiền phải trả; đơn giữ số dư đến khi hoàn tất rồi ghi khoản số dư; số dư còn 480.000 ₫', async ({ page, context }) => {
     const p = await sellable({ label: 'Dùng số dư X04', quantity: 2 });
     await signIn(context, c.email, c.password);
     await seedBrowserCart(page, [{ variantId: p.variantId, quantity: 1 }]);
     await goto(page, '/en/checkout');
-    await page.getByLabel('Store credit to use (VND)', { exact: true }).fill('1000000');
-    await page.getByRole('button', { name: 'Apply and recalculate', exact: true }).click();
-    const summary = page.getByRole('complementary', { name: 'Order summary' });
-    await expect(summary.locator('.summary-line').filter({ hasText: 'Demo payment' })).toContainText('20,000');
-    expect(digits(await summary.locator('.summary-total').textContent())).toBe(1_020_000n);
+    await noOffer(page);
+    await expect(page.getByRole('switch', { name: /Use store credit/ })).toBeEnabled();
+    await page.getByRole('switch', { name: /Use store credit/ }).check();
+    await priced(page);
+    await noOffer(page); // a promotion started by a parallel spec since the first look would apply by itself
+    const summary = summaryBox(page);
+    expect(amount(await summary.locator('.summary-total').textContent())).toBe(1_020_000n);
+    await expect(amountOf(summary, 'Store credit')).toContainText('1,020,000');
+    await expect(amountOf(summary, 'To pay')).toContainText('0');
     for (const [label, value] of [['Recipient', ADDRESS.recipient], ['Phone number', ADDRESS.phone], ['Province / City', ADDRESS.province], ['Ward', ADDRESS.ward], ['Street address', ADDRESS.addressLine]] as const)
       await page.getByLabel(label, { exact: true }).fill(value);
-    await page.getByRole('button', { name: 'Review order', exact: true }).click();
-    await page.getByRole('button', { name: 'Confirm order', exact: true }).click();
-    await page.waitForURL(/\/en\/orders\/[0-9a-f-]+$/);
-    s.orderId = page.url().split('/').at(-1)!;
-    // The credit is held by the pending order: only the other 500.000 ₫ can still be used.
-    await expectRejected(quote(c, [{ variantId: p.variantId, quantity: 1 }], { creditVnd: '600000' }), 409, 'BALANCE_INSUFFICIENT');
-    expect(BigInt((await quote(c, [{ variantId: p.variantId, quantity: 1 }], { creditVnd: '500000' })).creditVnd)).toBe(500_000n);
+    await reviewOrder(page);
+    s.orderId = await placeFromReview(page);
+    // The credit is held by the pending order: only the other 480.000 ₫ can still be used.
+    await expectRejected(quote(c, [{ variantId: p.variantId, quantity: 1 }], { creditVnd: '500000' }), 409, 'BALANCE_INSUFFICIENT');
+    expect(BigInt((await quote(c, [{ variantId: p.variantId, quantity: 1 }], { creditVnd: '480000' })).creditVnd)).toBe(480_000n);
     await confirmAndHandoff(s.orderId);
-    await deliver(s.orderId);
+    await deliver(s.orderId, false); // nothing left to collect on delivery
     const order = await c.actor.get('/api/orders/' + s.orderId);
     expect(order.order.order_status).toBe('completed');
-    expect(order.receipts.map((r: any) => [r.tender_kind, String(r.amount_vnd)]).sort()).toEqual([['cash_demo', '20000'], ['store_credit', '1000000']].sort());
-    expect(await creditOf(c)).toBe(500_000n);
+    expect(order.receipts.map((r: any) => [r.tender_kind, String(r.amount_vnd)])).toEqual([['store_credit', '1020000']]);
+    expect(await creditOf(c)).toBe(480_000n);
     await goto(page, '/en/orders/' + s.orderId);
-    await expect(page.locator('.summary-line').filter({ hasText: 'Store credit used' })).toContainText('1,000,000');
+    await expect(page.locator('.summary-line').filter({ hasText: 'Store credit used' })).toContainText('1,020,000');
   });
 });

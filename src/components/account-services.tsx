@@ -1467,14 +1467,14 @@ export function Policy({ kind }: { kind: string }) {
         [
           "Phạm vi giao hàng",
           "Delivery area",
-          "BotZone giao trong Việt Nam bằng vận đơn mô phỏng. Phí giao 30.000 VND; miễn phí khi giá hàng sau ưu đãi đạt 2.000.000 VND.",
-          "BotZone delivers within Vietnam using simulated shipments. Delivery is 30,000 VND, free when eligible product value after discounts reaches 2,000,000 VND.",
+          "BotZone giao hàng toàn quốc, mỗi đơn có mã vận đơn để theo dõi. Phí giao 30.000 VND; miễn phí khi giá hàng sau ưu đãi đạt 2.000.000 VND.",
+          "BotZone delivers across Vietnam, and every order gets a tracking number. Delivery is 30,000 VND, free when eligible product value after discounts reaches 2,000,000 VND.",
         ],
         [
           "Thanh toán minh bạch",
           "Transparent payments",
-          "Thanh toán khi nhận hàng (COD), chuyển khoản, MoMo và Visa đều là mô phỏng. Không chuyển tiền thật, không nhập số thẻ hoặc CVV. Giao hàng COD thành công và đối soát thu tiền là hai sự kiện riêng.",
-          "COD, bank transfer, MoMo and Visa are simulated. Do not transfer real money or enter card numbers or CVV. Successful delivery and COD collection are separate events.",
+          "Bạn có thể trả tiền khi nhận hàng (COD), chuyển khoản ngân hàng, ví MoMo hoặc thẻ Visa. Đơn trả trước được duyệt ngay khi BotZone nhận được tiền; thông tin thẻ không được lưu tại BotZone.",
+          "Pay on delivery (COD), by bank transfer, MoMo or Visa card. Prepaid orders are confirmed as soon as the money arrives; BotZone never stores card details.",
         ],
         [
           "Giữ hàng",
@@ -1502,8 +1502,8 @@ export function Policy({ kind }: { kind: string }) {
         [
           "Hoàn đúng nguồn",
           "Refund to the original source",
-          "Hoàn theo giá trị thực trả sau mã ưu đãi và điểm. Phần số dư trở về số dư; phần tiền về kênh thanh toán mô phỏng. Điểm không đổi thành tiền. Hoàn phí giao gốc khi toàn đơn được trả hợp lệ; Care chưa sử dụng được hủy và hoàn theo món.",
-          "Refunds use the actual paid value after vouchers and points. Store credit returns to store credit; simulated cash returns to its original channel. Points are not cash. Original shipping is refunded for a full eligible return; unused Care is cancelled and refunded per item.",
+          "Hoàn theo giá trị thực trả sau mã ưu đãi và điểm. Phần số dư trở về số dư; phần tiền về đúng kênh bạn đã thanh toán. Điểm không đổi thành tiền. Hoàn phí giao gốc khi toàn đơn được trả hợp lệ; Care chưa sử dụng được hủy và hoàn theo món.",
+          "Refunds use the actual paid value after vouchers and points. Store credit returns to store credit; money returns to the channel you paid with. Points are not cash. Original shipping is refunded for a full eligible return; unused Care is cancelled and refunded per item.",
         ],
       ],
     },

@@ -17,8 +17,9 @@ public sealed partial class CommandService
   "save_cart" or "place_order" or "save_profile" or "save_address" or "sync_wishlist" or "request_return" or "request_trade_in" or "decide_trade_in" or "request_warranty"=>new[]{"customer"},
   "save_landing" or "publish_landing" or "restore_landing" or "update_translation"=>["content_staff"],
   "preview_landing" or "revoke_landing_preview"=>["owner","content_staff"],
-  "handoff" or "receive_goods" or "request_stock_adjustment" or "inspect_failed_shipment" or "receive_return" or "inspect_return" or "receive_trade_in" or "inspect_trade_in"=>["warehouse_staff"],
-  "create_purchase" or "save_supplier"=>["owner","warehouse_staff"],
+  "receive_goods" or "request_stock_adjustment" or "receive_return" or "inspect_return" or "receive_trade_in" or "inspect_trade_in"=>["warehouse_staff"],
+  // The owner runs a whole order alone when no other staff is on shift: hand over, and inspect a failed parcel (D144).
+  "handoff" or "inspect_failed_shipment" or "create_purchase" or "save_supplier"=>["owner","warehouse_staff"],
   "confirm_order" or "create_invoice_draft" or "shipment_event" or "quote_trade_in"=>["owner","order_staff"],
   "start_payment" or "record_payment" or "cancel_order"=>["customer","owner","order_staff"],
   "approve_return_intake" or "resolve_return"=>["order_staff"],

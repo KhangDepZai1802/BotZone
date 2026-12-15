@@ -13,7 +13,7 @@ internal sealed class OrderPreview : SidePanel
     private readonly Label itemsTitle = Kit.Text("", Kit.Strong), totalCaption = Kit.Text("Tổng tiền", Kit.Strong), total = Kit.Text("", Kit.Section);
     private readonly Tag state = new("orderState"), paid = new("orderPaid");
     private readonly StepStrip steps = new();
-    private readonly KitGrid items = new("orderItems", "Hàng trong đơn", headers: false, openOnClick: true, height: 46) { Flush = true };
+    private readonly KitGrid items = new("orderItems", "Hàng trong đơn", headers: false, height: 46) { Flush = true, Passive = true };
     private readonly Label loading = new BusyLabel { Text = "Đang mở đơn…", AutoSize = false, ForeColor = Ui.Muted, TextAlign = ContentAlignment.MiddleLeft };
     private CancellationTokenSource? read;
     private bool closed, loaded;
@@ -77,7 +77,7 @@ internal sealed class OrderPreview : SidePanel
     private static decimal Amount(JsonElement row, string key) => decimal.TryParse(Ui.Text(row, key), NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : 0;
     internal static string Payment(string method) => method switch { "momo" => "MoMo", "visa" => "Thẻ Visa", "mastercard" => "Thẻ Mastercard", "paypal" => "PayPal", "zalopay" => "ZaloPay", "vnpay" => "VNPAY", _ => ModuleView.ValueLabel("payment_method", method) };
     internal static Tone ToneOf(string value) => value switch { "pending" => Tone.Warn, "reconciliation" => Tone.Bad, "confirmed" => Tone.Info, "handed_off" => Tone.Accent, "completed" => Tone.Good, _ => Tone.Neutral };
-    internal static string Label(string value) => value switch { "pending" => "Chờ xác nhận", "confirmed" => "Chờ kho bàn giao", _ => OrdersView.StateLabel(value) };
+    internal static string Label(string value) => value switch { "pending" => "Chờ xác nhận", "confirmed" => "Chờ bàn giao", _ => OrdersView.StateLabel(value) };
     private void Bind(JsonElement data)
     {
         var order = data.GetProperty("order");

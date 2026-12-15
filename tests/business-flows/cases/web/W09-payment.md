@@ -9,8 +9,8 @@
 
 | ID | Vai trò | Bước | Mong đợi | Spec | Trạng thái | Bug |
 | --- | --- | --- | --- | --- | --- | --- |
-| WEB-PAY-001 | Khách | Đơn MoMo: mở trình mô phỏng, chọn "Thành công" | Có dòng "Đã thu demo"; tổng khoản thu = số tiền phải trả; attempt ở trạng thái `success` | w09 | ✅ |  |
-| WEB-PAY-002 | Khách | Đơn Visa: chọn "Thất bại", mở lại trình mô phỏng, chọn "Thành công" | Lần thất bại không tạo khoản thu. Lần thử mới thành công. Có đúng 1 khoản thu; hai attempt: `failed` và `success` | w09 | ✅ |  |
-| WEB-PAY-003 | Khách, D | Đơn chuyển khoản: khách xem chi tiết, khách gọi `record_payment`, D ghi nhận | Hiện "Mã tham chiếu: {mã đơn}", không có nút mô phỏng. Khách gọi bị 403. D ghi nhận xong thì khách thấy "Đã thu demo" | w09 | ✅ |  |
+| WEB-PAY-001 | Khách | Đơn MoMo: trang đơn hiện khung thanh toán, bấm "Thanh toán bằng MoMo" (D146) | Khung ghi "Ví MoMo" và "còn N phút"; trang không có chữ demo/mô phỏng; khung biến mất, có dòng "Đã thanh toán"; tổng khoản thu = số tiền phải trả; attempt `success` | w09 | ✅ |  |
+| WEB-PAY-002 | Khách | Đơn Visa: nhập thẻ sai số, thẻ bị từ chối 4000 0000 0000 0002, rồi thẻ 4111 1111 1111 1111 | Thẻ sai số: báo "Số thẻ không hợp lệ", không gửi gì. Thẻ bị từ chối: báo bị từ chối, không có khoản thu. Thẻ đúng: có đúng 1 khoản thu; hai attempt `failed` và `success` | w09 | ✅ |  |
+| WEB-PAY-003 | Khách, D | Đơn chuyển khoản: khách xem chi tiết, khách gọi `record_payment`, D ghi nhận | Khung chuyển khoản có số tài khoản, số tiền, nội dung là mã đơn; không có nút thanh toán. Khách gọi bị 403. D ghi nhận xong thì khung biến mất và có "Đã thanh toán" | w09 | ✅ |  |
 | WEB-PAY-004 | Khách | Gửi `record_payment` 2 lần cùng khóa, sau đó 1 lần với khóa mới | Cùng khóa: chỉ 1 khoản thu. Khóa mới: bị từ chối 409 | w09 | ✅ |  |
 | WEB-PAY-005 | D | Đơn COD đã duyệt, chưa giao: ghi nhận thu tiền | Bị từ chối 409 ("COD chỉ đối soát sau khi giao") | w09 | ✅ |  |

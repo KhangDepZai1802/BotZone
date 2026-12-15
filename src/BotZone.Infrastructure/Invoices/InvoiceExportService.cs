@@ -201,12 +201,12 @@ public sealed class InvoiceExportService(InvoiceQueryService queries,IConfigurat
         var conditions=Sheet(workbook,"DieuKienLoc",en?["Property","Value"]:["Thuộc tính","Giá trị"],[30,110]);
         Row(conditions,"kind",data.Kind);Row(conditions,"readAt",data.ReadAt.ToString("O"));Row(conditions,"timezone","Asia/Ho_Chi_Minh");Row(conditions,"currency","VND");
         Row(conditions,"invoiceCount",data.RowCount);Row(conditions,"reportOrListTotalVnd",new Vnd(data.TotalVnd));Row(conditions,"query",JsonSerializer.Serialize(data.Query,Json));
-        Row(conditions,"note",en?"Local demo document. Original invoices remain unchanged by adjustments/refunds.":"Chứng từ mô phỏng local. Chứng từ giảm/hoàn không sửa hóa đơn gốc.");
+        Row(conditions,"note",en?"BotZone sales document. Adjustments and refunds never change the original invoice.":"Chứng từ bán hàng BotZone. Chứng từ giảm/hoàn không sửa hóa đơn gốc.");
         Row(conditions,"excelPrecision",en?"Money beyond 15 digits is stored as text.":"Tiền vượt 15 chữ số được giữ dạng text để không mất chính xác.");
         if(data.Statistics is {} statistics)
         {
             Row(conditions,"report",$"{statistics.GroupBy}/{statistics.Granularity}/{statistics.Metric}");Row(conditions,"fromInclusive",statistics.FromInclusive);Row(conditions,"toExclusive",statistics.ToExclusive);
-            var report=Sheet(workbook,"ThongKe",en?["Period","Object ID","Object","Invoices","Quantity","Value VND","Demo cash VND","Store credit VND"]:["Kỳ","ID đối tượng","Đối tượng","Số hóa đơn","Số lượng","Giá trị VND","Tiền mô phỏng VND","Số dư mua hàng VND"],[18,40,38,15,15,25,25,25]);
+            var report=Sheet(workbook,"ThongKe",en?["Period","Object ID","Object","Invoices","Quantity","Value VND","Cash paid VND","Store credit VND"]:["Kỳ","ID đối tượng","Đối tượng","Số hóa đơn","Số lượng","Giá trị VND","Tiền đã thu VND","Số dư mua hàng VND"],[18,40,38,15,15,25,25,25]);
             foreach(var item in statistics.Rows)Row(report,item.Period,item.DimensionId,item.DimensionName,item.InvoiceCount,item.Quantity,new Vnd(item.TotalVnd),new Vnd(item.CashDemoVnd),new Vnd(item.StoreCreditVnd));
             Row(report,en?"TOTAL":"TỔNG","","","","",new Vnd(statistics.TotalVnd));
         }
@@ -319,7 +319,7 @@ public sealed class InvoiceExportService(InvoiceQueryService queries,IConfigurat
         var footer=section.Footers.Primary.AddParagraph("BotZone · "+(en?"Page ":"Trang "));footer.AddPageField();footer.AddText("/");footer.AddNumPagesField();footer.Format.Alignment=ParagraphAlignment.Right;footer.Format.Font.Size=8;
         Paragraph(section,"BotZone",23,true,true);
         Paragraph(section,data.Kind=="detail"?$"{(en?"RETAIL INVOICE":"HÓA ĐƠN BÁN LẺ")} · {data.Detail!.Invoice.InvoiceNo??"DRAFT"}":data.Kind=="report"?(en?"INVOICE STATISTICS":"THỐNG KÊ HÓA ĐƠN"):(en?"INVOICE LIST":"DANH SÁCH HÓA ĐƠN"),14,true,true);
-        Paragraph(section,en?"Local demonstration document — not a statutory electronic invoice.":"Chứng từ mô phỏng local — không phải hóa đơn điện tử hợp pháp.");
+        Paragraph(section,en?"BotZone sales document — not a statutory electronic VAT invoice.":"Chứng từ bán hàng BotZone — không thay thế hóa đơn điện tử theo quy định.");
         Paragraph(section,$"{(en?"Data read":"Dữ liệu đọc")}: {Date(data.ReadAt,en)} (Asia/Ho_Chi_Minh)");
         if(data.Kind!="detail")Paragraph(section,$"{(en?"Invoices":"Hóa đơn")}: {data.RowCount} · {(en?"Value":"Giá trị")}: {Money(data.TotalVnd,en)}");
         if(data.Kind!="detail")
@@ -347,7 +347,7 @@ public sealed class InvoiceExportService(InvoiceQueryService queries,IConfigurat
         else if(data.Statistics is {} stats)
         {
             Paragraph(section,$"{stats.GroupBy} · {stats.Granularity} · {stats.Metric}");Paragraph(section,$"{stats.FromInclusive} ≤ {(en?"event time":"thời điểm phát sinh")} < {stats.ToExclusive}");
-            Table(section,en?"Statistics":"Bảng thống kê",en?["Period","Object","Invoices","VND","Demo cash","Store credit"]:["Kỳ","Đối tượng","Hóa đơn","VND","Tiền mô phỏng","Số dư mua hàng"],[.12,.25,.09,.18,.18,.18],stats.Rows.Select(row=>new[]{row.Period,row.DimensionName,row.InvoiceCount.ToString(CultureInfo.InvariantCulture),Money(row.TotalVnd,en),Money(row.CashDemoVnd,en),Money(row.StoreCreditVnd,en)}),width,[en?"TOTAL":"TỔNG","","",Money(stats.TotalVnd,en),Money(SumMoney(stats.Rows.Select(r=>r.CashDemoVnd)),en),Money(SumMoney(stats.Rows.Select(r=>r.StoreCreditVnd)),en)]);
+            Table(section,en?"Statistics":"Bảng thống kê",en?["Period","Object","Invoices","VND","Cash paid","Store credit"]:["Kỳ","Đối tượng","Hóa đơn","VND","Tiền đã thu","Số dư mua hàng"],[.12,.25,.09,.18,.18,.18],stats.Rows.Select(row=>new[]{row.Period,row.DimensionName,row.InvoiceCount.ToString(CultureInfo.InvariantCulture),Money(row.TotalVnd,en),Money(row.CashDemoVnd,en),Money(row.StoreCreditVnd,en)}),width,[en?"TOTAL":"TỔNG","","",Money(stats.TotalVnd,en),Money(SumMoney(stats.Rows.Select(r=>r.CashDemoVnd)),en),Money(SumMoney(stats.Rows.Select(r=>r.StoreCreditVnd)),en)]);
         }
         else Table(section,en?"Matching invoices":"Hóa đơn phù hợp",en?["Invoice / issued","Customer","Staff","Total VND","Adjustment VND","Net VND"]:["Mã / ngày phát hành","Khách hàng","Nhân viên","Tổng VND","Giảm VND","Ròng VND"],[.2,.2,.16,.16,.14,.14],data.Invoices.Select(invoice=>new[]{(invoice.InvoiceNo??"DRAFT")+"\n"+Date(invoice.IssuedAt,en),invoice.CustomerName,invoice.StaffName,Money(invoice.GrandTotalVnd,en),Money(invoice.CreditNoteTotalVnd,en),Money(invoice.NetVnd,en)}),width,[en?"TOTAL":"TỔNG","","",Money(data.TotalVnd,en),Money(SumMoney(data.Invoices.Select(i=>i.CreditNoteTotalVnd)),en),Money(SumMoney(data.Invoices.Select(i=>i.NetVnd)),en)]);
         var renderer=new PdfDocumentRenderer{Document=doc};renderer.RenderDocument();using var output=new MemoryStream();renderer.PdfDocument.Save(output,false);return output.ToArray();

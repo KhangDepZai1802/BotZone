@@ -2,6 +2,7 @@
 // web (khách đặt qua checkout) → D duyệt → K bàn giao, hóa đơn → D giao hàng → D thu COD → khách thấy hóa đơn; O đọc nhật ký.
 import { test, expect, goto, signIn } from '../fixtures/test';
 import { newCustomer, variantBySku, seedBrowserCart, adminRows, statusQuery, orderNo, collect, ADDRESS, type Customer } from '../fixtures/data';
+import { noOffer, placeFromReview, reviewOrder } from '../fixtures/checkout';
 
 test.describe.configure({ mode: 'serial' });
 let c: Customer;
@@ -22,10 +23,9 @@ test.describe('X01 Đơn COD xuyên vai trò', () => {
     await goto(page, '/vi/checkout');
     for (const [label, value] of [['Người nhận', ADDRESS.recipient], ['Số điện thoại', ADDRESS.phone], ['Tỉnh / Thành phố', ADDRESS.province], ['Phường / Xã', ADDRESS.ward], ['Số nhà, tên đường', ADDRESS.addressLine]] as const)
       await page.getByLabel(label, { exact: true }).fill(value);
-    await page.getByRole('button', { name: 'Rà soát đơn hàng', exact: true }).click();
-    await page.getByRole('button', { name: 'Xác nhận đặt hàng', exact: true }).click();
-    await page.waitForURL(/\/vi\/orders\/[0-9a-f-]+$/);
-    s.orderId = page.url().split('/').at(-1)!;
+    await noOffer(page);
+    await reviewOrder(page);
+    s.orderId = await placeFromReview(page);
     s.no = await orderNo(c.actor, s.orderId);
     await expect(page.locator('main')).toContainText('Chờ xử lý');
     const d = await as('order');

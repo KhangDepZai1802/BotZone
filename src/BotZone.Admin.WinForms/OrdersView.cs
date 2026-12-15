@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using BotZone.Contracts;
 
@@ -13,7 +14,7 @@ internal sealed class OrdersView : WorkspacePage
     /// <summary>The fewest characters a code search sends to the server; fewer only filter the orders already on screen.</summary>
     internal const int SearchFrom = 3;
     private const int StatePages = 10, SearchPages = 5;
-    private readonly bool money, approver, warehouse;
+    private readonly bool money, approver, warehouse, shipper;
     private readonly OrderStates states = new("orderStates");
     private readonly Card listCard = new() { Name = "orderJournalCard" };
     private readonly OrderJournal journal = new("orderJournal", "Sổ đơn hàng");
@@ -21,7 +22,7 @@ internal sealed class OrdersView : WorkspacePage
     private readonly SearchField search = new("orderSearch", "Tra mã đơn trong toàn bộ đơn");
     private readonly FixedHost searchHost;
     private readonly OrderPreview preview;
-    private readonly Button confirm, open;
+    private readonly Button confirm, open, handoff;
     private readonly System.Windows.Forms.Timer typing = new() { Interval = 350 };
     private List<JsonElement> recent = [], stateRows = [], found = [];
     private Dictionary<string, int?> counts = [];
@@ -46,6 +47,8 @@ internal sealed class OrdersView : WorkspacePage
         money = role != "warehouse_staff";
         warehouse = role == "warehouse_staff";
         approver = role is "owner" or "order_staff";
+        // The owner hands orders over too (D144): with no warehouse staff on shift the order would otherwise stop here.
+        shipper = role is "owner" or "warehouse_staff";
         Subtitle = warehouse ? "Đơn chờ bàn giao theo ngày, mới nhất ở trên. Bàn giao trong chi tiết đơn; tra mã để mở đơn bất kỳ." : "Đơn theo ngày, mới nhất ở trên, với bước đơn đã đi tới. Tra mã để mở cả đơn cũ ngoài 200 đơn gần đây.";
         search.Box.AccessibleName = "Tìm mã đơn";
         search.Box.AccessibleDescription = $"Từ {SearchFrom} ký tự, tra trong toàn bộ đơn bạn được xem";
@@ -67,8 +70,10 @@ internal sealed class OrdersView : WorkspacePage
         preview = new OrderPreview(api, "orderPreview");
         preview.ShowEmpty("Chưa chọn đơn", "Chọn một đơn để xem người nhận, hàng và thanh toán.");
         preview.SetBackText("← Sổ đơn");
-        confirm = preview.Footer.Add(Ui.Button("Duyệt nhanh", async (_, _) => { if (journal.SelectedKey is { } id) await ConfirmAsync(id); }, true));
+        confirm = preview.Footer.Add(Ui.Button("Duyệt đơn", async (_, _) => { if (journal.SelectedKey is { } id) await ConfirmAsync(id); }, true));
         confirm.Name = "confirmOrder";
+        handoff = preview.Footer.Add(Ui.Button("Bàn giao hàng", async (_, _) => { if (journal.SelectedKey is { } id) await HandoffAsync(id); }, true));
+        handoff.Name = "handoffOrder";
         open = preview.Footer.Add(Ui.Button("Mở chi tiết", async (_, _) => await OpenAsync()));
         open.Name = "openOrderDetail";
         preview.Loaded += ShowNextStep;
@@ -84,7 +89,7 @@ internal sealed class OrdersView : WorkspacePage
     // ------------------------------------------------------------------ states
     private List<OrderStates.Item> Items() => warehouse
         ? [new("", "Gần đây", Tone.Neutral), new("confirmed", "Chờ bàn giao", Tone.Info), new("handed_off", "Đã bàn giao", Tone.Accent), new("completed", "Hoàn tất", Tone.Good), new("cancelled", "Đã hủy", Tone.Neutral, true)]
-        : [new("", "Gần đây", Tone.Neutral), new("pending", "Chờ xác nhận", Tone.Warn), new("confirmed", "Chờ kho bàn giao", Tone.Info, false, "Chờ kho"), new("reconciliation", "Cần đối soát", Tone.Bad), new("handed_off", "Đã bàn giao", Tone.Accent), new("completed", "Hoàn tất", Tone.Good), new("expired", "Hết hạn", Tone.Neutral, true), new("cancelled", "Đã hủy", Tone.Neutral)];
+        : [new("", "Gần đây", Tone.Neutral), new("pending", "Chờ xác nhận", Tone.Warn), new("confirmed", shipper ? "Chờ bàn giao" : "Chờ kho bàn giao", Tone.Info, false, shipper ? "Bàn giao" : "Chờ kho"), new("reconciliation", "Cần đối soát", Tone.Bad), new("handed_off", "Đã bàn giao", Tone.Accent), new("completed", "Hoàn tất", Tone.Good), new("expired", "Hết hạn", Tone.Neutral, true), new("cancelled", "Đã hủy", Tone.Neutral)];
     private string Title(string key) => key.Length == 0 ? "Đơn gần đây" : key == "reconciliation" ? "Cần kiểm tra thanh toán" : states.Items.FirstOrDefault(x => x.Key == key)?.Title ?? OrdersView.StateLabel(key);
     internal void SetState(string value) { state = value; states.Select(Query.Length > 0 ? null : value); Bind(); }
     private async Task SelectStateAsync(string key)
@@ -269,25 +274,31 @@ internal sealed class OrdersView : WorkspacePage
         if (preview.Data is not { } data) return;
         var status = preview.State;
         var issue = status == "pending" ? ApprovalIssue(data) : null;
+        var transfer = approver && AwaitsTransfer(data);
         var (text, tone) = status switch
         {
             "pending" when warehouse => ("Chờ nhân viên đơn xác nhận. Kho bàn giao sau khi đơn được xác nhận.", Tone.Info),
-            "pending" => issue is null ? ("Đủ điều kiện xác nhận đơn.", Tone.Good) : (issue, Tone.Warn),
-            "reconciliation" => ("Tiền thu chưa khớp đơn. Mở chi tiết để đối soát khoản thu.", Tone.Bad),
-            "confirmed" when warehouse => ("Đơn đã xác nhận, đang chờ kho bàn giao.", Tone.Info),
+            "pending" when transfer => ($"Chờ khách chuyển khoản {Ui.Money(Due(data).ToString(CultureInfo.InvariantCulture))}, nội dung là mã đơn. Khi tài khoản cửa hàng đã nhận đủ tiền, bấm Đã nhận tiền · Duyệt.", Tone.Warn),
+            "pending" => issue is null ? ("Đủ điều kiện duyệt. Bấm Duyệt đơn để duyệt ngay tại đây.", Tone.Good) : (issue, Tone.Warn),
+            "reconciliation" => ("Tiền về sau khi đơn hết hạn. Mở chi tiết để hoàn tiền cho khách.", Tone.Bad),
+            "confirmed" when shipper => ("Đơn đã duyệt. Bấm Bàn giao hàng để xuất kho, phát hành hóa đơn và tạo vận đơn.", Tone.Info),
             "confirmed" => ("Đang chờ kho bàn giao. Bạn có thể mở chi tiết để theo dõi.", Tone.Info),
             "handed_off" when warehouse => ("Kho đã bàn giao. Nhân viên đơn cập nhật giao hàng và thu tiền.", Tone.Accent),
-            "handed_off" => ("Kho đã bàn giao. Mở chi tiết để cập nhật giao hàng và thu tiền.", Tone.Accent),
+            "handed_off" => ("Đã bàn giao. Mở chi tiết để cập nhật giao hàng và thu tiền.", Tone.Accent),
             "completed" => ("Đơn đã hoàn tất. Mở chi tiết để xem hóa đơn và lịch sử giao nhận.", Tone.Good),
             "cancelled" => ("Đơn đã hủy trước bàn giao.", Tone.Neutral),
             "expired" => ("Đơn hết hạn giữ hàng trước khi được xác nhận.", Tone.Neutral),
             _ => ("Mở chi tiết để xem đơn.", Tone.Neutral)
         };
         preview.Footer.Notice.Show(text, tone);
-        preview.Footer.Show(confirm, status == "pending" && approver);
-        confirm.Enabled = issue is null && !confirming;
+        // A pending order that cannot be approved yet gets no approve button at all: the notice says what it waits for.
+        preview.Footer.Show(confirm, status == "pending" && approver && (issue is null || transfer));
+        confirm.Text = confirm.AccessibleName = transfer ? "Đã nhận tiền · Duyệt" : "Duyệt đơn";
+        confirm.Enabled = !confirming;
+        preview.Footer.Show(handoff, status == "confirmed" && shipper);
+        handoff.Enabled = !confirming;
         preview.Footer.Show(open, true);
-        open.Text = open.AccessibleName = status switch { "reconciliation" when approver => "Kiểm tra thanh toán", "handed_off" when approver => "Cập nhật giao hàng", "confirmed" when warehouse => "Bàn giao hàng", _ => "Mở chi tiết" };
+        open.Text = open.AccessibleName = status switch { "reconciliation" when approver => "Hoàn tiền cho khách", "handed_off" when approver => "Cập nhật giao hàng", _ => "Mở chi tiết" };
         preview.Refit();
     }
     private async Task OpenAsync()
@@ -310,15 +321,33 @@ internal sealed class OrdersView : WorkspacePage
                 var data = await Api.GetAsync<JsonElement>("api/orders/" + id);
                 if (IsDisposed) return;
                 var number = Ui.Text(data.GetProperty("order"), "order_no");
-                if (ApprovalIssue(data) is { } issue) { sent = number + ": " + issue; sentWarning = true; preview.Footer.Notice.Show(issue, Tone.Bad); preview.Refit(); Status.ForeColor = Ui.Warning; Status.Text = sent; }
+                if (AwaitsTransfer(data))
+                {
+                    // A bank transfer: the shop says the money arrived, which records it and approves in one step.
+                    var due = Ui.Money(Due(data).ToString(CultureInfo.InvariantCulture));
+                    using var dialog = new StepConfirmForm("Ghi nhận chuyển khoản và duyệt?", $"Chỉ xác nhận khi tài khoản cửa hàng đã nhận đủ tiền với nội dung chuyển khoản là mã đơn {number}. Đơn được duyệt ngay sau khi ghi nhận.", due, "Đã nhận tiền · Duyệt", false, async () =>
+                    {
+                        await CollectTransferAsync(data, id);
+                        await ApproveAsync(id);
+                        return "";
+                    });
+                    ActiveDialog = dialog;
+                    try { done = await dialog.ShowDialogAsync(FindForm() ?? (IWin32Window)this) == DialogResult.OK; }
+                    finally { ActiveDialog = null; }
+                    if (done)
+                    {
+                        next = state == "pending" && Query.Length == 0 ? journal.Neighbour : id;
+                        sent = $"Đã ghi nhận {due} và duyệt {number}." + (shipper ? " Bước tiếp: bàn giao hàng (nhóm Chờ bàn giao)." : " Kho sẽ bàn giao ở bước sau.");
+                        sentWarning = false;
+                    }
+                }
+                else if (ApprovalIssue(data) is { } issue) { sent = number + ": " + issue; sentWarning = true; preview.Footer.Notice.Show(issue, Tone.Bad); preview.Refit(); Status.ForeColor = Ui.Warning; Status.Text = sent; }
                 else
                 {
-                    var input = new { orderId = id };
-                    await Api.CommandAsync("confirm_order", input, Api.PendingCommands.For("confirm_order", input));
-                    Api.PendingCommands.Succeeded("confirm_order", input);
+                    await ApproveAsync(id);
                     // In the pending group the order leaves the list: the work moves to the next one. Elsewhere it stays, one step further.
                     next = state == "pending" && Query.Length == 0 ? journal.Neighbour : id;
-                    sent = $"Đã duyệt {number}. Kho sẽ chọn số máy, bàn giao và phát hành hóa đơn ở bước sau.";
+                    sent = shipper ? $"Đã duyệt {number}. Bước tiếp: bàn giao hàng (nhóm Chờ bàn giao)." : $"Đã duyệt {number}. Kho sẽ bàn giao và phát hành hóa đơn ở bước sau.";
                     sentWarning = false;
                     done = true;
                 }
@@ -336,6 +365,75 @@ internal sealed class OrdersView : WorkspacePage
         await RefreshAsync();
         if (!IsDisposed) { if (next is not null) journal.SelectKey(next, true); journal.Focus(); }
     }
+    /// <summary>
+    /// Hands the chosen order over from the panel (owner and warehouse, D144): asked first, since stock leaves and the
+    /// invoice is issued; the order then moves to the handed-over group and the next order is chosen.
+    /// </summary>
+    private async Task HandoffAsync(string id)
+    {
+        if (confirming || !shipper) return;
+        var number = preview.Code;
+        confirming = true; journal.Busy = true;
+        var done = false;
+        try
+        {
+            var input = new { orderId = id };
+            using var dialog = new StepConfirmForm("Bàn giao đơn " + number + "?", "Hàng được trừ khỏi kho, hóa đơn được phát hành và vận đơn được tạo. Sau bước này không hủy đơn được nữa.", "", "Bàn giao hàng", false, async () =>
+            {
+                var result = await Api.CommandAsync("handoff", input, Api.PendingCommands.For("handoff", input));
+                Api.PendingCommands.Succeeded("handoff", input);
+                return Ui.Text(result, "invoiceNo");
+            });
+            if (await dialog.ShowDialogAsync(FindForm() ?? (IWin32Window)this) == DialogResult.OK)
+            {
+                sent = $"Đã bàn giao {number}, phát hành hóa đơn {dialog.Result}. Bước tiếp: giao cho khách (mở chi tiết đơn).";
+                sentWarning = false; done = true;
+            }
+        }
+        finally { confirming = false; if (!IsDisposed) journal.Busy = false; }
+        if (IsDisposed || !done) return;
+        var next = state == "confirmed" && Query.Length == 0 ? journal.Neighbour : id;
+        if (next is not null) journal.SelectKey(next);
+        await RefreshAsync();
+        if (!IsDisposed) { if (next is not null) journal.SelectKey(next, true); journal.Focus(); }
+    }
+    private async Task ApproveAsync(string id)
+    {
+        var input = new { orderId = id };
+        await Api.CommandAsync("confirm_order", input, Api.PendingCommands.For("confirm_order", input));
+        Api.PendingCommands.Succeeded("confirm_order", input);
+    }
+    /// <summary>Records the transfer of an order as received: the attempt already waiting, or a new one, for the exact sum due.</summary>
+    private async Task CollectTransferAsync(JsonElement data, string id)
+    {
+        var waiting = Ui.Rows(data, "attempts").LastOrDefault(a => Ui.Text(a, "status") == "pending");
+        var attemptId = Ui.Text(waiting, "id"); var amount = Ui.Text(waiting, "requested_amount_vnd");
+        if (attemptId.Length == 0)
+        {
+            var start = new Dictionary<string, object?> { ["orderId"] = id };
+            var created = await Api.CommandAsync("start_payment", start, Api.PendingCommands.For("start_payment", start));
+            Api.PendingCommands.Succeeded("start_payment", start);
+            attemptId = Ui.Text(created, "id"); amount = Ui.Text(created, "requested_amount_vnd");
+        }
+        if (amount != Due(data).ToString(CultureInfo.InvariantCulture))
+            throw new InvalidOperationException($"Số tiền cần thu đã đổi thành {Ui.Money(amount)}. Đóng hộp này và bấm Làm mới.");
+        var record = new Dictionary<string, object?> { ["attemptId"] = attemptId, ["amountVnd"] = amount, ["outcome"] = "success" };
+        await Api.CommandAsync("record_payment", record, Api.PendingCommands.For("record_payment", record));
+        Api.PendingCommands.Succeeded("record_payment", record);
+    }
+    /// <summary>The money still owed on an order before it ships: the cash planned on its units less the cash received.</summary>
+    internal static decimal Due(JsonElement data)
+    {
+        static decimal Amount(JsonElement x, string key) => decimal.TryParse(Ui.Text(x, key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0;
+        return Ui.Rows(data, "units").Sum(x => Amount(x, "cash_planned_vnd")) - Ui.Rows(data, "receipts").Where(x => Ui.Text(x, "tender_kind") == "cash_demo").Sum(x => Amount(x, "amount_vnd"));
+    }
+    /// <summary>A bank-transfer order still waiting for its money and still within its hold: the shop can confirm receipt.</summary>
+    internal static bool AwaitsTransfer(JsonElement data)
+    {
+        var order = data.GetProperty("order");
+        return Ui.Text(order, "order_status") == "pending" && Ui.Text(order, "payment_method") == "banking" && Due(data) > 0
+            && !(DateTimeOffset.TryParse(Ui.Text(order, "expires_at"), out var expiry) && expiry <= DateTimeOffset.UtcNow);
+    }
     internal static string? ApprovalIssue(JsonElement data)
     {
         var order=data.GetProperty("order");
@@ -345,7 +443,7 @@ internal sealed class OrdersView : WorkspacePage
         if(!data.TryGetProperty("units",out var units)||units.ValueKind!=JsonValueKind.Array||units.GetArrayLength()==0)return "Cần kiểm tra phân bổ thanh toán trong chi tiết đơn.";
         static decimal Amount(JsonElement x,string key)=>decimal.TryParse(Ui.Text(x,key),System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out var n)?n:0;
         var due=units.EnumerateArray().Sum(x=>Amount(x,"cash_planned_vnd"));var paid=Ui.Rows(data,"receipts").Where(x=>Ui.Text(x,"tender_kind")=="cash_demo").Sum(x=>Amount(x,"amount_vnd"));
-        return due==paid?null:"Chưa thu đủ tiền thanh toán trước. Mở chi tiết để đối soát.";
+        return due==paid?null:Ui.Text(order,"payment_method")=="banking"?"Chờ khách chuyển khoản. Khi tiền đã về, bấm Đã nhận tiền · Duyệt.":"Chờ khách thanh toán trên web. Đơn duyệt được ngay khi tiền về.";
     }
     internal static string StateLabel(string state)=>state switch{"pending"=>"Chờ xử lý","confirmed"=>"Đã xác nhận","handed_off"=>"Đã bàn giao","in_transit"=>"Đang giao","delivered"=>"Đã giao","completed"=>"Hoàn tất","reconciliation"=>"Cần kiểm tra thanh toán","cancelled"=>"Đã hủy","failed"=>"Thất bại","returned"=>"Đã thu hồi","success"=>"Thành công","expired"=>"Hết hạn",""=>"Chưa ghi nhận",_=>state};
     /// <summary>Chooses an order already in the journal and opens it; for checks and links that know the order is listed.</summary>
@@ -380,7 +478,9 @@ internal sealed class OrdersView : WorkspacePage
         form.Show(); Ui.Pulse(form);
         return Task.CompletedTask;
     }
-    internal override bool CanLeave() => !confirming && ActiveDetail?.ActiveCommand is null;
+    /// <summary>The collect-and-approve question open over the list, if any.</summary>
+    internal Form? ActiveDialog { get; private set; }
+    internal override bool CanLeave() => !confirming && ActiveDialog is null && ActiveDetail?.ActiveCommand is null && ActiveDetail?.ActiveDialog is null;
     internal override bool HasPendingWrite => confirming;
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
@@ -389,114 +489,4 @@ internal sealed class OrdersView : WorkspacePage
         return base.ProcessCmdKey(ref msg, keyData);
     }
     protected override void Dispose(bool managed) { if (managed && !disposing) { disposing = true; typing.Stop(); typing.Dispose(); } base.Dispose(managed); }
-}
-
-internal sealed class OrderDetailForm:Form
-{
-    private readonly OrderProgress progress=new();
-    private readonly ApiClient api;private readonly string orderId;private readonly FlowLayoutPanel actions=Ui.Bar();private readonly Label header=new BusyLabel{Text="Đang tải đơn…",AutoSize=true,Padding=new Padding(20,6,0,8),ForeColor=Ui.Ink};private readonly TabControl tabs=Ui.Tabs();private readonly CommandKeys keys;private readonly CancellationTokenSource cancel=new();private bool busy;
-    private CancellationTokenSource? pendingRead;private long generation;private JsonElement currentOrder;private bool cleaned;
-    internal NativeCommandForm? ActiveCommand{get;private set;}
-    internal string? CurrentState{get;private set;}
-    /// <summary>Opens the payments page on this order. Unset where the order is shown over another dialog: there is no page to go to.</summary>
-    internal Func<string,Task>? OpenPayments;
-    internal string StatusText=>header.Text;
-    public OrderDetailForm(ApiClient api,string orderId){this.api=api;keys=api.PendingCommands;this.orderId=orderId;Text="Chi tiết / xử lý đơn";Size=new Size(1100,730);MinimumSize=new Size(680,430);AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterParent;actions.Controls.Add(Ui.Button("← Quay lại",(_,_)=>Close()));actions.Controls.Add(Ui.Button("Làm mới",async(_,_)=>await LoadAsync()));Controls.Add(Ui.Vertical(Ui.PageHeader("Chi tiết đơn hàng",""),header,progress,actions,tabs));Shown+=async(_,_)=>await LoadAsync();Ui.Prepare(this);}
-    protected override void Dispose(bool disposing){if(disposing&&!cleaned){cleaned=true;++generation;cancel.Cancel();pendingRead?.Cancel();pendingRead?.Dispose();pendingRead=null;cancel.Dispose();}base.Dispose(disposing);}
-    private IWin32Window DialogOwner => TopLevel ? this : TopLevelControl as Form ?? this;
-    private async Task LoadAsync()
-    {
-        pendingRead?.Cancel();pendingRead?.Dispose();pendingRead=CancellationTokenSource.CreateLinkedTokenSource(cancel.Token);var token=pendingRead.Token;var current=++generation;((BusyLabel)header).IsBusy=true;
-        try
-        {
-            var data=await api.GetAsync<JsonElement>("api/orders/"+orderId,token);if(IsDisposed||current!=generation)return;var order=data.GetProperty("order");currentOrder=order.Clone();var state=Ui.Text(order,"orderStatus","order_status");var role=api.Actor?.Role;
-            CurrentState=state;progress.SetState(state);
-            header.ForeColor=Ui.Ink;header.Text=$"{Ui.Text(order,"orderNo","order_no")} · {OrdersView.StateLabel(state)}"+(role=="warehouse_staff"?"":" · "+Ui.Money(Ui.Text(order,"totalVnd","total_vnd")));
-            foreach(Control control in actions.Controls.Cast<Control>().ToArray())control.Dispose();actions.Controls.Clear();var back=Ui.Button("← Quay lại",(_,_)=>Close());actions.Controls.Add(back);CancelButton=back;actions.Controls.Add(Ui.Button("Làm mới",async(_,_)=>await LoadAsync()));
-            if(role is "owner" or "order_staff")
-            {
-                if(state=="pending")Action("Xác nhận / nhận xử lý","confirm_order",new{orderId});
-                if(state is "pending" or "confirmed")Action("Hủy trước bàn giao","cancel_order",new{orderId});
-                var shipment=Ui.Rows(data,"shipments").LastOrDefault();var shipping=Ui.Text(shipment,"status");
-                if(shipping is "handed_off" or "failed")Action("Đang giao demo","shipment_event",new{orderId,status="in_transit"});
-                if(shipping=="in_transit")Action("Giao thành công demo","shipment_event",new{orderId,status="delivered"});
-                if(shipping is "handed_off" or "in_transit")Action("Giao thất bại demo","shipment_event",new{orderId,status="failed"});
-                if(shipping=="failed")Action("Hàng giao thất bại đã thu hồi","shipment_event",new{orderId,status="returned"});
-                // Money is recorded on the payments page, never here: this opens it on this order's attempt or on the order itself.
-                // Same checks as the server: COD only once delivered, and nothing once a receipt has paid the order.
-                var method=Ui.Text(order,"paymentMethod","payment_method");var paid=Ui.Rows(data,"receipts").Any(r=>Ui.Text(r,"tender_kind")=="cash_demo");
-                if(OpenPayments is {} openPayments&&method is "cod" or "banking"&&state is not("cancelled" or "completed")&&(method!="cod"||!string.IsNullOrEmpty(Ui.Text(order,"delivered_at")))&&!paid){var reconcile=Ui.Button("Đối soát khoản thu",async(_,_)=>await openPayments(orderId));reconcile.Name="reconcileOrderPayment";reconcile.AccessibleDescription="Mở trang Thanh toán, chọn sẵn khoản của đơn này";actions.Controls.Add(reconcile);}
-            }
-            if(role=="warehouse_staff"&&state=="confirmed")Action("Bàn giao hàng","handoff",new{orderId});
-            if(role=="owner"&&state=="cancelled")Action("Hoàn tiền đơn đã hủy","execute_refund",new{orderId,outcome="success"});
-            if(data.TryGetProperty("invoice",out var inv)&&inv.ValueKind==JsonValueKind.Object&&Guid.TryParse(Ui.Text(inv,"id"),out var invoiceId))actions.Controls.Add(Ui.Button("Mở hóa đơn",async(_,_)=>{using var f=new InvoiceDetailForm(api,invoiceId);await f.ShowDialogAsync(DialogOwner);}));
-            BuildSections(data,order,role);
-        }
-        catch(OperationCanceledException){}catch(Exception ex){if(!IsDisposed&&current==generation){header.Text=Ui.Error(ex)+" Chọn Làm mới để thử lại.";header.ForeColor=Ui.Danger;}}finally{if(!IsDisposed&&current==generation)((BusyLabel)header).IsBusy=false;}
-    }
-    private void BuildSections(JsonElement data,JsonElement order,string? role)
-    {
-        var selected=tabs.SelectedTab?.Text;foreach(TabPage page in tabs.TabPages.Cast<TabPage>().ToArray())page.Dispose();tabs.TabPages.Clear();
-        void Add(string title,params Control[] controls){var page=new TabPage(title);var content=Ui.Vertical(controls);content.Padding=new Padding(12);page.Controls.Add(content);tabs.TabPages.Add(page);}
-        var units=Ui.Rows(data,"units");var allocations=Ui.Button($"Serial / phân bổ ({units.Count})",async(_,_)=>await OpenRecords("Serial / phân bổ từng món","units",units));allocations.Enabled=units.Count>0;
-        var information=Ui.Button("Thông tin hồ sơ",async(_,_)=>{using var detail=new RecordDetailForm(order,"Thông tin đơn hàng");await detail.ShowDialogAsync(DialogOwner);});
-        Add("Hàng hóa",Ui.Bar(allocations,information),OrderGrid("items",Ui.Rows(data,"items")));
-        if(role!="warehouse_staff")
-        {
-            var receipts=Ui.Rows(data,"receipts");var attempts=Ui.Rows(data,"attempts");
-            var amount=receipts.Sum(x=>decimal.TryParse(Ui.Text(x,"amount_vnd"),out var value)?value:0);
-            var summary=Ui.Label(ModuleView.ValueLabel("payment_method",Ui.Text(order,"payment_method","paymentMethod"))+" · "+(receipts.Count==0?"Chưa ghi nhận khoản thu":$"{receipts.Count} khoản thu · {Ui.Money(amount.ToString(System.Globalization.CultureInfo.InvariantCulture))}"));
-            var history=Ui.Button($"Lần thanh toán ({attempts.Count})",async(_,_)=>await OpenRecords("Lần thanh toán","attempts",attempts));history.Enabled=attempts.Count>0;
-            var help=Ui.Button("Cách đối soát",(_,_)=>Ui.ShowInformation(DialogOwner,"Đối soát khoản thu","Khoản thu được ghi ở Đơn & thanh toán › Thanh toán mô phỏng, riêng với trạng thái giao hàng. Nút «Đối soát khoản thu» mở trang đó và chọn sẵn khoản của đơn này. Với COD, chỉ đối soát sau khi đã giao; trạng thái bàn giao không xác nhận đã thu tiền."));
-            Add("Thanh toán",summary,Ui.Bar(history,help),receipts.Count>0?OrderGrid("receipts",receipts):new Panel{BackColor=Ui.Paper});
-        }
-        var shipments=Ui.Rows(data,"shipments");var events=shipments.SelectMany(x=>x.TryGetProperty("events",out var value)&&value.ValueKind==JsonValueKind.Array?value.EnumerateArray().Select(e=>e.Clone()):Enumerable.Empty<JsonElement>()).ToList();
-        var deliveryActions=Ui.Bar();
-        var delivery=Ui.Label("Chưa có địa chỉ trong hồ sơ.");
-        if(order.TryGetProperty("address_snapshot",out var address)&&address.ValueKind==JsonValueKind.Object)
-        {
-            delivery.Text=string.Join(" · ",new[]{Ui.Text(address,"recipient","name"),Ui.Text(address,"phone")}.Where(x=>x.Length>0))+Environment.NewLine+string.Join(", ",new[]{Ui.Text(address,"addressLine","address_line","address"),Ui.Text(address,"ward"),Ui.Text(address,"province","city")}.Where(x=>x.Length>0));
-            deliveryActions.Controls.Add(Ui.Button("Địa chỉ đầy đủ",async(_,_)=>{using var detail=new RecordDetailForm(address,"Địa chỉ giao hàng");await detail.ShowDialogAsync(DialogOwner);}));
-        }
-        if(events.Count>0)deliveryActions.Controls.Add(Ui.Button($"Lịch sử giao nhận ({events.Count})",async(_,_)=>await OpenRecords("Lịch sử giao nhận","events",events)));
-        Add("Giao nhận",delivery,deliveryActions,shipments.Count>0?OrderGrid("shipments",shipments):Ui.Label("Chưa có vận đơn."));
-        if(selected is not null)foreach(TabPage page in tabs.TabPages)if(page.Text==selected){tabs.SelectedTab=page;break;}
-    }
-    private async Task OpenRecords(string title,string kind,List<JsonElement> records)
-    {
-        using var dialog=new Form{Text=title,Size=new Size(940,620),MinimumSize=new Size(620,420),StartPosition=FormStartPosition.CenterParent};var close=Ui.Button("Đóng",(_,_)=>dialog.Close());dialog.CancelButton=close;var grid=OrderGrid(kind,records);
-        dialog.Controls.Add(Ui.Vertical(Ui.PageHeader(title,$"{records.Count} dòng · Enter mở chi tiết",close),grid));Ui.Prepare(dialog);await dialog.ShowDialogAsync(DialogOwner);
-    }
-    private DataGridView OrderGrid(string kind,List<JsonElement> records)
-    {
-        var grid=Ui.Grid();grid.AutoGenerateColumns=true;var table=Ui.Table(records);
-        if(kind=="items")
-        {
-            foreach(var name in new[]{"product_name","sku","options"})if(!table.Columns.Contains(name))table.Columns.Add(name);
-            for(var i=0;i<records.Count;i++)if(records[i].TryGetProperty("snapshot",out var snapshot)&&snapshot.ValueKind==JsonValueKind.Object){table.Rows[i]["product_name"]=Ui.Text(snapshot,"name");table.Rows[i]["sku"]=Ui.Text(snapshot,"sku");if(snapshot.TryGetProperty("options",out var options)&&options.ValueKind==JsonValueKind.Object)table.Rows[i]["options"]=string.Join(" · ",options.EnumerateObject().Select(p=>p.Value.ValueKind is JsonValueKind.True or JsonValueKind.False?(p.Name=="demo"?"Dữ liệu mẫu":Ui.DisplayName(p.Name))+": "+(p.Value.GetBoolean()?"Có":"Không"):p.Value.ToString()));}
-        }
-        if(kind=="units"&&table.Columns.Contains("identifiers"))for(var i=0;i<records.Count;i++)if(records[i].TryGetProperty("identifiers",out var identifiers)&&identifiers.ValueKind==JsonValueKind.Array)table.Rows[i]["identifiers"]=string.Join(", ",identifiers.EnumerateArray().Select(x=>Ui.Text(x,"value")));
-        grid.DataBindingComplete+=(_,_)=>
-        {
-            foreach(DataGridViewColumn column in grid.Columns)
-            {
-                column.HeaderText=column.Name switch{"product_name"=>"Sản phẩm","line_no"=>"Dòng","line_type"=>"Loại dòng","unit_ordinal"=>"Món số","identifiers"=>"Số máy / IMEI","options"=>"Biến thể","unit_price_vnd"=>"Đơn giá VND","voucher_discount_vnd"=>"Giảm bằng mã ưu đãi","points_discount_vnd"=>"Giảm điểm VND","net_amount_vnd"=>"Thành tiền VND","cash_planned_vnd"=>"Tiền cần thu VND","credit_planned_vnd"=>"Số dư dự kiến sử dụng","requested_amount_vnd"=>"Số tiền đối soát VND","tracking_no"=>"Vận đơn",_=>Ui.DisplayName(column.Name)};
-                column.MinimumWidth=column.Name=="product_name"?220:100;
-            }
-            var priority=kind=="items"?new[]{"product_name","sku","quantity","unit_price_vnd","net_amount_vnd"}:kind=="units"?new[]{"unit_ordinal","identifiers","net_amount_vnd","cash_planned_vnd","credit_planned_vnd"}:kind=="shipments"?new[]{"tracking_no","status","created_at"}:kind=="events"?new[]{"status","occurred_at","note","created_at"}:new[]{"method","status","requested_amount_vnd","amount_vnd","received_at","created_at"};
-            var shown=priority.Where(name=>grid.Columns.Contains(name)&&(api.Actor?.Role!="warehouse_staff"||!name.EndsWith("_vnd"))).ToHashSet();RecordPresentation.ApplyColumns(grid,shown);
-            var display=0;foreach(var name in priority)if(grid.Columns[name] is {} column)column.DisplayIndex=display++;
-        };
-        grid.CellFormatting+=(_,e)=>{if(e.ColumnIndex>=0&&grid.Columns[e.ColumnIndex].Name=="status"){e.Value=OrdersView.StateLabel(Convert.ToString(e.Value)??"");e.FormattingApplied=true;}else if(e.ColumnIndex>=0&&grid.Columns[e.ColumnIndex].Name=="method"){e.Value=ModuleView.ValueLabel("method",Convert.ToString(e.Value)??"");e.FormattingApplied=true;}};
-        async Task OpenRow(int index){if(index<0||index>=grid.Rows.Count||grid.Rows[index].DataBoundItem is not System.Data.DataRowView row)return;var sourceIndex=table.Rows.IndexOf(row.Row);if(sourceIndex<0||sourceIndex>=records.Count)return;using var detail=new RecordDetailForm(records[sourceIndex],"Thông tin dòng");await detail.ShowDialogAsync(grid.FindForm()??DialogOwner);}
-        grid.CellDoubleClick+=async(_,e)=>await OpenRow(e.RowIndex);grid.KeyDown+=async(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;await OpenRow(grid.CurrentRow?.Index??-1);}};
-        grid.DataSource=table;grid.Disposed+=(_,_)=>table.Dispose();
-        return grid;
-    }
-    private void Action(string label,string command,object input){var button=Ui.Button(label,async(_,_)=>await SendAsync(label,command,input),actions.Controls.Count==2);button.Name=command;actions.Controls.Add(button);}
-    private async Task SendAsync(string label,string command,object input)
-    {
-        if(busy)return;busy=true;actions.Enabled=false;
-        try{var context=JsonSerializer.Deserialize<Dictionary<string,object?>>(JsonSerializer.Serialize(input))!;var spec=new ActionSpec(label,command,[api.Actor!.Role],_=>context,[]);using var form=new NativeCommandForm(api,spec,currentOrder,default);ActiveCommand=form;if(await form.ShowDialogAsync(DialogOwner)==DialogResult.OK&&!IsDisposed)await LoadAsync();}catch(Exception ex){if(!IsDisposed)Ui.ShowError(this,ex);}finally{ActiveCommand=null;busy=false;if(!IsDisposed)actions.Enabled=true;}
-    }
 }

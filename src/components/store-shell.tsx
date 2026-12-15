@@ -212,11 +212,11 @@ export function StoreShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="footer-note">
             <span className="status-dot" />
-            {s.tr("Không gian demo local", "Local demo environment")}
+            {s.tr("Mua sắm an tâm", "Shop with confidence")}
             <p>
               {s.tr(
-                "Thanh toán và vận chuyển được mô phỏng. Không sử dụng tiền thật.",
-                "Payments and delivery are simulated. No real money is accepted.",
+                "Thanh toán khi nhận hàng, chuyển khoản, MoMo hoặc thẻ Visa. Giao hàng toàn quốc.",
+                "Pay on delivery, by bank transfer, MoMo or Visa card. Delivery across Vietnam.",
               )}
             </p>
           </div>

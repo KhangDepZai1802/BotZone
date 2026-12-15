@@ -58,7 +58,7 @@ internal sealed partial class Harness
         if (env.GetProperty("database").GetString() != "botzone_baseline_test_e2e" || new Uri(Url()).Port != new Uri(env.GetProperty("apiUrl").GetString()!).Port || new[] { 5080, 3000 }.Contains(new Uri(webUrl).Port))
             throw new InvalidOperationException("--flows-sales runs only against the e2e clone started by tests/business-flows/env/start-env.ps1.");
         var flowsFile = Path.GetFullPath(Environment.GetEnvironmentVariable("BOTZONE_FLOWS_JSON") ?? Path.Combine(root, "test-results", "business-flows", "ux-flows.json"));
-        var ids = new[] { "ADM-01-U-001", "ADM-02-U-001", "ADM-02-U-002", "ADM-02-U-003", "ADM-02-U-004", "ADM-04-U-001", "ADM-03-U-001", "ADM-11-U-001", "ADM-17-U-001", "ADM-18-U-001" };
+        var ids = new[] { "ADM-01-U-001", "ADM-02-U-001", "ADM-02-U-002", "ADM-02-U-003", "ADM-02-U-004", "ADM-02-U-005", "ADM-02-U-006", "ADM-04-U-001", "ADM-03-U-001", "ADM-11-U-001", "ADM-17-U-001", "ADM-18-U-001" };
 
         async Task Wait(Func<bool> condition, string failure, int seconds = 30) { var until = DateTime.UtcNow.AddSeconds(seconds); while (!condition()) { if (DateTime.UtcNow > until) throw new TimeoutException(failure); await Task.Delay(100); } }
         async Task WaitAsync(Func<Task<bool>> condition, string failure, int seconds = 30) { var until = DateTime.UtcNow.AddSeconds(seconds); while (!await condition()) { if (DateTime.UtcNow > until) throw new TimeoutException(failure); await Task.Delay(300); } }
@@ -90,12 +90,14 @@ internal sealed partial class Harness
         Button Action(Form detail, string command, string? text = null) =>
             Desc(detail).OfType<Button>().FirstOrDefault(b => b.Name == command && b.Visible && (text is null || b.Text.Replace("&", "") == text))
             ?? throw new InvalidOperationException($"No action {command} {text} on the order. Buttons: " + string.Join(", ", Desc(detail).OfType<Button>().Where(b => b.Visible).Select(b => b.Name + ":" + b.Text)));
-        // Presses an order action and the dialog's own send button, as a person does.
-        async Task<string> Press(Form detail, Button button, string snap)
+        // Presses an order action and the dialog's own send button, as a person does: the command form for a step that
+        // needs input, the short question for one that cannot be taken back.
+        static bool IsDialog(Form f) => f.GetType().Name is "NativeCommandForm" or "StepConfirmForm" && f.Visible;
+        async Task<string> Press(Control detail, Button button, string snap)
         {
             button.PerformClick();
-            await Wait(() => Application.OpenForms.Cast<Form>().Any(f => f.GetType().Name == "NativeCommandForm" && f.Visible), button.Text + " did not open its dialog.");
-            var dialog = Application.OpenForms.Cast<Form>().Single(f => f.GetType().Name == "NativeCommandForm");
+            await Wait(() => Application.OpenForms.Cast<Form>().Any(IsDialog), button.Text + " did not open its dialog.");
+            var dialog = Application.OpenForms.Cast<Form>().Single(IsDialog);
             await Settle(); Snap(dialog, snap);
             Field<Button>(dialog, "submit").PerformClick();
             // Done when the dialog closes (sent) or, still open, has stopped sending and says why.
@@ -126,15 +128,34 @@ internal sealed partial class Harness
         var catalogue = await customer.Get("api/catalogue?locale=vi");
         var variant = catalogue.GetProperty("products").EnumerateArray().SelectMany(p => p.GetProperty("variants").EnumerateArray()).Single(v => FlowText(v, "sku") == "AIRTAG1-DEMO");
         var variantId = FlowText(variant, "id");
-        async Task<string> Place()
+        async Task<string> Place(string method = "cod")
         {
             var items = new[] { new { variantId, quantity = 1, care = false } };
             var quote = await customer.Post("api/quote", new { items, points = 0, creditVnd = "0", promotionCode = "" });
-            var placed = await customer.Post("api/commands", new { command = "place_order", key = Guid.NewGuid(), input = new { items, points = 0, creditVnd = "0", promotionCode = "", quoteHash = FlowText(quote, "quoteHash"), address = new { recipient = name, phone = "0901234567", province = "Hồ Chí Minh", ward = "Bến Thành", addressLine = "123 Đường Kiểm Thử", country = "VN" }, method = "cod", saveAddress = false } });
+            var placed = await customer.Post("api/commands", new { command = "place_order", key = Guid.NewGuid(), input = new { items, points = 0, creditVnd = "0", promotionCode = "", quoteHash = FlowText(quote, "quoteHash"), address = new { recipient = name, phone = "0901234567", province = "Hồ Chí Minh", ward = "Bến Thành", addressLine = "123 Đường Kiểm Thử", country = "VN" }, method, saveAddress = false } });
             return FlowText(placed, "orderId");
         }
         var orderId = await Place();
         var spareId = await Place();
+        var ownerId = await Place();
+        var transferId = await Place("banking");
+        var ownerNo = FlowText((await Order(ownerId)).GetProperty("order"), "order_no");
+        var transferNo = FlowText((await Order(transferId)).GetProperty("order"), "order_no");
+        // Finds an order by its code on the order page of the given window and chooses it, so its preview shows.
+        async Task<Control> Choose(Form main, string id, string no)
+        {
+            var page = await Navigate(main, "orders");
+            // An order detail left open covers the list and its preview.
+            if (Property(page, "ActiveDetail") is Form open) { open.Close(); await Wait(() => Property(page, "ActiveDetail") is null, "Previous order detail did not close."); }
+            var box = (TextBox)Property(Field<Control>(page, "search"), "Box")!;
+            box.Text = no;
+            await Wait(() => ((ValueTuple<string, bool>)Property(page, "Search")!).Item1 == no && Idle(page), "Code search did not finish for " + no);
+            var journal = Field<Control>(page, "journal");
+            journal.GetType().GetMethod("SelectKey", Instance)!.Invoke(journal, [id, true]);
+            await Wait(() => Field<Control>(page, "preview") is { } p && (string?)Property(p, "Code") == no, "The preview did not show " + no);
+            await Settle();
+            return page;
+        }
         var orderNo = FlowText((await Order(orderId)).GetProperty("order"), "order_no");
         var spareNo = FlowText((await Order(spareId)).GetProperty("order"), "order_no");
         checks.Add(new { name = "flow-fixtures", pass = true, data = new { email, customerId, orderId, orderNo, spareId, spareNo } });
@@ -217,9 +238,11 @@ internal sealed partial class Harness
             await Run("ADM-02-U-003", async () =>
             {
                 var detail = await OpenDetail(staffMain, orderId, "handed_off");
-                await Press(detail, Action(detail, "shipment_event", "Đang giao demo"), "shipment-in-transit-dialog");
-                await Wait(() => !detail.IsDisposed && Desc(detail).OfType<Button>().Any(b => b.Visible && b.Name == "shipment_event" && b.Text.Replace("&", "") == "Giao thành công demo"), "Delivered action did not appear after in transit.");
-                await Press(detail, Action(detail, "shipment_event", "Giao thành công demo"), "shipment-delivered-dialog");
+                // Starting and finishing a delivery are taken at once; only a failed one is asked first.
+                Action(detail, "shipment_event", "Bắt đầu giao").PerformClick();
+                await Wait(() => !detail.IsDisposed && Desc(detail).OfType<Button>().Any(b => b.Visible && b.Name == "shipment_event" && b.Text.Replace("&", "") == "Giao thành công"), "Delivered action did not appear after in transit.");
+                Snap(staffMain, "detail-in-transit");
+                Action(detail, "shipment_event", "Giao thành công").PerformClick();
                 await Wait(() => !detail.IsDisposed && Desc(detail).OfType<Button>().Any(b => b.Visible && b.Name == "reconcileOrderPayment"), "Collect action did not appear after delivery.");
                 Snap(staffMain, "detail-delivered");
                 var data = await Order(orderId);
@@ -227,6 +250,49 @@ internal sealed partial class Harness
                 var state = FlowText(data.GetProperty("order"), "order_status");
                 if (shipments.LastOrDefault() != "delivered" || state != "handed_off") throw new InvalidOperationException(JsonSerializer.Serialize(new { shipments, state }));
                 return new { shipments, state };
+            });
+
+            // ADM-02-U-005: the owner runs a whole COD order alone (D144): approves and hands over from the preview, then
+            // delivers and collects on the detail; no other role is needed.
+            await Run("ADM-02-U-005", async () =>
+            {
+                var page = await Choose(ownerMain, ownerId, ownerNo);
+                var confirm = Field<Button>(page, "confirm");
+                await Wait(() => confirm.Visible && confirm.Enabled && confirm.Text.Replace("&", "") == "Duyệt đơn", "Owner has no Duyệt đơn on the preview.");
+                confirm.PerformClick();
+                await WaitAsync(async () => await State(ownerId) == "confirmed", "Owner approval did not confirm the order.");
+                await Wait(() => Idle(page) && Field<Button>(page, "handoff") is { Visible: true, Enabled: true }, "Owner has no handoff on the preview after approving.");
+                Snap(ownerMain, "owner-preview-handoff");
+                await Press(page, Field<Button>(page, "handoff"), "owner-handoff-dialog");
+                await WaitAsync(async () => await State(ownerId) == "handed_off", "Owner handoff did not hand the order over.");
+                var detail = await OpenDetail(ownerMain, ownerId, "handed_off");
+                Action(detail, "shipment_event", "Bắt đầu giao").PerformClick();
+                await Wait(() => !detail.IsDisposed && Desc(detail).OfType<Button>().Any(b => b.Visible && b.Text.Replace("&", "") == "Giao thành công"), "Owner cannot mark delivered.");
+                Action(detail, "shipment_event", "Giao thành công").PerformClick();
+                await Wait(() => !detail.IsDisposed && Desc(detail).OfType<Button>().Any(b => b.Visible && b.Name == "collectCod"), "Owner has no collect action after delivery.");
+                Snap(ownerMain, "owner-detail-delivered");
+                await Press(detail, Action(detail, "collectCod"), "owner-collect-dialog");
+                await WaitAsync(async () => await State(ownerId) == "completed", "The owner's order did not complete.", 45);
+                await Wait(() => !detail.IsDisposed && (string?)Property(detail, "CurrentState") == "completed", "Detail did not show completed.");
+                Snap(ownerMain, "owner-detail-completed");
+                var events = (await Order(ownerId)).GetProperty("shipments").EnumerateArray().Select(x => FlowText(x, "status")).ToList();
+                return new { ownerNo, events, state = "completed" };
+            });
+
+            // ADM-02-U-006: a bank transfer waits for its money; the preview offers one step that records the transfer and
+            // approves (D145), asked first, and no plain approve that would be refused.
+            await Run("ADM-02-U-006", async () =>
+            {
+                var page = await Choose(ownerMain, transferId, transferNo);
+                var confirm = Field<Button>(page, "confirm");
+                await Wait(() => confirm.Visible && confirm.Enabled && confirm.Text.Replace("&", "") == "Đã nhận tiền · Duyệt", "The transfer has no collect-and-approve button: " + confirm.Text);
+                Snap(ownerMain, "owner-preview-transfer");
+                await Press(page, confirm, "owner-transfer-dialog");
+                await WaitAsync(async () => await State(transferId) == "confirmed", "Collect-and-approve did not confirm the transfer.");
+                var receipts = (await Order(transferId)).GetProperty("receipts").EnumerateArray().Select(x => FlowText(x, "amount_vnd")).ToList();
+                await Wait(() => ((string)Property(page, "StatusMessage")!).Contains("duyệt " + transferNo, StringComparison.Ordinal), "The page did not say the transfer was approved.");
+                if (receipts.Count != 1) throw new InvalidOperationException(JsonSerializer.Serialize(receipts));
+                return new { transferNo, receipts, status = (string)Property(page, "StatusMessage")! };
             });
 
             // ADM-04-U-001: from the delivered order straight to the payment, collect it, the order completes.

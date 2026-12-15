@@ -13,7 +13,7 @@ internal sealed class OverviewView : WorkspacePage
     [
         ("pending", "Chờ xác nhận", "đơn mới"),
         ("reconciliation", "Kiểm tra thanh toán", "tiền chưa khớp"),
-        ("confirmed", "Chờ kho bàn giao", "đang chuẩn bị"),
+        ("confirmed", "Chờ bàn giao", "đã duyệt, chờ xuất kho"),
         ("handed_off", "Đã bàn giao", "đang giao khách")
     ];
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");

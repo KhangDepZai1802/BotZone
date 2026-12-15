@@ -3,27 +3,18 @@ import { test, expect, goto, signIn } from '../fixtures/test';
 import { stockedVariant, seedBrowserCart, quote, newCustomer, newPromotion, placeOrder, completedOrder, ADDRESS, freshCatalogue } from '../fixtures/data';
 import { expectRejected, newActor, staff } from '../fixtures/api';
 import { staffPassword } from '../fixtures/env';
-
-const digits = (t: string | null) => BigInt((t ?? '').replace(/\D/g, '') || '0');
-const summary = (page: any) => page.getByRole('complementary', { name: 'Tổng tiền đơn hàng' });
+import { amountOf, chooseMethod, digits, draftInvoice, noOffer, pickOffer, placeFromReview, priced, reviewOrder, summaryBox } from '../fixtures/checkout';
 
 async function fillAddress(page: any, a = ADDRESS) {
   for (const [label, value] of [['Người nhận', a.recipient], ['Số điện thoại', a.phone], ['Tỉnh / Thành phố', a.province], ['Phường / Xã', a.ward], ['Số nhà, tên đường', a.addressLine]] as const)
     await page.getByLabel(label, { exact: true }).fill(value);
 }
-async function chooseMethod(page: any, name: string) {
-  await page.getByRole('combobox', { name: 'Phương thức thanh toán demo' }).click();
-  await page.getByRole('option', { name, exact: true }).click();
-}
+// Without an offer, so totals match a quote made without a code even while other specs run promotions (D150).
 async function review(page: any) {
-  await page.getByRole('button', { name: 'Rà soát đơn hàng', exact: true }).click();
-  await expect(page.getByText('Kiểm tra thông tin bên dưới trước khi xác nhận.')).toBeVisible();
+  await noOffer(page);
+  await reviewOrder(page);
 }
-async function confirmOrder(page: any) {
-  await page.getByRole('button', { name: 'Xác nhận đặt hàng', exact: true }).click();
-  await page.waitForURL(/\/vi\/orders\/[0-9a-f-]+$/);
-  return page.url().split('/').at(-1) as string;
-}
+const confirmOrder = placeFromReview;
 
 test.describe('W08 Checkout', () => {
   test('[WEB-CHK-001] vào thẳng checkout khi chưa đăng nhập phải qua đăng nhập rồi quay lại', async ({ page }) => {
@@ -41,29 +32,23 @@ test.describe('W08 Checkout', () => {
     } finally { await c.actor.dispose(); }
   });
 
-  test('[WEB-CHK-002] email chưa xác minh không đặt được; xác minh bằng link demo thì mở khóa', async ({ page, context }) => {
+  test('[WEB-CHK-002] email chưa xác minh vẫn đặt hàng được, không có bước xác minh (D148)', async ({ page, context }) => {
     const c = await newCustomer({ tag: 'chk002', verified: false });
     try {
       await signIn(context, c.email, c.password);
       const { v } = await stockedVariant(2);
       await seedBrowserCart(page, [{ variantId: v.id, quantity: 1 }]);
       await goto(page, '/vi/checkout');
+      await expect(page.getByRole('button', { name: 'Gửi email xác minh' })).toHaveCount(0);
       await fillAddress(page);
       await review(page);
-      await expect(page.getByRole('button', { name: 'Xác minh email để đặt hàng' })).toBeVisible();
+      const orderId = await confirmOrder(page);
+      expect((await c.actor.get('/api/orders/' + orderId)).order.order_status).toBe('pending');
       const q = await quote(c, [{ variantId: v.id, quantity: 1 }]);
-      await expectRejected(c.actor.command('place_order', { items: [{ variantId: v.id, quantity: 1, care: false }], points: 0, creditVnd: '0', promotionCode: '', quoteHash: q.quoteHash, address: ADDRESS, method: 'cod', saveAddress: false }), 403);
-      await page.getByRole('button', { name: 'Gửi email xác minh', exact: true }).click();
-      const link = page.getByRole('link', { name: 'Mở liên kết xác minh demo' });
-      const href = await link.getAttribute('href');
-      const verify = await context.newPage();
-      await verify.goto(href!, { waitUntil: 'networkidle' });
-      await verify.getByRole('button', { name: 'Xác minh email', exact: true }).click();
-      await expect(verify.locator('[data-auth-page]').getByRole('status')).toBeVisible();
-      await verify.close();
-      const check = page.getByRole('button', { name: 'Tôi đã xác minh — kiểm tra lại' });
-      if (await check.isVisible()) await check.click();
-      await expect(page.getByRole('button', { name: 'Xác nhận đặt hàng' })).toBeEnabled();
+      const api = await c.actor.command('place_order', { items: [{ variantId: v.id, quantity: 1, care: false }], points: 0, creditVnd: '0', promotionCode: '', quoteHash: q.quoteHash, address: ADDRESS, method: 'cod', saveAddress: false });
+      expect(api.orderNo, 'mã đơn ngắn theo ngày (D149)').toMatch(/^BZ\d{6}-\d{3,}$/);
+      const d = await staff('order');
+      try { for (const id of [orderId, api.orderId]) await d.command('cancel_order', { orderId: id }); } finally { await d.dispose(); }
     } finally { await c.actor.dispose(); }
   });
 
@@ -76,8 +61,9 @@ test.describe('W08 Checkout', () => {
     await goto(page, '/vi/checkout');
     await fillAddress(page);
     await review(page);
-    await expect(summary(page)).toContainText(ADDRESS.addressLine);
-    expect(digits(await summary(page).locator('.summary-total').textContent())).toBe(BigInt(expected.totalVnd));
+    await expect(draftInvoice(page)).toContainText(ADDRESS.addressLine);
+    await expect(draftInvoice(page)).toContainText('Thanh toán khi nhận hàng');
+    expect(digits(await draftInvoice(page).locator('.summary-total').textContent())).toBe(BigInt(expected.totalVnd));
     const orderId = await confirmOrder(page); orders.push(orderId);
     await expect(page.getByRole('status').filter({ hasText: 'Đặt hàng thành công' })).toBeVisible();
     const order = (await customer.actor.get('/api/orders/' + orderId)).order;
@@ -94,10 +80,10 @@ test.describe('W08 Checkout', () => {
     await seedBrowserCart(page, [{ variantId: v.id, quantity: 1 }]);
     await goto(page, '/vi/checkout');
     await fillAddress(page);
-    await chooseMethod(page, 'MoMo · Mô phỏng');
+    await chooseMethod(page, 'momo');
     await page.reload({ waitUntil: 'networkidle' });
     await expect(page.getByLabel('Số nhà, tên đường', { exact: true })).toHaveValue(ADDRESS.addressLine);
-    await expect(page.getByRole('combobox', { name: 'Phương thức thanh toán demo' })).toContainText('MoMo');
+    await expect(page.getByTestId('method-momo').locator('input')).toBeChecked();
     void customer;
   });
 
@@ -117,7 +103,7 @@ test.describe('W08 Checkout', () => {
       orders.push((await response.json()).orderId);
       await route.abort('failed');
     });
-    await page.getByRole('button', { name: 'Xác nhận đặt hàng', exact: true }).click();
+    await page.getByTestId('place-order').click();
     await expect(page.locator('main').getByRole('alert')).toBeVisible();
     await page.unroute('**/api/commands');
     let retryKey = '';
@@ -156,21 +142,25 @@ test.describe('W08 Checkout', () => {
     expect(after.addresses.some((a: any) => a.address_line === '456 Không Lưu Địa Chỉ')).toBe(false);
   });
 
-  test('[WEB-CHK-007] mã ưu đãi giới hạn 1 lần/khách: đơn đầu được giảm, đơn sau bị từ chối', async ({ page, customer, orders }) => {
-    const promo = await newPromotion({ value: '150000', maxUsesPerCustomer: 1 });
+  test('[WEB-CHK-007] ưu đãi giới hạn 1 lần/khách: chọn từ danh sách, đơn đầu được giảm, đơn sau thấy "đã dùng hết lượt"', async ({ page, customer, orders }) => {
+    const promo = await newPromotion({ value: '150000', maxUsesPerCustomer: 1, name: 'Giảm 150K một lần' });
     const { v } = await stockedVariant(3, (_p, x) => BigInt(x.priceVnd) > 500_000n);
     await seedBrowserCart(page, [{ variantId: v.id, quantity: 1 }]);
     await goto(page, '/vi/checkout');
-    await page.getByLabel('Mã ưu đãi').fill(promo.code);
-    await page.getByRole('button', { name: 'Áp dụng và tính lại' }).click();
-    await expect(page.getByText('Đã xác nhận ưu đãi')).toBeVisible();
+    await expect(page.getByLabel('Mã ưu đãi')).toHaveCount(0);
+    await pickOffer(page, promo.code);
+    await expect(page.getByTestId('offer-' + promo.code)).toContainText('Giảm 150K một lần');
+    await expect(amountOf(summaryBox(page), 'Ưu đãi')).toContainText('150.000');
     await fillAddress(page);
-    await review(page);
+    await reviewOrder(page);
+    await expect(amountOf(draftInvoice(page), 'Ưu đãi')).toContainText('150.000');
     const orderId = await confirmOrder(page); orders.push(orderId);
     const detail = await customer.actor.get('/api/orders/' + orderId);
     expect(detail.items.reduce((n: bigint, i: any) => n + BigInt(i.voucher_discount_vnd), 0n)).toBe(150_000n);
     const second = await customer.actor.raw('POST', '/api/quote', { items: [{ variantId: v.id, quantity: 1, care: false }], points: 0, creditVnd: '0', promotionCode: promo.code });
     expect(second.status === 200 ? BigInt(second.body.discountVnd) : 0n, 'mã đã dùng hết lượt không được giảm nữa').toBe(0n);
+    const offered = (await quote(customer, [{ variantId: v.id, quantity: 1 }])).offers.find((o: any) => o.code === promo.code);
+    expect(offered, 'vẫn hiện trong danh sách nhưng không chọn được').toMatchObject({ eligible: false, reason: 'used', discountVnd: '0' });
   });
 
   test('[WEB-CHK-008] dùng điểm tích lũy: giảm đúng giá trị điểm, tối đa 5% hàng sau voucher', async ({ page, context, orders }) => {
@@ -184,18 +174,19 @@ test.describe('W08 Checkout', () => {
       const { v } = await stockedVariant(2, (_p, x) => BigInt(x.priceVnd) >= 1_000_000n);
       await seedBrowserCart(page, [{ variantId: v.id, quantity: 1 }]);
       await goto(page, '/vi/checkout');
-      await page.getByLabel('Mã ưu đãi').fill(''); // the demo customer's saved bag carries an unrelated code
-      await page.getByLabel('Điểm muốn sử dụng').fill(String(before));
-      await page.getByRole('button', { name: 'Áp dụng và tính lại' }).click();
+      await noOffer(page);
+      await page.getByRole('switch', { name: /Dùng điểm thưởng/ }).check({ force: true });
+      await expect(page.getByRole('switch', { name: /Dùng điểm thưởng/ })).toBeChecked();
+      await priced(page);
       const q = await quote(c, [{ variantId: v.id, quantity: 1 }], { points: before });
       expect(q.pointsUsed).toBeLessThanOrEqual(before);
       expect(BigInt(q.discountVnd)).toBe(BigInt(q.pointsUsed) * 1000n);
       expect(BigInt(q.discountVnd) <= BigInt(v.priceVnd) * 5n / 100n, 'tối đa 5%').toBe(true);
-      const discount = summary(page).locator('.summary-line').filter({ hasText: 'Ưu đãi & điểm' });
+      const discount = amountOf(summaryBox(page), 'Điểm thưởng');
       await expect.poll(async () => digits(await discount.textContent())).toBe(BigInt(q.discountVnd));
-      if (q.pointsUsed < before) await expect(page.getByText(`Số điểm đủ điều kiện: ${q.pointsUsed}.`)).toBeVisible();
+      await expect(page.locator('main')).toContainText(`Dùng ${q.pointsUsed} / ${before} điểm`);
       await fillAddress(page);
-      await review(page);
+      await reviewOrder(page);
       const orderId = await confirmOrder(page); orders.push(orderId);
       const items = (await demo.get('/api/orders/' + orderId)).items;
       expect(items.reduce((n: bigint, i: any) => n + BigInt(i.points_discount_vnd), 0n)).toBe(BigInt(q.discountVnd));
@@ -224,20 +215,20 @@ test.describe('W08 Checkout', () => {
       if (body.command !== 'place_order') return route.continue();
       await route.continue({ postData: JSON.stringify({ ...body, input: { ...body.input, quoteHash: 'outdated' } }) });
     });
-    await page.getByRole('button', { name: 'Xác nhận đặt hàng', exact: true }).click();
+    await page.getByTestId('place-order').click();
     await expect(page.locator('main').getByRole('alert')).toBeVisible();
     await expect(page).toHaveURL(/\/vi\/checkout/);
     expect((await customer.actor.get('/api/orders')).orders).toHaveLength(0);
   });
 
-  test('[WEB-CHK-010] đặt quá tồn kho bị chặn ở bước rà soát', async ({ page, customer }) => {
+  test('[WEB-CHK-010] đặt quá tồn kho bị chặn trước bước xem lại', async ({ page, customer }) => {
     const cat = await freshCatalogue();
     const pick = cat.products.flatMap((p: any) => p.variants.map((v: any) => ({ p, v }))).find(({ v }: any) => v.active && v.available >= 1 && v.available <= 10);
     await seedBrowserCart(page, [{ variantId: pick.v.id, quantity: pick.v.available + 1 }]);
     await goto(page, '/vi/checkout');
     await fillAddress(page);
-    await page.getByRole('button', { name: 'Rà soát đơn hàng', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Xác nhận đặt hàng' })).toHaveCount(0);
+    await expect(page.getByTestId('review-order')).toBeDisabled();
+    await expect(draftInvoice(page)).toHaveCount(0);
     await expect(page.locator('main')).toContainText(/tồn|kho|không đủ/i);
     expect((await customer.actor.get('/api/orders')).orders).toHaveLength(0);
   });

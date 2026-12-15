@@ -10,7 +10,7 @@
 | ID | Vai trò | Bước | Mong đợi | Spec | Trạng thái | Bug |
 | --- | --- | --- | --- | --- | --- | --- |
 | WEB-CHK-001 | Khách chưa đăng nhập | Mở thẳng `/vi/checkout`, rồi đăng nhập | Bị đưa tới đăng nhập; sau khi đăng nhập quay lại checkout | w08 | ✅ |  |
-| WEB-CHK-002 | Khách chưa xác minh email | Rà soát đơn, gọi `place_order` qua API, gửi email xác minh, mở link demo | Nút "Xác minh email để đặt hàng". API trả 403. Sau khi xác minh, nút "Xác nhận đặt hàng" bật | w08 | ✅ |  |
+| WEB-CHK-002 | Khách chưa xác minh email | Xem lại đơn, đặt hàng trên web và qua API (D148) | Không có khung xác minh email; đặt được cả hai đơn; mã đơn dạng `BZ261215-001` (D149) | w08 | ✅ |  |
 | WEB-CHK-003 | Khách | Nhập địa chỉ, rà soát, xác nhận đơn COD 2 sản phẩm (1365 px và 390 px) | Đi tới `/vi/orders/{id}`, hiện "Đặt hàng thành công". Đơn `pending`/`cod`, `total_vnd` = tổng báo giá. Tồn khả dụng giảm 2. Giỏ được xóa | w08 | ✅ |  |
 | WEB-CHK-004 | Khách | Nhập địa chỉ, chọn MoMo, tải lại trang | Địa chỉ và phương thức vẫn còn (nháp theo tài khoản) | w08 | ✅ |  |
 | WEB-CHK-005 | Khách | Server ghi đơn nhưng phản hồi bị mất; tải lại và xác nhận lại | Lần thử lại dùng cùng khóa idempotency, trả về cùng đơn. Khách chỉ có 1 đơn | w08 | ✅ |  |

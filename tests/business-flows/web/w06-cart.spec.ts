@@ -1,9 +1,10 @@
 // W06 Giỏ hàng — see cases/web/W06-cart.md
 import { test, expect, goto, signIn } from '../fixtures/test';
 import { stockedVariant, seedBrowserCart, quote, newCustomer, newPromotion, vnd, freshCatalogue } from '../fixtures/data';
+import { amountOf, noOffer, offerCard, pickOffer, priced } from '../fixtures/checkout';
 
 const lines = (page: any) => page.locator('.cart-line');
-const summary = (page: any) => page.getByRole('complementary', { name: 'Tổng tiền đơn hàng' });
+const summary = (page: any) => page.getByRole('complementary', { name: 'Tóm tắt đơn hàng' });
 const digits = (t: string | null) => BigInt((t ?? '').replace(/\D/g, '') || '0');
 
 test.describe('W06 Giỏ hàng', () => {
@@ -97,30 +98,38 @@ test.describe('W06 Giỏ hàng', () => {
       const expected = await quote(customer, items as any);
       await seedBrowserCart(page, items as any);
       await goto(page, '/vi/cart');
-      await expect(summary(page).getByRole('status')).toHaveText('Đã tính giá, ưu đãi và giao hàng');
-      const row = (name: string) => summary(page).locator('.summary-line').filter({ hasText: name });
-      expect(digits(await row('Trước giảm').textContent()), label).toBe(BigInt(expected.subtotalVnd));
+      await noOffer(page);
+      const row = (name: string) => amountOf(summary(page), name);
+      expect(digits(await row('Tiền hàng').textContent()), label).toBe(expected.items.reduce((n: bigint, i: any) => n + BigInt(i.grossVnd), 0n));
       expect(digits(await row('Phí giao hàng').textContent()), label).toBe(BigInt(expected.shippingVnd));
-      expect(digits(await row('Tổng đơn').textContent()), label).toBe(BigInt(expected.totalVnd));
+      expect(digits(await row('Tổng cộng').textContent()), label).toBe(BigInt(expected.totalVnd));
       expect(BigInt(expected.shippingVnd), label).toBe(BigInt(expected.subtotalVnd) >= 2_000_000n ? 0n : 30_000n);
     }
   });
 
-  test('[WEB-CART-009] áp mã ưu đãi hợp lệ và báo lỗi mã sai', async ({ page, customer }) => {
-    const promo = await newPromotion({ value: '100000', minPurchaseVnd: '0' });
+  test('[WEB-CART-009] ưu đãi: không có ô nhập mã; tự áp ưu đãi tốt nhất, đổi được, sản phẩm ngoài phạm vi được báo rõ (D150)', async ({ page, customer }) => {
     const { v } = await stockedVariant(2, (_p, x) => BigInt(x.priceVnd) > 500_000n);
+    const other = await stockedVariant(2, (p2, x) => x.id !== v.id && BigInt(x.priceVnd) > 500_000n && p2.variants.every((y: any) => y.id !== v.id));
+    const small = await newPromotion({ value: '100000', name: 'Giảm 100K' });
+    const big = await newPromotion({ value: '50000', name: 'Chỉ cho một máy', targets: [{ variantId: other.v.id }] });
     await seedBrowserCart(page, [{ variantId: v.id, quantity: 1 }]);
     await goto(page, '/vi/cart');
-    await page.getByLabel('Mã ưu đãi').fill(promo.code);
-    await page.getByRole('button', { name: 'Áp dụng và tính lại' }).click();
-    await expect(page.getByText('Đã xác nhận ưu đãi')).toBeVisible();
-    const discount = summary(page).locator('.summary-line').filter({ hasText: 'Ưu đãi & điểm' });
-    expect(digits(await discount.textContent())).toBe(100_000n);
-    await page.getByLabel('Mã ưu đãi').fill('KHONGTONTAI');
-    await page.getByRole('button', { name: 'Áp dụng và tính lại' }).click();
-    await expect(page.locator('main').getByRole('alert')).toBeVisible();
-    await expect(page.getByText('Đã xác nhận ưu đãi')).toHaveCount(0);
-    void customer;
+    await priced(page);
+    await expect(page.getByLabel('Mã ưu đãi')).toHaveCount(0);
+    // the variant-only offer does not cover this bag: listed, cannot be chosen, and says why
+    const outside = await offerCard(page, big.code);
+    await expect(outside.locator('input')).toBeDisabled();
+    await expect(outside).toContainText('Không áp dụng cho sản phẩm trong giỏ');
+    await pickOffer(page, small.code);
+    await expect(amountOf(summary(page), 'Ưu đãi')).toContainText('100.000');
+    await expect(page.locator('.cart-line').first()).toContainText('Được giảm');
+    await noOffer(page);
+    await expect(summary(page).locator('.summary-line').filter({ hasText: 'Ưu đãi' })).toHaveCount(0);
+    await expect(page.locator('.cart-line').first()).not.toContainText('Được giảm');
+    // the quote names every running offer worked out on this bag
+    const offers = (await quote(customer, [{ variantId: v.id, quantity: 1 }])).offers;
+    expect(offers.find((o: any) => o.code === small.code)).toMatchObject({ eligible: true, discountVnd: '100000', variantIds: [v.id] });
+    expect(offers.find((o: any) => o.code === big.code)).toMatchObject({ eligible: false, reason: 'scope', discountVnd: '0' });
   });
 
   test('[WEB-CART-010] giỏ của khách đã đăng nhập theo sang thiết bị khác', async ({ page, browser, customer }) => {

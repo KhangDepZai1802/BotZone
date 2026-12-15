@@ -33,13 +33,13 @@ import {
 import { date, moneyValue, row, rows, str, type Row } from "./records";
 import { EvidenceUploader } from "./evidence-uploader";
 import { checkoutDraftKey, checkoutLoginHref, checkoutRequestKey, emptyAddress, pendingCheckout, readCheckoutDraft, savedAddress } from "./checkout-state";
-import { EmailVerification } from "./email-verification";
+import { BenefitSwitches, DraftInvoice, LineVoucher, OrderPayment, PaymentMethods, QuoteBreakdown, VoucherPicker, methodName } from "./checkout-parts";
 
 function paymentLabel(value: string, locale: Locale) {
   const labels: Record<string, [string, string]> = {
     cod: ["Thanh toán khi nhận hàng", "Cash on delivery"],
     banking: ["Chuyển khoản", "Bank transfer"], momo: ["MoMo", "MoMo"], visa: ["Visa", "Visa"],
-    cash_demo: ["Khoản thu mô phỏng", "Demo payment"], store_credit: ["Số dư cửa hàng", "Store credit"],
+    cash_demo: ["Đã thanh toán", "Paid"], store_credit: ["Số dư cửa hàng", "Store credit"],
   };
   return labels[value]?.[locale === "vi" ? 0 : 1] ?? value;
 }
@@ -165,8 +165,10 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
   const s = useStore(),
     router = useRouter(),
     [quote, setQuote] = useState<Quote | null>(null),
-    [points, setPoints] = useState("0"),
-    [credit, setCredit] = useState("0"),
+    [usePoints, setUsePoints] = useState(false),
+    [useCredit, setUseCredit] = useState(false),
+    [noVoucher, setNoVoucher] = useState(false),
+    [voucherNotice, setVoucherNotice] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [method, setMethod] = useState<PaymentMethod>("cod"),
@@ -177,7 +179,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
     [review, setReview] = useState(false);
   const account = useResource<{ profile?: Row; addresses: Row[] }>(checkout && s.actor?.role === "customer" ? "/api/account" : null);
   const submitting = useRef(false), completed = useRef(false);
-  const quoteGeneration = useRef(0), summary = useRef<HTMLElement>(null);
+  const quoteGeneration = useRef(0), top = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (checkout && !s.sessionLoading && !s.actor) router.replace(checkoutLoginHref(s.locale));
   }, [checkout, s.sessionLoading, s.actor, s.locale, router]);
@@ -187,23 +189,29 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
     try { draft = readCheckoutDraft(localStorage.getItem(checkoutDraftKey(s.actor.id))); } catch {}
     const initial = account.data?.addresses[0];
     setAddress(draft?.address ?? (initial ? savedAddress(initial) : { ...emptyAddress(), recipient: s.actor.name, phone: str(account.data?.profile, "phone") }));
-    setMethod(draft?.method ?? "cod"); setPoints(draft?.points ?? "0"); setCredit(draft?.credit ?? "0");
+    setMethod(draft?.method ?? "cod"); setUsePoints(!!draft?.points && draft.points !== "0"); setUseCredit(!!draft?.credit && draft.credit !== "0");
     setSaveAddress(draft?.saveAddress ?? true); setDraftOwner(s.actor.id);
   }, [checkout, s.actor, account.data, account.error, draftOwner]);
   useEffect(() => {
     if (!checkout || !s.actor || draftOwner !== s.actor.id || completed.current) return;
-    try { localStorage.setItem(checkoutDraftKey(s.actor.id), JSON.stringify({ address, method, points, credit, saveAddress })); } catch {}
-  }, [checkout, s.actor?.id, draftOwner, address, method, points, credit, saveAddress]);
+    try { localStorage.setItem(checkoutDraftKey(s.actor.id), JSON.stringify({ address, method, points: usePoints ? "1" : "", credit: useCredit ? "1" : "", saveAddress })); } catch {}
+  }, [checkout, s.actor?.id, draftOwner, address, method, usePoints, useCredit, saveAddress]);
   useEffect(() => { setError(""); }, [s.locale]);
-  const payload = JSON.stringify({
-      items: s.cart,
-      promotionCode: s.promotionCode,
-      points,
-      credit,
-    });
-  const currentInput = `${s.actor?.id}:${s.locale}:${payload}`;
+  // No code is typed (D150): the server applies the best running offer unless the customer picked one, or none.
+  const chosenCode = noVoucher ? "" : s.promotionCode;
+  const request = { items: s.cart, promotionCode: chosenCode, autoPromotion: !noVoucher && !chosenCode, usePoints: checkout && usePoints, useCredit: checkout && useCredit };
+  const currentInput = `${s.actor?.id}:${s.locale}:${JSON.stringify(request)}`;
   const latestInput = useRef(currentInput);
   latestInput.current = currentInput;
+  function quoteFailed(e: unknown) {
+    const failure = e as Error & { code?: string };
+    if (chosenCode && (failure.code === "PROMO_INVALID" || failure.code === "PROMO_LIMIT")) {
+      setVoucherNotice(s.tr(`Ưu đãi ${chosenCode} không còn dùng được cho giỏ hàng này. BotZone đã chọn lại ưu đãi phù hợp.`, `Offer ${chosenCode} no longer applies to this bag, so we picked another.`));
+      s.setPromotionCode("");
+      return;
+    }
+    setError(failure.message);
+  }
   useEffect(() => {
     setQuote(null);
     setReview(false);
@@ -213,10 +221,10 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
     setQuoting(true);
     const timer = setTimeout(async () => {
       try {
-        const data = await api<Quote>("/api/quote", { items: s.cart, promotionCode: s.promotionCode, points: Number(points), creditVnd: credit || "0" });
+        const data = await api<Quote>("/api/quote", request);
         if (generation === quoteGeneration.current && latestInput.current === currentInput) setQuote(data);
       } catch (e) {
-        if (generation === quoteGeneration.current && latestInput.current === currentInput) setError((e as Error).message);
+        if (generation === quoteGeneration.current && latestInput.current === currentInput) quoteFailed(e);
       } finally {
         if (generation === quoteGeneration.current && latestInput.current === currentInput) setQuoting(false);
       }
@@ -226,6 +234,9 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
   useEffect(() => {
     setReview(false);
   }, [address, method, saveAddress]);
+  useEffect(() => {
+    top.current?.scrollIntoView({ behavior: "instant", block: "start" });
+  }, [review]);
   const find = (id: string) => {
     for (const p of s.products) {
       const v = p.variants.find((x) => x.id === id);
@@ -233,63 +244,53 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
     }
     return null;
   };
+  const names = new Map(s.cart.map(item => [item.variantId, find(item.variantId)?.p.name ?? ""]));
   const estimated = s.cart.reduce((total, item) => {
     const info = find(item.variantId);
     return info ? total + (BigInt(info.v.priceVnd) + (item.care ? BigInt(info.v.careFeeVnd ?? "0") : 0n)) * BigInt(item.quantity) : total;
   }, 0n).toString();
   const completeEstimate = s.cart.every(item => !!find(item.variantId));
-  useEffect(() => {
-    if (review) { summary.current?.focus({ preventScroll: true }); summary.current?.scrollIntoView({ behavior: "instant", block: "start" }); }
-  }, [review]);
+  function chooseVoucher(code: string) {
+    setVoucherNotice("");
+    if (code === "none") { setNoVoucher(true); return; }
+    setNoVoucher(false);
+    s.setPromotionCode(code);
+  }
   async function price() {
     if (!s.actor) { router.push(checkoutLoginHref(s.locale)); return null; }
     setBusy(true);
     setError("");
-    setQuote(null);
-    setReview(false);
     const generation = ++quoteGeneration.current;
     setQuoting(false);
     try {
-      const data = await api<Quote>("/api/quote", {
-        items: s.cart,
-        promotionCode: s.promotionCode,
-        points: Number(points),
-        creditVnd: credit || "0",
-      });
+      const data = await api<Quote>("/api/quote", request);
       if (generation !== quoteGeneration.current || currentInput !== latestInput.current) return null;
       setQuote(data);
-      if (s.actor)
-        await command("save_cart", {
-          items: s.cart,
-          promotionCode: s.promotionCode,
-        });
+      await command("save_cart", { items: s.cart, promotionCode: chosenCode });
       return data;
     } catch (e) {
-      setError((e as Error).message);
+      quoteFailed(e);
       return null;
     } finally {
       setBusy(false);
     }
   }
   async function place() {
-    if (!quote || !s.actor?.verified || !review || submitting.current) return;
+    if (!quote || !s.actor || !review || submitting.current) return;
     submitting.current = true;
     setBusy(true);
     setError("");
     try {
+      // The quote's own figures, so the server rebuilds exactly the invoice the customer just read.
       const input = {
-        items: s.cart, promotionCode: s.promotionCode, points: quote.pointsUsed,
+        items: s.cart, promotionCode: quote.promotionCode ?? "", points: quote.pointsUsed,
         creditVnd: quote.creditVnd, quoteHash: quote.quoteHash, address, method, saveAddress,
       };
       let pending = null;
       try { pending = pendingCheckout(localStorage.getItem(checkoutRequestKey(s.actor.id)), input); } catch {}
       const request = pending ?? { key: crypto.randomUUID(), input };
       try { localStorage.setItem(checkoutRequestKey(s.actor.id), JSON.stringify(request)); } catch {}
-      const result = await command<{ orderId: string; orderNo: string }>(
-        "place_order",
-        request.input,
-        request.key,
-      );
+      const result = await command<{ orderId: string; orderNo: string }>("place_order", request.input, request.key);
       completed.current = true;
       try { localStorage.removeItem(checkoutDraftKey(s.actor.id)); localStorage.removeItem(checkoutRequestKey(s.actor.id)); } catch {}
       s.setCart([]);
@@ -298,7 +299,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
     } catch (e) {
       setError((e as Error).message);
       const failure = e as Error & { code?: string; status?: number };
-      if (failure.code === "QUOTE_CHANGED" || failure.code === "STOCK_CONFLICT") { setQuote(null); setReview(false); }
+      if (failure.code === "QUOTE_CHANGED" || failure.code === "STOCK_CONFLICT" || failure.code?.startsWith("PROMO_")) { setQuote(null); setReview(false); if (failure.code?.startsWith("PROMO_")) s.setPromotionCode(""); }
       if (failure.status === 401) { await s.refreshSession(); router.replace(checkoutLoginHref(s.locale)); }
     } finally {
       submitting.current = false;
@@ -307,8 +308,31 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
   }
   if (s.catalogueLoading || (checkout && (s.sessionLoading || !s.actor || (s.actor.role === "customer" && draftOwner !== s.actor.id))))
     return <Busy text={s.tr("Đang tải giỏ hàng…", "Loading your bag…")} />;
+  const steps = (
+    <nav className={commerceStyles.steps} aria-label={s.tr("Tiến trình mua hàng", "Shopping progress")}>
+      <Link href={`/${s.locale}/cart`} aria-current={!checkout ? "step" : undefined}><ShoppingBag size={18} />{s.tr("Giỏ hàng", "Shopping bag")}</Link>
+      <span aria-current={checkout && !review ? "step" : undefined}><Truck size={18} />{s.tr("Giao hàng & thanh toán", "Delivery & payment")}</span>
+      <span aria-current={review ? "step" : undefined}><Check size={18} />{s.tr("Xem lại & đặt hàng", "Review & place order")}</span>
+    </nav>
+  );
+  if (checkout && review && quote && s.actor)
+    return (
+      <div ref={top} className={`page-wrap ${commerceStyles.shoppingPage}`} style={{ scrollMarginTop: 100 }}>
+        <div className="page-heading">
+          <div>
+            <span className="eyebrow">{s.tr("XEM LẠI ĐƠN HÀNG", "REVIEW YOUR ORDER")}</span>
+            <h1>{s.tr("Kiểm tra lần cuối.", "One last look.")}</h1>
+            <p>{s.tr("Đây là hóa đơn nháp của đơn hàng. Đơn chỉ được tạo khi bạn bấm Đặt hàng.", "This is your order's draft invoice. Nothing is placed until you press Place order.")}</p>
+          </div>
+        </div>
+        {steps}
+        <DraftInvoice quote={quote} address={address} method={method} customer={s.actor.name} busy={busy || quoting}
+          onEdit={() => setReview(false)} onPlace={() => void place()} />
+        {error && <div style={{ maxWidth: 980, margin: "20px auto 0" }}><ErrorState message={error} /></div>}
+      </div>
+    );
   return (
-    <div className={`page-wrap ${commerceStyles.shoppingPage}`}>
+    <div ref={top} className={`page-wrap ${commerceStyles.shoppingPage}`} style={{ scrollMarginTop: 100 }}>
       <div className="page-heading">
         <div>
           <span className="eyebrow">
@@ -321,8 +345,8 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
           </h1>
           <p>
             {s.tr(
-              "Mọi khoản thanh toán được mô phỏng và ghi nhận bằng VND.",
-              "All payments are simulated and recorded in VND.",
+              "Giá, ưu đãi và phí giao hàng được tính lại mỗi khi giỏ hàng thay đổi.",
+              "Prices, offers and delivery are worked out again whenever your bag changes.",
             )}
           </p>
         </div>
@@ -331,11 +355,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
           <ArrowRight size={15} />
         </Link>
       </div>
-      <nav className={commerceStyles.steps} aria-label={s.tr("Tiến trình mua hàng", "Shopping progress")}>
-        <Link href={`/${s.locale}/cart`} aria-current={!checkout ? "step" : undefined}><ShoppingBag size={18} />{s.tr("Giỏ hàng", "Shopping bag")}</Link>
-        <span aria-current={checkout && !review ? "step" : undefined}><Truck size={18} />{s.tr("Giao hàng & thanh toán", "Delivery & payment")}</span>
-        <span aria-current={review ? "step" : undefined}><Check size={18} />{s.tr("Kiểm tra & xác nhận", "Review & confirm")}</span>
-      </nav>
+      {steps}
       {!s.cart.length ? (
         <Empty
           title={s.tr("Giỏ hàng đang trống", "Your bag is empty")}
@@ -385,6 +405,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                           ? Object.values(info.v.optionLabels ?? info.v.options).join(" · ")
                           : item.variantId}
                       </p>
+                      <LineVoucher quote={quote} variantId={item.variantId} />
                       {info?.v.careFeeVnd && <label className={commerceStyles.careChoice}>
                         <input type="checkbox" checked={item.care} disabled={busy} onChange={e => {
                           const care = e.target.checked;
@@ -395,41 +416,19 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                       {(!info || !info.v.active || s.cart.filter(x => x.variantId === item.variantId).reduce((n, x) => n + x.quantity, 0) > info.v.available) && <p className={commerceStyles.stockError}>{s.tr("Số lượng vượt tồn kho hoặc sản phẩm ngừng bán. Vui lòng điều chỉnh giỏ.", "Quantity exceeds stock or the product is unavailable. Please update your bag.")}</p>}
                       <div className="quantity">
                         <button
-                          aria-label={s.tr(
-                            "Giảm số lượng",
-                            "Decrease quantity",
-                          )}
+                          aria-label={s.tr("Giảm số lượng", "Decrease quantity")}
                           disabled={item.quantity <= 1 || busy}
-                          onClick={() =>
-                            s.setCart(
-                              s.cart.map((x, i) =>
-                                i === index
-                                  ? { ...x, quantity: x.quantity - 1 }
-                                  : x,
-                              ),
-                            )
-                          }
+                          onClick={() => s.setCart(s.cart.map((x, i) => i === index ? { ...x, quantity: x.quantity - 1 } : x))}
                         >
                           <Minus size={12} />
                         </button>
                         <span>{item.quantity}</span>
                         <button
-                          aria-label={s.tr(
-                            "Tăng số lượng",
-                            "Increase quantity",
-                          )}
+                          aria-label={s.tr("Tăng số lượng", "Increase quantity")}
                           disabled={
                             busy || !info?.v.active || s.cart.filter(x => x.variantId === item.variantId).reduce((n, x) => n + x.quantity, 0) >= (info?.v.available ?? 0)
                           }
-                          onClick={() =>
-                            s.setCart(
-                              s.cart.map((x, i) =>
-                                i === index
-                                  ? { ...x, quantity: x.quantity + 1 }
-                                  : x,
-                              ),
-                            )
-                          }
+                          onClick={() => s.setCart(s.cart.map((x, i) => i === index ? { ...x, quantity: x.quantity + 1 } : x))}
                         >
                           <Plus size={12} />
                         </button>
@@ -439,301 +438,98 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                         variant="ghost"
                         disabled={busy}
                         aria-label={s.tr("Xóa sản phẩm", "Remove item")}
-                        onClick={() =>
-                          s.setCart(s.cart.filter((_, i) => i !== index))
-                        }
+                        onClick={() => s.setCart(s.cart.filter((_, i) => i !== index))}
                       >
                         <Trash2 size={14} />
                       </Button>
                     </div>
                     <div className="cart-price">
                       {info
-                        ? s.money(
-                            (
-                              (BigInt(info.v.priceVnd) + (item.care ? BigInt(info.v.careFeeVnd ?? "0") : 0n)) * BigInt(item.quantity)
-                            ).toString(),
-                          )
+                        ? s.money(((BigInt(info.v.priceVnd) + (item.care ? BigInt(info.v.careFeeVnd ?? "0") : 0n)) * BigInt(item.quantity)).toString())
                         : "—"}
                     </div>
                   </div>
                 );
               })}
             </section>
-            <div className="panel form-stack">
-              <h3>{s.tr("Ưu đãi dành cho bạn", "Make it yours")}</h3>
-              <div className="form-grid">
-                <Field label={s.tr("Mã ưu đãi", "Promotion code")}>
-                  <Input
-                    disabled={busy}
-                    value={s.promotionCode}
-                    onChange={(e) =>
-                      s.setPromotionCode(e.target.value.toUpperCase())
-                    }
-                    placeholder="BOTZONE"
-                  />
-                </Field>
-                <Field
-                  label={s.tr("Điểm muốn sử dụng", "Points to redeem")}
-                  hint={s.tr(
-                    "1 điểm = 1.000 ₫. Tối đa 5% hàng sau voucher.",
-                    "1 point = 1,000 ₫. Up to 5% of products after voucher.",
-                  )}
-                >
-                  <Input
-                    disabled={busy}
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={points}
-                    onChange={(e) => setPoints(e.target.value)}
-                  />
-                </Field>
-                <Field
-                  label={s.tr(
-                    "Số dư mua hàng sử dụng (VND)",
-                    "Store credit to use (VND)",
-                  )}
-                >
-                  <Input
-                    disabled={busy}
-                    inputMode="numeric"
-                    pattern="[0-9]+"
-                    value={credit}
-                    onChange={(e) =>
-                      setCredit(e.target.value.replace(/\D/g, ""))
-                    }
-                  />
-                </Field>
-              </div>
-              <div className="actions">
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => void price()}
-                >
-                  {busy
-                    ? s.tr("Đang tính…", "Calculating…")
-                    : s.tr("Áp dụng và tính lại", "Apply and recalculate")}
-                </Button>
-                {quote && s.promotionCode && (
-                  <Badge tone="success">
-                    {s.tr("Đã xác nhận ưu đãi", "Promotion confirmed")}
-                  </Badge>
-                )}
-              </div>
-            </div>
-            {checkout && <EmailVerification checkout />}
+            {s.actor?.role === "customer" && (
+              <VoucherPicker quote={quote} quoting={quoting} chosen={noVoucher ? "none" : chosenCode} onChoose={chooseVoucher}
+                names={names} disabled={busy} notice={voucherNotice} />
+            )}
+            {checkout && <BenefitSwitches quote={quote} usePoints={usePoints} useCredit={useCredit} onPoints={setUsePoints} onCredit={setUseCredit} disabled={busy} />}
             {checkout && account.error && <ErrorState message={account.error} retry={account.refresh} />}
-            {checkout &&
-              (!s.actor ? (
-                <div className="notice">
-                  <ShieldCheck />
-                  <div>
-                    {s.tr(
-                      "Đăng nhập để đặt hàng.",
-                      "Sign in to place your order.",
-                    )}
-                    <Link
-                      className="text-link"
-                      style={{ display: "block", marginTop: 10 }}
-                      href={`/${s.locale}/login?next=checkout`}
-                    >
-                      {s.tr("Đăng nhập / Đăng ký", "Sign in / Create account")}
-                    </Link>
-                  </div>
-                </div>
-              ) : (
-                <form
-                  id="checkout-form"
-                  className="panel form-stack"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const result = await price();
-                    if (result) setReview(true);
-                  }}
-                >
-                  <h3>{s.tr("Thông tin giao hàng", "Delivery details")}</h3>
-                  {!!account.data?.addresses.length && <Field label={s.tr("Địa chỉ đã lưu", "Saved address")}>
-                    <Select disabled={busy} value={str(account.data.addresses.find(item => JSON.stringify(savedAddress(item)) === JSON.stringify(address)), "id")} onChange={e => {
-                      const item = account.data?.addresses.find(item => str(item, "id") === e.target.value);
-                      setAddress(item ? savedAddress(item) : { ...emptyAddress(), recipient: s.actor?.name ?? "", phone: str(account.data?.profile, "phone") });
-                    }}>
-                      <option value="">{s.tr("Nhập địa chỉ khác", "Use another address")}</option>
-                      {account.data.addresses.map(item => <option key={str(item, "id")} value={str(item, "id")}>{str(item, "recipient")} · {str(item, "addressLine", "address_line")}</option>)}
-                    </Select>
-                  </Field>}
-                  <div className="form-grid">
-                    {(
-                      [
-                        ["recipient", "Người nhận", "Recipient"],
-                        ["phone", "Số điện thoại", "Phone number"],
-                        ["province", "Tỉnh / Thành phố", "Province / City"],
-                        ["ward", "Phường / Xã", "Ward"],
-                        ["addressLine", "Số nhà, tên đường", "Street address"],
-                      ] as const
-                    ).map(([key, vi, en]) => (
-                      <Field key={key} label={s.tr(vi, en)}>
-                        <Input
-                          required
-                          disabled={busy}
-                          minLength={2}
-                          maxLength={key === "phone" ? 20 : 300}
-                          pattern={key === "phone" ? "\\+?[0-9][0-9 .\\(\\)\\-]{8,19}" : undefined}
-                          type={key === "phone" ? "tel" : "text"}
-                          autoComplete={
-                            key === "recipient"
-                              ? "name"
-                              : key === "phone"
-                                ? "tel"
-                                : key === "addressLine"
-                                  ? "street-address"
-                                  : "off"
-                          }
-                          value={address[key]}
-                          onChange={(e) => {
-                            setAddress({ ...address, [key]: e.target.value });
-                            setReview(false);
-                          }}
-                        />
-                      </Field>
-                    ))}
-                    <Field label={s.tr("Quốc gia", "Country")}>
-                      <Input value={s.tr("Việt Nam", "Vietnam")} readOnly />
+            {checkout && s.actor && (
+              <form
+                id="checkout-form"
+                className="panel form-stack"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const result = await price();
+                  if (result) setReview(true);
+                }}
+              >
+                <h3>{s.tr("Thông tin giao hàng", "Delivery details")}</h3>
+                {!!account.data?.addresses.length && <Field label={s.tr("Địa chỉ đã lưu", "Saved address")}>
+                  <Select disabled={busy} value={str(account.data.addresses.find(item => JSON.stringify(savedAddress(item)) === JSON.stringify(address)), "id")} onChange={e => {
+                    const item = account.data?.addresses.find(item => str(item, "id") === e.target.value);
+                    setAddress(item ? savedAddress(item) : { ...emptyAddress(), recipient: s.actor?.name ?? "", phone: str(account.data?.profile, "phone") });
+                  }}>
+                    <option value="">{s.tr("Nhập địa chỉ khác", "Use another address")}</option>
+                    {account.data.addresses.map(item => <option key={str(item, "id")} value={str(item, "id")}>{str(item, "recipient")} · {str(item, "addressLine", "address_line")}</option>)}
+                  </Select>
+                </Field>}
+                <div className="form-grid">
+                  {(
+                    [
+                      ["recipient", "Người nhận", "Recipient"],
+                      ["phone", "Số điện thoại", "Phone number"],
+                      ["province", "Tỉnh / Thành phố", "Province / City"],
+                      ["ward", "Phường / Xã", "Ward"],
+                      ["addressLine", "Số nhà, tên đường", "Street address"],
+                    ] as const
+                  ).map(([key, vi, en]) => (
+                    <Field key={key} label={s.tr(vi, en)}>
+                      <Input
+                        required
+                        disabled={busy}
+                        minLength={2}
+                        maxLength={key === "phone" ? 20 : 300}
+                        pattern={key === "phone" ? "\\+?[0-9][0-9 .\\(\\)\\-]{8,19}" : undefined}
+                        type={key === "phone" ? "tel" : "text"}
+                        autoComplete={key === "recipient" ? "name" : key === "phone" ? "tel" : key === "addressLine" ? "street-address" : "off"}
+                        value={address[key]}
+                        onChange={(e) => setAddress({ ...address, [key]: e.target.value })}
+                      />
                     </Field>
-                  </div>
-                  <Field
-                    label={s.tr(
-                      "Phương thức thanh toán demo",
-                      "Demo payment method",
-                    )}
-                  >
-                    <Select
-                      disabled={busy}
-                      value={method}
-                      onChange={(e) => {
-                        setMethod(e.target.value as PaymentMethod);
-                        setReview(false);
-                      }}
-                    >
-                      <option value="cod">
-                        {s.tr("COD — thu khi giao", "COD — pay on delivery")}
-                      </option>
-                      <option value="banking">
-                        {s.tr(
-                          "Chuyển khoản mô phỏng",
-                          "Simulated bank transfer",
-                        )}
-                      </option>
-                      <option value="momo">MoMo · {s.tr("Mô phỏng", "Demo")}</option>
-                      <option value="visa">Visa · {s.tr("Mô phỏng", "Demo")}</option>
-                    </Select>
+                  ))}
+                  <Field label={s.tr("Quốc gia", "Country")}>
+                    <Input value={s.tr("Việt Nam", "Vietnam")} readOnly tabIndex={-1} />
                   </Field>
-                  <label className="checkbox-row"><input type="checkbox" checked={saveAddress} disabled={busy} onChange={e => setSaveAddress(e.target.checked)} />{s.tr("Lưu địa chỉ giao hàng vào hồ sơ khách hàng", "Save delivery address to my profile")}</label>
-                  <div className="notice">
-                    <ShieldCheck />
-                    <span>
-                      {s.tr(
-                        "Không nhập số thẻ, CVV hoặc chuyển tiền thật. Tài khoản thanh toán trong đồ án chỉ là mô phỏng.",
-                        "Do not enter real card details or transfer money. All payments in this course project are simulated.",
-                      )}
-                    </span>
-                  </div>
-                  <Button type="submit" disabled={busy}>
-                    {s.tr("Rà soát đơn hàng", "Review order")}
-                    <ArrowRight />
-                  </Button>
-                </form>
-              ))}
+                </div>
+                <label className="checkbox-row"><input type="checkbox" checked={saveAddress} disabled={busy} onChange={e => setSaveAddress(e.target.checked)} />{s.tr("Lưu địa chỉ giao hàng vào hồ sơ khách hàng", "Save delivery address to my profile")}</label>
+                <PaymentMethods value={method} onChange={setMethod} disabled={busy} />
+              </form>
+            )}
             {error && <ErrorState message={error} />}
           </div>
-          <aside ref={summary} tabIndex={-1} aria-label={s.tr("Tổng tiền đơn hàng", "Order summary")} className={`panel summary-panel ${commerceStyles.orderSummary}`}>
-            <h2>{review ? s.tr("Kiểm tra trước khi đặt", "Review before placing") : s.tr("Tổng tiền đơn hàng", "Order summary")}</h2>
+          <aside aria-label={s.tr("Tóm tắt đơn hàng", "Order summary")} className={`panel summary-panel ${commerceStyles.orderSummary}`}>
+            <h2>{s.tr("Tóm tắt đơn hàng", "Order summary")}</h2>
             <p className="help-text" role="status">{quoting ? s.tr("Đang cập nhật giá và ưu đãi…", "Updating prices and offers…") : quote ? s.tr("Đã tính giá, ưu đãi và giao hàng", "Prices, offers and delivery calculated") : s.tr("Tạm tính theo sản phẩm đã chọn", "Estimate for your selected products")}</p>
             {quote ? (
-              <>
-                <div className="summary-line">
-                  <span>{s.tr("Trước giảm", "Before discounts")}</span>
-                  <Money value={quote.subtotalVnd} />
-                </div>
-                <div className="summary-line">
-                  <span>{s.tr("Ưu đãi & điểm", "Discounts & points")}</span>
-                  <span>
-                    −<Money value={quote.discountVnd} />
-                  </span>
-                </div>
-                <div className="summary-line">
-                  <span>{s.tr("Phí giao hàng", "Delivery")}</span>
-                  <Money value={quote.shippingVnd} />
-                </div>
-                <div className="summary-line summary-total">
-                  <span>{s.tr("Tổng đơn", "Order total")}</span>
-                  <Money value={quote.totalVnd} />
-                </div>
-                <div className="summary-line">
-                  <span>{s.tr("Số dư mua hàng", "Store credit")}</span>
-                  <Money value={quote.creditVnd} />
-                </div>
-                <div className="summary-line">
-                  <strong>{s.tr("Thanh toán demo", "Demo payment")}</strong>
-                  <strong>
-                    <Money value={quote.cashDueVnd} />
-                  </strong>
-                </div>
-                {quote.pointsUsed !== Number(points) && (
-                  <p className="help-text">
-                    {s.tr(
-                      `Số điểm đủ điều kiện: ${quote.pointsUsed}.`,
-                      `Eligible points: ${quote.pointsUsed}.`,
-                    )}
-                  </p>
-                )}
-              </>
+              <QuoteBreakdown quote={quote} />
             ) : (
               <><div className="summary-line summary-total"><span>{s.tr("Tạm tính", "Subtotal")}</span><strong>{completeEstimate ? s.money(estimated) : "—"}</strong></div><p className="help-text">
-                {s.actor ? s.tr("Đã gồm gói Care đã chọn. Đang chờ xác nhận ưu đãi và phí giao hàng. Nếu có lỗi, hãy điều chỉnh giỏ rồi tính lại.", "Includes selected Care plans. Offers and delivery await confirmation. If an error occurs, update your bag and recalculate.") : s.tr(
-                  "Đã gồm gói Care đã chọn. Chưa áp dụng ưu đãi và phí giao hàng. Đăng nhập để hệ thống xác nhận tổng thanh toán.",
-                  "Includes selected Care plans. Offers and delivery are not included. Sign in for your confirmed total.",
+                {s.actor ? s.tr("Đã gồm gói Care đã chọn. Ưu đãi và phí giao hàng hiện ngay khi giá được tính.", "Includes selected Care plans. Offers and delivery appear once prices are worked out.") : s.tr(
+                  "Đã gồm gói Care đã chọn. Đăng nhập để xem ưu đãi dành cho bạn và tổng thanh toán.",
+                  "Includes selected Care plans. Sign in to see your offers and confirmed total.",
                 )}
               </p></>
             )}
             {checkout ? (
-              review && s.actor ? (
-                <>
-                  <div className="notice success" style={{ marginTop: 20 }}>
-                    <Check />
-                    <span>
-                      {s.tr(
-                        "Kiểm tra thông tin bên dưới trước khi xác nhận.",
-                        "Please review the details before confirming.",
-                      )}
-                    </span>
-                  </div>
-                  <p className="help-text" style={{ marginTop: 15 }}>
-                    {address.recipient} · {address.phone}
-                    <br />
-                    {address.addressLine}, {address.ward}, {address.province}
-                    <br />
-                    {paymentLabel(method, s.locale)} · VND
-                  </p>
-                  <Button
-                    disabled={busy || quoting || !quote}
-                    onClick={() => s.actor?.verified ? void place() : document.getElementById("email-verification")?.focus()}
-                  >
-                    {busy
-                      ? s.tr("Đang đặt hàng…", "Placing order…")
-                      : !s.actor.verified ? s.tr("Xác minh email để đặt hàng", "Verify email to place order") : s.tr("Xác nhận đặt hàng", "Confirm order")}
-                  </Button>
-                  <Button variant="outline" disabled={busy} onClick={() => { setReview(false); document.getElementById("checkout-form")?.scrollIntoView({ block: "start" }); }}>{s.tr("Sửa thông tin giao hàng", "Edit delivery details")}</Button>
-                  {!s.actor.verified && <p className="help-text">{s.tr("Dùng mục Xác minh email phía trên để mở khóa xác nhận đặt hàng.", "Use Email verification above to enable order confirmation.")}</p>}
-                </>
-              ) : (
-                <p className="help-text" style={{ marginTop: 20 }}>
-                  {s.tr(
-                    "Điền thông tin giao hàng rồi nhấn Rà soát đơn hàng.",
-                    "Complete delivery details, then review your order.",
-                  )}
-                </p>
-              )
+              <Button type="submit" form="checkout-form" disabled={busy || quoting || !quote} data-testid="review-order">
+                {busy ? s.tr("Đang kiểm tra…", "Checking…") : s.tr("Xem lại đơn hàng", "Review order")}
+                <ArrowRight />
+              </Button>
             ) : (
               <Link
                 className="button button-primary"
@@ -744,12 +540,10 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
               </Link>
             )}
             <p className="help-text" style={{ marginTop: 18 }}>
-              {s.tr(
-                "Giá và tồn được kiểm tra lại khi xác nhận. Giỏ hàng chưa giữ sản phẩm.",
-                "Prices and stock are rechecked on confirmation. Your bag does not reserve items.",
-              )}
+              {checkout
+                ? s.tr("Bạn sẽ thấy hóa đơn nháp đầy đủ trước khi đặt hàng.", "You will see the full draft invoice before placing the order.")
+                : s.tr("Giá và tồn được kiểm tra lại khi đặt hàng. Giỏ hàng chưa giữ sản phẩm.", "Prices and stock are rechecked when you order. Your bag does not reserve items.")}
             </p>
-            <Link className="button button-outline" href={`/${s.locale}/products`}>{s.tr("Tiếp tục khám phá", "Continue exploring")}</Link>
           </aside>
         </div>
       )}
@@ -830,7 +624,6 @@ export function OrderDetail({ id }: { id: string }) {
     data = useResource<OrderData>(s.actor ? `/api/orders/${id}` : null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [attempt, setAttempt] = useState<Row | null>(null),
     [returning, setReturning] = useState(false),
     [reason, setReason] = useState("defective"),
     [unitIds, setUnitIds] = useState<string[]>([]),
@@ -838,14 +631,16 @@ export function OrderDetail({ id }: { id: string }) {
     [uploadingEvidence, setUploadingEvidence] = useState(false),
     [actual, setActual] = useState("");
   useEffect(() => { setError(""); }, [s.locale, id]);
-  const paymentKey = useRef(""),
-    paymentStartKey = useRef(""),
-    cancelKey = useRef(""),
+  const cancelKey = useRef(""),
     returnKey = useRef("");
   const d = data.data,
     o = d?.order,
     method = str(o, "paymentMethod", "payment_method"),
     status = str(o, "orderStatus", "order_status");
+  const cashPaid = (d?.receipts ?? []).some(x => str(x, "tenderKind", "tender_kind") === "cash_demo");
+  const cashDue = (d?.units ?? []).reduce((n, u) => n + BigInt(moneyValue(u, "cashPlannedVnd", "cash_planned_vnd")), 0n).toString();
+  // A prepaid order waits for its money before the shop confirms it: show how to pay first (D146).
+  const awaitingPayment = !!d && status === "pending" && method !== "cod" && !cashPaid && BigInt(cashDue) > 0n;
   async function act(name: string, input: unknown, key?: string) {
     setBusy(true);
     setError("");
@@ -858,41 +653,6 @@ export function OrderDetail({ id }: { id: string }) {
       return null;
     } finally {
       setBusy(false);
-    }
-  }
-  async function beginPayment() {
-    if (!paymentStartKey.current) paymentStartKey.current = crypto.randomUUID();
-    const result = await act(
-      "start_payment",
-      { orderId: id },
-      paymentStartKey.current,
-    );
-    if (result) {
-      setAttempt(row(result.attempt ?? result));
-      paymentKey.current = "";
-      paymentStartKey.current = "";
-    }
-  }
-  async function recordPayment(outcome: string) {
-    if (!attempt) return;
-    if (!paymentKey.current) paymentKey.current = crypto.randomUUID();
-    const result = await act(
-      "record_payment",
-      {
-        attemptId: str(attempt, "attemptId", "id"),
-        outcome,
-        amountVnd: moneyValue(
-          attempt,
-          "requestedAmountVnd",
-          "requested_amount_vnd",
-          "amountVnd",
-        ),
-      },
-      paymentKey.current,
-    );
-    if (result) {
-      setAttempt(null);
-      paymentKey.current = "";
     }
   }
   async function requestReturn(e: React.FormEvent) {
@@ -963,9 +723,13 @@ export function OrderDetail({ id }: { id: string }) {
                   </Button>
                 </div>
               </div>
-              {status === "pending" && <div className="notice success" role="status"><Check aria-hidden /><p>{s.tr("Đặt hàng thành công. BotZone đã tiếp nhận đơn của bạn. Bạn có thể theo dõi trạng thái tại đây.", "Order placed successfully. BotZone has received your order. Track its progress here.")}</p></div>}
+              {status === "pending" && <div className="notice success" role="status" style={{ marginBottom: 24 }}><Check aria-hidden /><p>{awaitingPayment ? s.tr("Đặt hàng thành công. Hoàn tất thanh toán bên dưới để BotZone chuẩn bị đơn cho bạn.", "Order placed. Finish paying below so we can prepare it.") : s.tr("Đặt hàng thành công. BotZone đã tiếp nhận đơn của bạn. Bạn có thể theo dõi trạng thái tại đây.", "Order placed successfully. BotZone has received your order. Track its progress here.")}</p></div>}
               <div className={`two-column ${commerceStyles.detailColumns}`}>
                 <div className="stack">
+                  {awaitingPayment && (
+                    <OrderPayment orderId={id} orderNo={str(o, "orderNo", "order_no")} method={method} amountVnd={cashDue}
+                      expiresAt={str(o, "expiresAt", "expires_at")} attempts={d.attempts} onPaid={data.refresh} />
+                  )}
                   <div className="panel">
                     <h3>{s.tr("Trong đơn hàng của bạn", "In your order")}</h3>
                     <LineItems items={d.items} />
@@ -1144,116 +908,36 @@ export function OrderDetail({ id }: { id: string }) {
                     <h3>{s.tr("Thanh toán", "Payment")}</h3>
                     <div className="summary-line">
                       <span>{s.tr("Phương thức", "Method")}</span>
-                      <strong>{paymentLabel(method, s.locale)} · {s.tr("MÔ PHỎNG", "DEMO")}</strong>
+                      <strong>{methodName(method, s.locale)}</strong>
                     </div>
                     <div className="summary-line summary-total">
                       <span>{s.tr("Tổng đơn", "Order total")}</span>
                       <Money value={moneyValue(o, "totalVnd", "total_vnd")} />
                     </div>
-                    {d.receipts.length ? (
-                      d.receipts.map((x) => (
-                        <div className="summary-line" key={str(x, "id")}>
-                          <span>
-                            {str(x, "tenderKind", "tender_kind") ===
-                            "store_credit"
-                              ? s.tr("Đã dùng số dư", "Store credit used")
-                              : s.tr("Đã thu demo", "Demo payment received")}
-                          </span>
-                          <Money
-                            value={moneyValue(x, "amountVnd", "amount_vnd")}
-                          />
-                        </div>
-                      ))
-                    ) : (
-                      <p className="help-text">
-                        {method === "cod"
-                          ? s.tr(
-                              "Chưa ghi nhận khoản thu. Đã giao không đồng nghĩa đã thu COD.",
-                              "No payment recorded. Delivery does not mean COD has been collected.",
-                            )
-                          : s.tr("Chưa ghi nhận khoản thu.", "No payment recorded.")}
-                      </p>
+                    {d.receipts.map((x) => (
+                      <div className="summary-line" key={str(x, "id")}>
+                        <span>
+                          {str(x, "tenderKind", "tender_kind") === "store_credit"
+                            ? s.tr("Đã dùng số dư", "Store credit used")
+                            : method === "cod" ? s.tr("Đã thu khi giao", "Collected on delivery") : s.tr("Đã thanh toán", "Paid")}
+                        </span>
+                        <Money value={moneyValue(x, "amountVnd", "amount_vnd")} />
+                      </div>
+                    ))}
+                    {!cashPaid && BigInt(cashDue) > 0n && !["cancelled", "expired"].includes(status) && (
+                      <div className="summary-line">
+                        <strong>{method === "cod" ? s.tr("Trả khi nhận hàng", "Due on delivery") : s.tr("Chưa thanh toán", "Not paid yet")}</strong>
+                        <strong><Money value={cashDue} /></strong>
+                      </div>
                     )}
                     {(d.refunds ?? [])
                       .filter((x) => str(x, "status") === "completed")
                       .map((x) => (
                         <div className="summary-line" key={str(x, "id")}>
-                          <span>{s.tr("Đã hoàn demo", "Demo refund")}</span>
+                          <span>{s.tr("Đã hoàn tiền", "Refunded")}</span>
                           <Money value={moneyValue(x, "amountVnd", "amount_vnd")} />
                         </div>
                       ))}
-                    {["momo", "visa"].includes(method) &&
-                      !["cancelled", "completed", "expired", "reconciliation"].includes(
-                        status,
-                      ) && (
-                        <Button
-                          disabled={busy}
-                          onClick={() => void beginPayment()}
-                        >
-                          {s.tr(
-                            "Mở thanh toán mô phỏng",
-                            "Open payment simulator",
-                          )}
-                        </Button>
-                      )}
-                    {method === "banking" && (
-                      <div className="notice" style={{ marginTop: 18 }}>
-                        <ShieldCheck />
-                        <span>
-                          {s.tr("Mã tham chiếu:", "Reference:")}{" "}
-                          {str(o, "orderNo", "order_no")}.{" "}
-                          {s.tr(
-                            "Nhân viên sẽ xác nhận giao dịch demo. Không chuyển tiền vào tài khoản thật.",
-                            "Staff will confirm the simulated transfer. Do not send real money.",
-                          )}
-                        </span>
-                      </div>
-                    )}
-                    {attempt && (
-                      <div className="form-stack" style={{ marginTop: 20 }}>
-                        <h3>
-                          {s.tr(
-                            "Chọn kết quả demo",
-                            "Choose a simulated outcome",
-                          )}
-                        </h3>
-                        {(
-                          [
-                            "success",
-                            "failed",
-                            "cancelled",
-                            "pending",
-                            "expired",
-                          ] as const
-                        ).map((outcome, i) => (
-                          <Button
-                            key={outcome}
-                            variant={
-                              outcome === "success" ? "default" : "outline"
-                            }
-                            disabled={busy}
-                            onClick={() => void recordPayment(outcome)}
-                          >
-                            {s.tr(
-                              [
-                                "Thành công",
-                                "Thất bại",
-                                "Hủy",
-                                "Chờ xử lý",
-                                "Hết hạn",
-                              ][i],
-                              [
-                                "Success",
-                                "Failed",
-                                "Cancelled",
-                                "Pending",
-                                "Expired",
-                              ][i],
-                            )}
-                          </Button>
-                        ))}
-                      </div>
-                    )}
                   </div>
                   <div className="panel">
                     <h3>{s.tr("Địa chỉ giao hàng", "Delivery address")}</h3>
@@ -1447,7 +1131,7 @@ export function InvoiceDetail({ id }: { id: string }) {
         <div className="page-heading">
           <div>
             <span className="eyebrow">
-              BOTZONE · {s.tr("CHỨNG TỪ DEMO", "DEMO DOCUMENT")}
+              BOTZONE · {s.tr("HÓA ĐƠN BÁN HÀNG", "SALES INVOICE")}
             </span>
             <h1 className="invoice-title">
               {str(inv, "invoiceNo", "invoice_no") ||
@@ -1455,8 +1139,8 @@ export function InvoiceDetail({ id }: { id: string }) {
             </h1>
             <p>
               {s.tr(
-                "Chứng từ bán hàng mô phỏng, không phải hóa đơn điện tử pháp lý.",
-                "Simulated sales document, not a legal electronic invoice.",
+                "Chứng từ bán hàng của BotZone, không thay thế hóa đơn điện tử theo quy định.",
+                "BotZone sales document; it does not replace a statutory e-invoice.",
               )}
             </p>
           </div>

@@ -78,7 +78,8 @@ internal sealed partial class Harness
         var notice = (Control)Property(Property(Field<object>(page, "preview"), "Footer")!, "Notice")!;
         var search = (TextBox)Property(Field<object>(page, "search"), "Box")!;
         Check("payments-own-workspace", page.GetType().Name == "PaymentsView" && !(bool)Property(page, "HasLoadError")!, new { page = page.GetType().Name });
-        Check("payments-demo-badge", Desc(page).Any(c => c.Name == "demoBadge" && c.Visible));
+        // The store takes real payments, so the page carries no demo badge (D147).
+        Check("payments-no-demo-badge", !Desc(page).Any(c => c.Name == "demoBadge"));
         Check("payments-amount-not-editable", !Desc(page).OfType<NumericUpDown>().Any() && Desc(page).OfType<TextBox>().All(t => t == search));
         var todo = payments.Count(x => Queue(x, Accepts(x)) == "todo") + unstarted.Count;
         Check("payments-opens-on-work", (string?)Property(page, "ActiveQueue") == (todo > 0 ? "todo" : payments.Any(x => Queue(x, Accepts(x)) == "waiting") ? "waiting" : "paid"), new { active = Property(page, "ActiveQueue"), todo });

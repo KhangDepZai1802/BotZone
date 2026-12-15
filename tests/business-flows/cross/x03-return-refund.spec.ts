@@ -69,7 +69,7 @@ test.describe('X03 Trả hàng → hoàn tiền', () => {
     expect(await refundCase(o, s.creditNoteId)).toMatchObject({ return_state: 'closed', remaining_vnd: '0', refunded_vnd: '1020000', failed_count: 1 });
     expect((await returnRow(o, s.returnId)).state).toBe('closed');
     await goto(page, '/vi/orders/' + s.orderId);
-    const line = page.locator('.summary-line').filter({ hasText: 'Đã hoàn demo' });
+    const line = page.locator('.summary-line').filter({ hasText: 'Đã hoàn tiền' });
     await expect(line).toHaveCount(1);
     await expect(line).toContainText('1.020.000');
     await expect(await returnsTab(page)).toContainText('Đã đóng');

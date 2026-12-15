@@ -19,7 +19,8 @@ test.describe('02 Đơn hàng', () => {
     const m = {
       confirm_order: ['owner', 'order'], create_invoice_draft: ['owner', 'order'], shipment_event: ['owner', 'order'],
       // The customer may cancel its own order (W10): with a made-up id it gets 404, not 403.
-      cancel_order: ['owner', 'order', 'customer'], handoff: ['warehouse'],
+      // The owner runs a whole order alone, handoff included (D144).
+      cancel_order: ['owner', 'order', 'customer'], handoff: ['owner', 'warehouse'],
     };
     for (const [command, allowed] of Object.entries(m)) await expectMatrix(command, as, allowed, commandProbe(command, { status: 'in_transit' }), c.actor);
     await expectMatrix('GET admin/data/orders', as, ['owner', 'order', 'warehouse'], getProbe('/api/admin/data/orders?pageSize=1'), c.actor);

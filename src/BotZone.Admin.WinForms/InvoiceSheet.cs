@@ -10,7 +10,7 @@ internal static class InvoiceText
     private static readonly TimeSpan Vn = TimeSpan.FromHours(7);
     internal static string Payment(string state) => state switch { "paid" => "Đã thu đủ", "partially_paid" => "Thu một phần", "refunded" => "Đã hoàn", "partially_refunded" => "Hoàn một phần", "unpaid" => "Chưa thu", _ => state };
     internal static Tone PaymentTone(string state) => state switch { "paid" => Tone.Good, "partially_paid" or "unpaid" => Tone.Warn, "partially_refunded" => Tone.Info, _ => Tone.Neutral };
-    internal static string Tender(string kind) => kind switch { "cash_demo" => "Tiền mô phỏng", "store_credit" => "Số dư mua hàng", "banking" => "Chuyển khoản", "momo" => "MoMo (mô phỏng)", "visa" => "Visa (mô phỏng)", "cod" => "Thu tiền khi giao", _ => kind };
+    internal static string Tender(string kind) => kind switch { "cash_demo" => "Tiền đã thu", "store_credit" => "Số dư mua hàng", "banking" => "Chuyển khoản", "momo" => "MoMo", "visa" => "Thẻ Visa", "cod" => "Thu tiền khi giao", _ => kind };
     internal static string State(string state) => state switch
     {
         "success" => "Thành công", "failed" => "Thất bại", "pending" => "Đang chờ", "completed" => "Đã xong", "issued" => "Đã phát hành",

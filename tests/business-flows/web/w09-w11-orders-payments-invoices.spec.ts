@@ -1,4 +1,4 @@
-// W09 Thanh toán mô phỏng, W10 Đơn hàng của tôi, W11 Hóa đơn — see cases/web/W09…W11
+// W09 Thanh toán, W10 Đơn hàng của tôi, W11 Hóa đơn — see cases/web/W09…W11
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { test, expect, goto } from '../fixtures/test';
@@ -7,51 +7,69 @@ import { expectRejected } from '../fixtures/api';
 
 const digits = (t: string | null) => BigInt((t ?? '').replace(/\D/g, '') || '0');
 
-test.describe('W09 Thanh toán mô phỏng', () => {
-  test('[WEB-PAY-001] MoMo: khách mở trình mô phỏng, chọn Thành công → có khoản thu bằng tổng đơn', async ({ page, customer, orders }) => {
+test.describe('W09 Thanh toán', () => {
+  test('[WEB-PAY-001] MoMo: trang đơn hiện bước thanh toán ngay, khách thanh toán → có khoản thu bằng tổng đơn', async ({ page, customer, orders }) => {
     const { v } = await stockedVariant(2);
     const { orderId, quote } = await placeOrder(customer, [{ variantId: v.id, quantity: 1 }], { method: 'momo' }); orders.push(orderId);
     await goto(page, '/vi/orders/' + orderId);
-    await page.getByRole('button', { name: 'Mở thanh toán mô phỏng' }).click();
-    await expect(page.getByRole('heading', { name: 'Chọn kết quả demo' })).toBeVisible();
-    await page.getByRole('button', { name: 'Thành công', exact: true }).click();
-    await expect(page.locator('.summary-line').filter({ hasText: 'Đã thu demo' })).toBeVisible();
+    const pay = page.getByTestId('order-payment');
+    await expect(pay).toContainText('Ví MoMo');
+    await expect(pay).toContainText(/còn \d+ phút/);
+    // product SKUs may contain DEMO; the payment wording itself must not
+    await expect(pay).not.toContainText(/mô phỏng|demo/i);
+    await expect(page.locator('.summary-panel')).not.toContainText(/mô phỏng|demo/i);
+    await pay.getByRole('button', { name: 'Thanh toán bằng MoMo' }).click();
+    await expect(pay).toHaveCount(0);
+    await expect(page.locator('.summary-line').filter({ hasText: 'Đã thanh toán' })).toBeVisible();
     const detail = await customer.actor.get('/api/orders/' + orderId);
     const paid = detail.receipts.reduce((n: bigint, r: any) => n + BigInt(r.amount_vnd), 0n);
     expect(paid).toBe(BigInt(quote.cashDueVnd ?? quote.totalVnd));
     expect(detail.attempts.at(-1).status).toBe('success');
   });
 
-  test('[WEB-PAY-002] Visa: thất bại không ghi khoản thu, thử lại lần mới thì thành công', async ({ page, customer, orders }) => {
+  test('[WEB-PAY-002] Visa: kiểm tra thẻ ở trình duyệt; thẻ bị từ chối không ghi khoản thu, thẻ khác thì thành công', async ({ page, customer, orders }) => {
     const { v } = await stockedVariant(2);
     const { orderId } = await placeOrder(customer, [{ variantId: v.id, quantity: 1 }], { method: 'visa' }); orders.push(orderId);
     await goto(page, '/vi/orders/' + orderId);
-    await page.getByRole('button', { name: 'Mở thanh toán mô phỏng' }).click();
-    await page.getByRole('button', { name: 'Thất bại', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Chọn kết quả demo' })).toHaveCount(0);
+    const pay = page.getByTestId('order-payment');
+    const fill = async (number: string) => {
+      await pay.getByLabel('Số thẻ').fill(number);
+      await pay.getByLabel('Tên in trên thẻ').fill('NGUYEN VAN A');
+      await pay.getByLabel('Hết hạn (MM/YY)').fill('1230');
+      await pay.getByLabel('CVV').fill('123');
+      await pay.getByRole('button', { name: /^Thanh toán / }).click();
+    };
+    await fill('4111 1111 1111 1112');
+    await expect(pay.getByRole('alert')).toContainText('Số thẻ không hợp lệ');
+    expect((await customer.actor.get('/api/orders/' + orderId)).attempts, 'thẻ sai số không gửi đi').toHaveLength(0);
+    await fill('4000 0000 0000 0002');
+    await expect(pay.getByRole('alert')).toContainText('từ chối');
     expect((await customer.actor.get('/api/orders/' + orderId)).receipts).toHaveLength(0);
-    await page.getByRole('button', { name: 'Mở thanh toán mô phỏng' }).click();
-    await page.getByRole('button', { name: 'Thành công', exact: true }).click();
-    await expect(page.locator('.summary-line').filter({ hasText: 'Đã thu demo' })).toBeVisible();
+    await fill('4111 1111 1111 1111');
+    await expect(pay).toHaveCount(0);
+    await expect(page.locator('.summary-line').filter({ hasText: 'Đã thanh toán' })).toBeVisible();
     const d = await customer.actor.get('/api/orders/' + orderId);
     expect(d.receipts).toHaveLength(1);
     expect(d.attempts.map((a: any) => a.status).sort()).toEqual(['failed', 'success']);
   });
 
-  test('[WEB-PAY-003] chuyển khoản: khách thấy mã tham chiếu, không tự ghi nhận được; nhân viên ghi nhận thì khách thấy khoản thu', async ({ page, customer, orders, as }) => {
+  test('[WEB-PAY-003] chuyển khoản: khách thấy tài khoản, số tiền và nội dung là mã đơn, không tự ghi nhận được; nhân viên ghi nhận thì khách thấy đã thanh toán', async ({ page, customer, orders, as }) => {
     const { v } = await stockedVariant(2);
     const { orderId } = await placeOrder(customer, [{ variantId: v.id, quantity: 1 }], { method: 'banking' }); orders.push(orderId);
     const order = (await customer.actor.get('/api/orders/' + orderId)).order;
     await goto(page, '/vi/orders/' + orderId);
-    await expect(page.locator('main')).toContainText('Mã tham chiếu: ' + order.order_no);
-    await expect(page.getByRole('button', { name: 'Mở thanh toán mô phỏng' })).toHaveCount(0);
+    const pay = page.getByTestId('order-payment');
+    await expect(pay).toContainText('Số tài khoản');
+    await expect(pay).toContainText('Nội dung chuyển khoản' + order.order_no);
+    await expect(pay.getByRole('button', { name: /Thanh toán/ })).toHaveCount(0);
     const d = await as('order');
     const started = await d.command('start_payment', { orderId });
     const attempt = attemptOf(started);
     await expectRejected(customer.actor.command('record_payment', { attemptId: attempt.id, outcome: 'success', amountVnd: attempt.amountVnd }), 403);
     await d.command('record_payment', { attemptId: attempt.id, outcome: 'success', amountVnd: attempt.amountVnd });
     await page.reload({ waitUntil: 'networkidle' });
-    await expect(page.locator('.summary-line').filter({ hasText: 'Đã thu demo' })).toBeVisible();
+    await expect(page.getByTestId('order-payment')).toHaveCount(0);
+    await expect(page.locator('.summary-line').filter({ hasText: 'Đã thanh toán' })).toBeVisible();
   });
 
   test('[WEB-PAY-004] ghi nhận trùng: gửi lại cùng khóa không tạo khoản thu thứ hai; khóa mới bị từ chối', async ({ customer, orders }) => {

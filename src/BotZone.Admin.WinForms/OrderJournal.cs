@@ -5,10 +5,10 @@ using System.Text.Json;
 namespace BotZone.Admin.WinForms;
 
 /// <summary>One order as the journal shows it. Fields the read did not send stay empty and are simply not drawn.</summary>
-internal sealed record JournalOrder(string Id, JsonElement Source, string Code, string State, DateTimeOffset? Created, DateTimeOffset? Expires, DateTimeOffset? Delivered, string Method, string Total)
+internal sealed record JournalOrder(string Id, JsonElement Source, string Code, string State, DateTimeOffset? Created, DateTimeOffset? Expires, DateTimeOffset? Delivered, string Method, string Total, bool AwaitingPayment = false)
 {
     internal static JournalOrder From(JsonElement row) => new(Ui.Text(row, "id"), row, Ui.Text(row, "order_no"), Ui.Text(row, "order_status"),
-        Kit.When(row, "created_at"), Kit.When(row, "expires_at"), Kit.When(row, "delivered_at"), Ui.Text(row, "payment_method"), Ui.Text(row, "total_vnd"));
+        Kit.When(row, "created_at"), Kit.When(row, "expires_at"), Kit.When(row, "delivered_at"), Ui.Text(row, "payment_method"), Ui.Text(row, "total_vnd"), Ui.Text(row, "awaiting_payment") is "true" or "True");
     /// <summary>The calendar day in the shop's time zone (UTC+7), which is the day staff talk about.</summary>
     internal DateTime Day => Created is { } at ? at.ToOffset(TimeSpan.FromHours(7)).Date : DateTime.MinValue;
 }
@@ -30,7 +30,7 @@ internal static class JournalText
         return withHold && Hold(o) is { Length: > 0 } hold ? text + " · " + hold : text;
     }
     /// <summary>The state in the short words of the state column ("Cần đối soát"); the panel beside gives the long form.</summary>
-    internal static string Label(JournalOrder o) => o.State == "handed_off" && o.Delivered is not null ? "Đã giao" : o.State == "reconciliation" ? "Cần đối soát" : OrderPreview.Label(o.State);
+    internal static string Label(JournalOrder o) => o.State == "handed_off" && o.Delivered is not null ? "Đã giao" : o.State == "reconciliation" ? "Cần đối soát" : o.State == "pending" && o.AwaitingPayment ? "Chờ thanh toán" : OrderPreview.Label(o.State);
     /// <summary>How long a pending order still holds its goods; empty when the read did not say.</summary>
     internal static string Hold(JournalOrder o)
     {
@@ -151,14 +151,24 @@ internal sealed class OrderJournal : Control
     }
     private void Describe() => AccessibleDescription = Current is { } o
         ? string.Join(", ", new[] { o.Code, JournalText.State(o), "đặt " + Kit.Moment(o.Created), money && o.Total.Length > 0 ? Ui.Money(o.Total) : "", money && o.Method.Length > 0 ? OrderPreview.Payment(o.Method) : "" }.Where(x => x.Length > 0))
-          + $". Đơn {index + 1} trên {orders.Count}." + (CanApprove(o) ? " Có nút Duyệt nhanh." : "")
+          + $". Đơn {index + 1} trên {orders.Count}." + (CanApprove(o) ? $" Có nút {ChipLabel(o)}." : "")
         : "Không có đơn";
 
     // ------------------------------------------------------------------ geometry, shared by painting and the checks
     private static int Measure(Graphics g, string text, Font font) => text.Length == 0 ? 0 : TextRenderer.MeasureText(g, text, font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
     internal Rectangle RowBounds(int order) { var e = entries[orderEntry[order]]; return new Rectangle(Pad, e.Top - offset, Math.Max(10, Width - Pad * 2 - (bar.Visible ? this.S(8) : 0)), e.Height); }
-    private bool CanApprove(JournalOrder o) => approve && o.State == "pending";
-    internal const string ChipText = "Duyệt nhanh";
+    // Only where approval can work (D145): a pending order not past its hold whose prepaid money has arrived, or a bank
+    // transfer the shop confirms on receipt, which records the money and approves in one step.
+    private bool CanApprove(JournalOrder o) => approve && o.State == "pending" && (!o.AwaitingPayment || o.Method == "banking") && !(o.Expires is { } until && until <= DateTimeOffset.UtcNow);
+    internal const string ChipText = "Duyệt";
+    internal const string CollectChipText = "Nhận tiền & duyệt";
+    internal static string ChipLabel(JournalOrder o) => o.AwaitingPayment ? CollectChipText : ChipText;
+    /// <summary>The approve button of a line, as wide as its own words.</summary>
+    internal Rectangle ChipBounds(int order)
+    {
+        var area = Parts(RowBounds(order)).Chip;
+        return area with { Width = Math.Min(area.Width, TextRenderer.MeasureText(ChipLabel(orders[order]), Kit.SmallStrong).Width + this.S(24)) };
+    }
     /// <summary>
     /// Where each part of a line goes for this width. The time, code, steps and state always show, the code whole while
     /// it fits; then the value and the payment method while there is room, else the panel beside gives them. The quick
@@ -186,7 +196,7 @@ internal sealed class OrderJournal : Control
         var t = withTotal ? new Rectangle(right - total, inner.Top, total, inner.Height) : Rectangle.Empty; if (withTotal) right -= total + gap;
         var m = withMethod ? new Rectangle(right - method, inner.Top, method, inner.Height) : Rectangle.Empty; if (withMethod) right -= method + gap;
         var d = new Rectangle(x, inner.Top, Math.Max(this.S(40), right - x), inner.Height);
-        var chip = TextRenderer.MeasureText(ChipText, Kit.SmallStrong).Width + this.S(24);
+        var chip = TextRenderer.MeasureText(CollectChipText, Kit.SmallStrong).Width + this.S(24);
         var h = approve ? new Rectangle(b.Left, inner.Bottom - this.S(6), chip, this.S(30)) : Rectangle.Empty;
         return (a, b, c, d, h, m, t);
     }
@@ -200,7 +210,7 @@ internal sealed class OrderJournal : Control
         if (Measure(g, Kit.Moment(o.Created)[..5], Kit.Small) > p.Time.Width) cut.Add("time");
         if (Measure(g, JournalText.Label(o), Kit.SmallStrong) > p.State.Width) cut.Add("state");
         if (p.Total.Width > 0 && Measure(g, Ui.Money(o.Total), Kit.Strong) > p.Total.Width) cut.Add("total");
-        if (CanApprove(o) && p.Chip.Right > RowBounds(order).Right - this.S(12)) cut.Add("chip");
+        if (CanApprove(o) && ChipBounds(order).Right > RowBounds(order).Right - this.S(12)) cut.Add("chip");
         return cut;
     }
     private int At(Point p) { for (var i = 0; i < orders.Count; i++) if (RowBounds(i).Contains(p)) return i; return -1; }
@@ -232,7 +242,7 @@ internal sealed class OrderJournal : Control
         var i = At(e.Location);
         if (i < 0 || e.Button != MouseButtons.Left) return;
         ByMouse = true;
-        if (CanApprove(orders[i]) && Parts(RowBounds(i)).Chip.Contains(e.Location))
+        if (CanApprove(orders[i]) && ChipBounds(i).Contains(e.Location))
         {
             Choose(i);
             if (!busy) Approve?.Invoke(orders[i]);
@@ -245,7 +255,7 @@ internal sealed class OrderJournal : Control
     {
         base.OnMouseMove(e);
         var i = At(e.Location);
-        var chip = i >= 0 && CanApprove(orders[i]) && Parts(RowBounds(i)).Chip.Contains(e.Location) ? i : -1;
+        var chip = i >= 0 && CanApprove(orders[i]) && ChipBounds(i).Contains(e.Location) ? i : -1;
         var track = i >= 0 && Parts(RowBounds(i)).Track.Contains(e.Location) ? i : -1;
         if (track != hoverTrack) { hoverTrack = track; tip.SetToolTip(this, track >= 0 ? Steps(orders[track]) : ""); }
         if (i == hover && chip == hoverChip) return;
@@ -327,9 +337,10 @@ internal sealed class OrderJournal : Control
         if (p.Total.Width > 0) Kit.Draw(g, o.Total.Length > 0 ? Ui.Money(o.Total) : "", Kit.Strong, p.Total, muted ? Ui.Muted : Ui.Ink, TextFormatFlags.Right);
         if (second)
         {
-            PaintChip(g, p.Chip, i == hoverChip);
+            var chip = ChipBounds(i);
+            PaintChip(g, chip, ChipLabel(o), i == hoverChip);
             var hold = JournalText.Hold(o);
-            if (hold.Length > 0) Kit.Draw(g, hold, Kit.Small, Rectangle.FromLTRB(p.Chip.Right + this.S(12), p.Chip.Top, row.Right - this.S(12), p.Chip.Bottom), tone == Tone.Bad ? Ui.Danger : Ui.Muted);
+            if (hold.Length > 0) Kit.Draw(g, hold, Kit.Small, Rectangle.FromLTRB(chip.Right + this.S(12), p.Chip.Top, row.Right - this.S(12), p.Chip.Bottom), tone == Tone.Bad ? Ui.Danger : Ui.Muted);
         }
         g.SmoothingMode = SmoothingMode.Default;
     }
@@ -351,12 +362,12 @@ internal sealed class OrderJournal : Control
             else { using var fill = new SolidBrush(left ? Ui.Surface : future); g.FillEllipse(fill, c); if (left) { using var edge = new Pen(ink, 1.2f); g.DrawEllipse(edge, c); } }
         }
     }
-    private void PaintChip(Graphics g, Rectangle area, bool hot)
+    private void PaintChip(Graphics g, Rectangle area, string label, bool hot)
     {
         using var path = FieldPaint.Shape(area, this.S(6));
         using var fill = new SolidBrush(busy ? Ui.Paper : hot ? Ui.Primary : Ui.Surface); g.FillPath(fill, path);
         using var edge = new Pen(busy ? Ui.Line : Ui.Primary, 1.2f); g.DrawPath(edge, path);
-        Kit.Draw(g, ChipText, Kit.SmallStrong, area, busy ? Ui.Muted : hot ? Color.White : Ui.Primary, TextFormatFlags.HorizontalCenter);
+        Kit.Draw(g, label, Kit.SmallStrong, area, busy ? Ui.Muted : hot ? Color.White : Ui.Primary, TextFormatFlags.HorizontalCenter);
     }
 }
 

@@ -50,7 +50,7 @@ public sealed partial class AfterSalesService
     internal const string NothingToRefund="Hồ sơ đã xử lý xong; không có khoản thanh toán nào cần hoàn.";
     async Task<object> Refund(Actor actor,JsonElement p,string key)
     {
-        Access.Require(actor,"owner");Access.Ensure(config.GetValue<bool>("DemoMode"),"FORBIDDEN","Công cụ hoàn mô phỏng đang tắt.",403);var outcome=p.Text("outcome","success");Valid(outcome is "success" or "failed","Kết quả hoàn không hợp lệ.");
+        Access.Require(actor,"owner");Access.Ensure(config.GetValue<bool>("DemoMode"),"FORBIDDEN","Chức năng hoàn tiền đang tạm ngừng.",403);var outcome=p.Text("outcome","success");Valid(outcome is "success" or "failed","Kết quả hoàn không hợp lệ.");
         var cnId=p.MaybeId("creditNoteId");Dictionary<string,object?>? cn=null;Guid orderId;
         if(cnId.HasValue){cn=await sql.One("SELECT * FROM credit_notes WHERE id=$1 AND status='issued'",cnId);orderId=cn.G("order_id");}
         else orderId=p.Id("orderId");
@@ -107,7 +107,7 @@ public sealed partial class AfterSalesService
             }
             if(cn?["return_request_id"] is Guid rid)await sql.Exec("UPDATE return_requests SET state='closed' WHERE id=$1",rid);
             if(cn?["warranty_claim_id"] is Guid wid)await sql.Exec("UPDATE warranty_claims SET state='refunded' WHERE id=$1",wid);
-            await Notify(order.S("customer_id"),"refund","Đã hoàn đúng nguồn thanh toán mô phỏng; điểm không được đổi thành tiền.",orderId);
+            await Notify(order.S("customer_id"),"refund","Đã hoàn tiền về đúng nguồn thanh toán ban đầu; điểm thưởng không quy đổi thành tiền.",orderId);
         }
         var orderClosed=outcome=="success"&&cn is null&&await CloseRefundedOrder(orderId);
         return new{refundId=id,status,totalVnd=total.ToString(CultureInfo.InvariantCulture),cashVnd=cash.ToString(CultureInfo.InvariantCulture),creditVnd=credit.ToString(CultureInfo.InvariantCulture),orderClosed};
@@ -141,7 +141,7 @@ public sealed partial class AfterSalesService
     }
     async Task<object> InspectFailedShipment(Actor actor,JsonElement p)
     {
-        Access.Require(actor,"warehouse_staff");var shipment=await sql.One("SELECT s.* FROM shipments s JOIN orders o ON o.id=s.order_id WHERE s.id=$1 AND o.delivered_at IS NULL FOR UPDATE OF s,o",p.Id("shipmentId"));State(shipment.S("status")=="returned","Vận đơn phải ghi thu hồi trước khi kiểm tra.");var note=Note(p);var condition=p.Text("condition");Valid(condition is "new" or "opened" or "used" or "faulty","Tình trạng không hợp lệ.");
+        Access.Require(actor,"owner","warehouse_staff");var shipment=await sql.One("SELECT s.* FROM shipments s JOIN orders o ON o.id=s.order_id WHERE s.id=$1 AND o.delivered_at IS NULL FOR UPDATE OF s,o",p.Id("shipmentId"));State(shipment.S("status")=="returned","Vận đơn phải ghi thu hồi trước khi kiểm tra.");var note=Note(p);var condition=p.Text("condition");Valid(condition is "new" or "opened" or "used" or "faulty","Tình trạng không hợp lệ.");
         var allocations=await sql.Rows("SELECT a.*,i.variant_id FROM inventory_allocations a JOIN order_items i ON i.id=a.order_item_id WHERE i.order_id=$1 AND a.state='shipped' FOR UPDATE OF a",shipment.G("order_id"));
         foreach(var allocation in allocations)
         {
