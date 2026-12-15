@@ -314,7 +314,8 @@ internal sealed class OrderDetailForm : Form
         var w = area.Width - this.S(14); var gap = this.S(16); var x = 0;
         var cy = 0;
         headline.SetBounds(x, cy, w, headline.Measure()); cy += headline.Height + this.S(6);
-        trackCard.SetBounds(x, cy, w, this.S(92)); cy += trackCard.Height + gap;
+        // Body = height − 24 px of insets; the steps need 78 px with their times under them.
+        trackCard.SetBounds(x, cy, w, this.S(106)); cy += trackCard.Height + gap;
         var wide = this.Logical(w) >= 940;
         var side = wide ? Math.Clamp(w * 36 / 100, this.S(320), this.S(440)) : w;
         var main = wide ? w - side - gap : w;

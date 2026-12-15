@@ -23,14 +23,15 @@ internal sealed class OrderHeadline : Control
         if (facts.Money)
         {
             var amount = Ui.Money(facts.Total.ToString());
-            var w = TextRenderer.MeasureText(g, amount, TotalFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+            // Measured with the same padding Kit.Draw uses, or the last digits fall off as "…".
+            var w = TextRenderer.MeasureText(g, amount, TotalFont, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + this.S(4);
             Kit.Draw(g, "Tổng đơn", Kit.Small, new Rectangle(right - w - this.S(40), 0, w + this.S(40), this.S(22)), Ui.Muted, TextFormatFlags.Right);
-            Kit.Draw(g, amount, TotalFont, new Rectangle(right - w - this.S(8), this.S(20), w + this.S(8), this.S(36)), Ui.Ink, TextFormatFlags.Right);
+            Kit.Draw(g, amount, TotalFont, new Rectangle(right - w, this.S(20), w, this.S(36)), Ui.Ink, TextFormatFlags.Right);
             var (text, tone) = PaidTag(facts);
             Kit.Pill(g, this, text, tone, right, this.S(64), rightAligned: true);
             right -= Math.Max(w, this.S(150)) + this.S(24);
         }
-        var codeWidth = Math.Min(TextRenderer.MeasureText(g, facts.Code, CodeFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + this.S(4), right - this.S(140));
+        var codeWidth = Math.Min(TextRenderer.MeasureText(g, facts.Code, CodeFont, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + this.S(4), right - this.S(140));
         Kit.Draw(g, Kit.TrimCode(g, facts.Code, CodeFont, codeWidth), CodeFont, new Rectangle(0, this.S(4), codeWidth, this.S(38)), Ui.Ink);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         Kit.Pill(g, this, facts.StateText, facts.StateTone, codeWidth + this.S(12), this.S(24));

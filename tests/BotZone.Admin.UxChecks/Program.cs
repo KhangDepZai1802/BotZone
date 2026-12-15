@@ -28,6 +28,7 @@ internal static class Program
     internal static bool ProductsOnly;
     internal static bool ProductStatsOnly;
     internal static bool ReportsOnly;
+    internal static bool SnapOnly;
     internal static bool SettingsOnly;
     internal static bool PromotionsOnly;
     internal static bool AuditOnly;
@@ -63,6 +64,7 @@ internal static class Program
             ProductsOnly=args.Contains("--products");
             ProductStatsOnly=args.Contains("--product-stats");
             ReportsOnly=args.Contains("--reports");
+            SnapOnly=args.Contains("--snap");
             SettingsOnly=args.Contains("--settings");
             PromotionsOnly=args.Contains("--promotions");
             AuditOnly=args.Contains("--audit");
@@ -144,6 +146,7 @@ internal sealed partial class Harness:Form
             api=new ApiClient(Environment.GetEnvironmentVariable("BOTZONE_API_URL")??"http://127.0.0.1:5080");var actor=await api.LoginAsync("owner@botzone.local",Environment.GetEnvironmentVariable("BOTZONE_SMOKE_PASSWORD")??"BotZoneDemo!2026");Check("real-owner-session",actor.Role=="owner");
             main=(Form)Create("MainForm",api,actor,false);main.TopMost=Program.InventoryLabelsOnly;main.Show();Fit(main,true);
             // Business-flow layer U: this mode writes on the e2e clone, so the read-only request audit does not apply.
+            if(Program.SnapOnly){await SnapPages(main);await api.LogoutAsync();return;}
             if(Program.FlowsSalesOnly){await FlowSalesChecks(api,main);await api.LogoutAsync();return;}
             if(Program.FlowsGoodsOnly){await FlowGoodsChecks(api,main);await api.LogoutAsync();return;}
             if(Program.FlowsAfterSalesOnly){await FlowAfterSalesChecks(api,main);await api.LogoutAsync();return;}

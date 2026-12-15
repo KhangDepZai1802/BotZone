@@ -32,6 +32,12 @@ internal static class ProductLook
         var size = Math.Abs(value);
         return size >= 1_000_000_000 ? (value / 1_000_000_000).ToString("0.##", Vi) + " tỷ" : size >= 100_000_000 ? (value / 1_000_000).ToString("0", Vi) + " tr" : size >= 1_000_000 ? (value / 1_000_000).ToString("0.#", Vi) + " tr" : size >= 1000 ? (value / 1000).ToString("0.#", Vi) + " nghìn" : value.ToString("0", Vi);
     }
+    /// <summary>Two or three significant figures for the twelve narrow month cells: 1,2 tỷ, 60 tr. The hover note keeps the exact value.</summary>
+    internal static string Tight(decimal value)
+    {
+        var size = Math.Abs(value);
+        return size >= 1_000_000_000 ? (value / 1_000_000_000).ToString(size >= 10_000_000_000 ? "0" : "0.#", Vi) + " tỷ" : size >= 10_000_000 ? (value / 1_000_000).ToString("0", Vi) + " tr" : size >= 1_000_000 ? (value / 1_000_000).ToString("0.#", Vi) + " tr" : (value / 1_000_000).ToString("0.##", Vi) + " tr";
+    }
     internal static string Period(DateTime start, string grain) => grain switch { "year" => start.Year.ToString(CultureInfo.InvariantCulture), "month" => "T" + start.Month, _ => "Quý " + ((start.Month - 1) / 3 + 1) };
     internal static string LongPeriod(DateTime start, string grain) => grain switch { "year" => "năm " + start.Year, "month" => $"tháng {start.Month}/{start.Year}", _ => $"quý {(start.Month - 1) / 3 + 1}/{start.Year}" };
     internal static DateTime Next(DateTime start, string grain) => grain switch { "year" => start.AddYears(1), "month" => start.AddMonths(1), _ => start.AddMonths(3) };
@@ -206,6 +212,9 @@ internal sealed class ProductStatsPanel : PageView
     {
         base.OnLayout(e); if (arranging || Width < 80 || Height < 80) return; arranging = true;
         try { for (var pass = 0; pass < 3; pass++) { var before = ClientSize.Width; Arrange(); if (ClientSize.Width == before) break; } } finally { arranging = false; }
+        // The new minimum size is set inside this layout pass, after the base pass already sized the scroll range from the old
+        // content (the quarter view is ~60 px over the window, the month view ~500 px): size it again or the page stops short.
+        if (DisplayRectangle.Height < AutoScrollMinSize.Height) AdjustFormScrollbars(true);
     }
     private void Arrange()
     {
@@ -371,7 +380,7 @@ internal sealed class ProductRankGrid : DataGridView
         column.DefaultCellStyle.Alignment = name is "rank" ? DataGridViewContentAlignment.MiddleCenter : name is "name" ? DataGridViewContentAlignment.MiddleLeft : DataGridViewContentAlignment.MiddleRight;
         Columns.Add(column);
     }
-    private string Figure(decimal value, bool exact = false) => money && !exact ? ProductLook.Short(value, true) : ProductLook.Count(value);
+    private string Figure(decimal value, bool exact = false) => money && !exact ? compact ? ProductLook.Tight(value) : ProductLook.Short(value, true) : ProductLook.Count(value);
     internal void Fill(IReadOnlyList<ProductLine> shown, IReadOnlyList<ProductLine> all, string[] periodLabels, bool isMoney, Dictionary<string, Color> palette, bool narrowCells, string? select)
     {
         filling = true; SuspendLayout();
