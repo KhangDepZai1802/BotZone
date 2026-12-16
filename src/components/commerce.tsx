@@ -625,6 +625,7 @@ export function OrderDetail({ id }: { id: string }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [returning, setReturning] = useState(false),
+    [returnSent, setReturnSent] = useState(false),
     [reason, setReason] = useState("defective"),
     [unitIds, setUnitIds] = useState<string[]>([]),
     [evidenceIds, setEvidenceIds] = useState<string[]>([]),
@@ -641,6 +642,13 @@ export function OrderDetail({ id }: { id: string }) {
   const cashDue = (d?.units ?? []).reduce((n, u) => n + BigInt(moneyValue(u, "cashPlannedVnd", "cash_planned_vnd")), 0n).toString();
   // A prepaid order waits for its money before the shop confirms it: show how to pay first (D146).
   const awaitingPayment = !!d && status === "pending" && method !== "cod" && !cashPaid && BigInt(cashDue) > 0n;
+  // Delivered means the parcel reached the customer: a cash-on-delivery order stays "handed off" until the courier's
+  // cash is recorded, yet the customer may already return it. The window follows the order's own policy (server rule).
+  const deliveredAt = str(o, "deliveredAt", "delivered_at");
+  const returnDays = Math.min(60, Math.max(1, Number(row(o?.policySnapshot ?? o?.policy_snapshot)?.returnDays ?? 14) || 14));
+  const returnUntil = deliveredAt ? new Date(new Date(deliveredAt).getTime() + returnDays * 86_400_000) : null;
+  const delivered = !!deliveredAt && !["cancelled", "expired"].includes(status);
+  const canReturn = delivered && !!returnUntil && returnUntil.getTime() > Date.now();
   async function act(name: string, input: unknown, key?: string) {
     setBusy(true);
     setError("");
@@ -689,6 +697,8 @@ export function OrderDetail({ id }: { id: string }) {
     );
     if (result) {
       setReturning(false);
+      setReturnSent(true);
+      setUnitIds([]);
       s.notify(s.tr("Đã gửi yêu cầu trả hàng.", "Return request submitted."));
     }
   }
@@ -716,7 +726,7 @@ export function OrderDetail({ id }: { id: string }) {
                   <p>{date(str(o, "createdAt", "created_at"), s.locale)}</p>
                 </div>
                 <div className="actions">
-                  <OrderStatus value={status} />
+                  <OrderStatus value={status === "handed_off" && deliveredAt ? "delivered" : status} />
                   <Button variant="outline" onClick={() => void data.refresh()}>
                     <RefreshCw />
                     {s.tr("Làm mới", "Refresh")}
@@ -974,7 +984,7 @@ export function OrderDetail({ id }: { id: string }) {
                         {s.tr("Hủy đơn hàng", "Cancel order")}
                       </Button>
                     )}
-                    {["delivered", "completed"].includes(status) && (
+                    {canReturn && (
                       <Button
                         variant="outline"
                         onClick={() => setReturning(!returning)}
@@ -983,7 +993,18 @@ export function OrderDetail({ id }: { id: string }) {
                       </Button>
                     )}
                   </div>
-                  {["delivered", "completed"].includes(status) && (
+                  {returnSent && (
+                    <p className="help-text" role="status">
+                      {s.tr("Yêu cầu trả hàng đã được gửi. Theo dõi tiến độ tại ", "Your return request was sent. Follow it in ")}
+                      <Link className="text-link" href={`/${s.locale}/account?tab=returns`}>{s.tr("Tài khoản › Trả hàng", "Account › Returns")}</Link>.
+                    </p>
+                  )}
+                  {canReturn && returnUntil && (
+                    <p className="help-text">
+                      {s.tr(`Có thể yêu cầu trả hàng lỗi hoặc giao sai đến hết ngày ${returnUntil.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}.`, `Faulty or incorrect items can be returned until ${returnUntil.toLocaleDateString("en-GB", { timeZone: "Asia/Ho_Chi_Minh" })}.`)}
+                    </p>
+                  )}
+                  {delivered && (
                     <p className="help-text" data-testid="standard-warranty-note">
                       {s.tr(
                         "Máy lỗi trong thời hạn bảo hành tiêu chuẩn: mang tới cửa hàng hoặc liên hệ BotZone. Gói Care (nếu có) bắt đầu sau thời hạn đó, gửi yêu cầu tại trang BotZone Care.",
