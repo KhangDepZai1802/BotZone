@@ -167,7 +167,7 @@ try
     await Test("list XLSX/PDF same snapshot, 75 rows not current page",async()=>
     {
         var export=await service.CreateInvoiceExportAsync(new(){Kind="list",Query=new(){QuickSearch="PAG",Page=2,PageSize=20}},owner);Equal(75L,export.RowCount);Equal("7502850",export.TotalVnd);
-        var excel=await service.DownloadExportAsync(export.ExportId,"xlsx",owner);using var workbook=new XLWorkbook(new MemoryStream(excel.Buffer));True(workbook.Worksheets.Any(s=>s.Name=="HoaDon"));True(workbook.Worksheet("HoaDon").LastRowUsed()!.RowNumber()>=76);
+        var excel=await service.DownloadExportAsync(export.ExportId,"xlsx",owner);using var workbook=new XLWorkbook(new MemoryStream(excel.Buffer));True(workbook.Worksheets.Any(s=>s.Name=="Hóa đơn"));True(workbook.Worksheet("Hóa đơn").LastRowUsed()!.RowNumber()>=76);
         var pdf=await service.DownloadExportAsync(export.ExportId,"pdf",owner);using var doc=PdfReader.Open(new MemoryStream(pdf.Buffer),PdfDocumentOpenMode.Import);True(doc.PageCount>=2);Equal("%PDF",Encoding.ASCII.GetString(pdf.Buffer,0,4));
         await Denied(async()=>await service.DownloadExportAsync(export.ExportId,"xlsx",owner with{Role="content_staff"}));
     });
