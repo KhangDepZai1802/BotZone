@@ -5,16 +5,16 @@ import { expect, type Locator, type Page } from '@playwright/test';
 /** The order summary beside the bag and the checkout form. */
 export const summaryBox = (page: Page) => page.getByRole('complementary', { name: /^(Tóm tắt đơn hàng|Order summary)$/ });
 /** The draft invoice shown on the review step. */
-export const draftInvoice = (page: Page) => page.getByRole('article', { name: /^(Hóa đơn nháp|Draft invoice)$/ });
+export const draftInvoice = (page: Page) => page.getByRole('article', { name: /^(Thông tin đơn hàng|Order details)$/ });
 export const digits = (t: string | null) => BigInt((t ?? '').replace(/\D/g, '') || '0');
 
 /** Waits until the shop has priced the bag (prices, offers and delivery). */
 export async function priced(page: Page) {
-  await expect(summaryBox(page).getByRole('status')).toHaveText(/^(Đã tính giá, ưu đãi và giao hàng|Prices, offers and delivery calculated)$/);
+  await expect(summaryBox(page).getByRole('status')).toHaveText(/^(Đã cập nhật giá, khuyến mãi và phí giao hàng|Prices, discounts and delivery updated)$/);
 }
-/** The card of one running offer, by its code; only the best few show until the list is opened. */
+/** The card of one promo code; codes the bag does not qualify for show three at a time until the list is opened. */
 export async function offerCard(page: Page, code: string) {
-  const more = page.getByRole('button', { name: /^(Xem thêm \d+ ưu đãi|Show \d+ more offers)$/ });
+  const more = page.getByRole('button', { name: /^(Xem thêm \d+ mã|Show \d+ more)$/ });
   if (await more.count()) await more.click();
   return page.getByTestId('offer-' + code.toUpperCase());
 }
@@ -22,7 +22,8 @@ export async function offerCard(page: Page, code: string) {
 export async function pickOffer(page: Page, code: string) {
   await priced(page);
   const offer = await offerCard(page, code);
-  await offer.click();
+  // Clicking a ticked code unticks it, so only click when it is not the one already chosen.
+  if (!(await offer.locator('input').isChecked())) await offer.click();
   await expect(offer.locator('input')).toBeChecked();
   await priced(page);
 }
@@ -32,10 +33,11 @@ export async function pickOffer(page: Page, code: string) {
  */
 export async function noOffer(page: Page) {
   await priced(page);
-  const none = page.getByRole('radio', { name: /^(Không dùng ưu đãi|Use no offer)$/ });
-  if (await none.count() === 0) return;
-  if (!(await none.isChecked())) await page.getByText(/^(Không dùng ưu đãi|Use no offer)$/).click();
-  await expect(none).toBeChecked();
+  // One code per order; unticking the ticked one orders without a code.
+  const ticked = page.locator('[data-testid^="offer-"]').filter({ has: page.locator('input:checked') });
+  if (await ticked.count() === 0) return;
+  await ticked.first().click();
+  await expect(ticked).toHaveCount(0);
   await priced(page);
 }
 export async function chooseMethod(page: Page, method: 'cod' | 'banking' | 'momo' | 'visa') {

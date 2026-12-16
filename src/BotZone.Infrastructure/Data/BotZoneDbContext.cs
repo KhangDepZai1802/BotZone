@@ -1683,6 +1683,9 @@ public partial class BotZoneDbContext : Microsoft.AspNetCore.Identity.EntityFram
                 .HasColumnName("name");
             entity.Property(e => e.MaxUses).HasColumnName("max_uses");
             entity.Property(e => e.MaxUsesPerCustomer).HasColumnName("max_uses_per_customer");
+            entity.Property(e => e.NewCustomersOnly)
+                .HasDefaultValue(false)
+                .HasColumnName("new_customers_only");
         });
 
         modelBuilder.Entity<PromotionRedemption>(entity =>

@@ -47,6 +47,7 @@ public sealed class DemoSeeder(BotZoneDbContext db)
         var exists=await Scalar("SELECT EXISTS(SELECT 1 FROM app_settings WHERE key=@p0)","seed:v1.1:"+marker);
         var already=exists is true;
         await BaseAsync();
+        await PromotionsAsync();
         if(!already && profile!="catalog")
         {
             if(marker=="golden")await GoldenAsync();
@@ -264,6 +265,33 @@ public sealed class DemoSeeder(BotZoneDbContext db)
                 await Execute("UPDATE store_credit_accounts SET balance_vnd=balance_vnd+@p0 WHERE user_id=@p1",credit,CustomerId);
             }
         }
+    }
+
+    /// <summary>
+    /// The shop's standing promotion codes, added on every seed run and never overwritten: a first-order discount, order
+    /// size tiers and two category offers. A code an owner has since changed keeps the owner's version.
+    /// </summary>
+    private async Task PromotionsAsync()
+    {
+        var promotions=new (string Code,string Name,string Type,long Value,long? Cap,long Min,int? PerCustomer,bool NewOnly,string[] Categories)[]
+        {
+            ("KHACHMOI5","Khách hàng mới giảm 5%","percentage",5,500_000,0,1,true,[]),
+            ("GIAM300K","Giảm 300.000đ cho đơn từ 10 triệu","fixed",300_000,null,10_000_000,5,false,[]),
+            ("GIAM1TR","Giảm 1.000.000đ cho đơn từ 30 triệu","fixed",1_000_000,null,30_000_000,3,false,[]),
+            ("PHUKIEN10","Phụ kiện và AirPods giảm 10%","percentage",10,300_000,0,5,false,["accessories","airpods"]),
+            ("MAC5","Mac giảm 5%","percentage",5,2_000_000,0,2,false,["mac"]),
+        };
+        foreach(var p in promotions)
+        {
+            Guid promo=Id("promotion:"+p.Code),version=Id("promotion-v1:"+p.Code);
+            await Insert("promotions",("id",promo),("code_normalized",p.Code),("name",p.Name),("max_uses_per_customer",p.PerCustomer),("new_customers_only",p.NewOnly));
+            if(await Scalar("SELECT EXISTS(SELECT 1 FROM promotion_versions WHERE promotion_id=@p0)",promo) is true)continue;
+            await Insert("promotion_versions",("id",version),("promotion_id",promo),("version_no",1),("discount_type",p.Type),("value",p.Value),("max_discount_vnd",p.Cap),("min_purchase_vnd",p.Min),("starts_at",At("2026-01-01T00:00:00+07:00")),("ends_at",At("2028-01-01T00:00:00+07:00")),("all_products",p.Categories.Length==0));
+            foreach(var slug in p.Categories)
+                await Execute("INSERT INTO promotion_targets(id,promotion_version_id,category_id) SELECT @p0,@p1,id FROM categories WHERE slug=@p2 ON CONFLICT DO NOTHING",Id($"promotion-target:{p.Code}:{slug}"),version,slug);
+        }
+        // DEMO1M predates promotion names.
+        await Execute("UPDATE promotions SET name='Giảm 1 triệu cho iPhone 13' WHERE code_normalized='DEMO1M' AND name=''");
     }
 
     // Every identifier below is supplied only by this source file; all values are parameters.

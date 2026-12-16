@@ -121,10 +121,10 @@ test.describe('W06 Giỏ hàng', () => {
     await expect(outside.locator('input')).toBeDisabled();
     await expect(outside).toContainText('Không áp dụng cho sản phẩm trong giỏ');
     await pickOffer(page, small.code);
-    await expect(amountOf(summary(page), 'Ưu đãi')).toContainText('100.000');
+    await expect(amountOf(summary(page), 'Mã giảm giá')).toContainText('100.000');
     await expect(page.locator('.cart-line').first()).toContainText('Được giảm');
     await noOffer(page);
-    await expect(summary(page).locator('.summary-line').filter({ hasText: 'Ưu đãi' })).toHaveCount(0);
+    await expect(summary(page).locator('.summary-line').filter({ hasText: 'Mã giảm giá' })).toHaveCount(0);
     await expect(page.locator('.cart-line').first()).not.toContainText('Được giảm');
     // the quote names every running offer worked out on this bag
     const offers = (await quote(customer, [{ variantId: v.id, quantity: 1 }])).offers;

@@ -130,3 +130,12 @@
 /* The method card styles its text spans as blocks; its radio keeps its own layout so the dot shows. */
 .method .radio { display: grid; margin-top: 0; }
 .radio::after { display: block; }
+
+/* Promo codes as a ticked list: one code per order, untick to order without one. */
+.offerGroup { margin: 6px 0 0; font-size: 13px; font-weight: 650; color: var(--muted-foreground); }
+.offerGroup:first-child { margin-top: 0; }
+.tick { width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid #a9a9ae; display: grid; place-items: center; color: transparent; background: #fff; }
+.offer:has(input:checked) .tick { border-color: var(--burgundy); background: var(--burgundy); color: #fff; }
+.offerBody span b { font-weight: 600; }
+.code { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; color: var(--foreground); border: 1px dashed #b9b9be; border-radius: 6px; padding: 1px 7px; margin-right: 6px; }
+.tag { display: inline-block; font-size: 12px; color: var(--burgundy); background: #f6e9ec; border-radius: 999px; padding: 1px 8px; }

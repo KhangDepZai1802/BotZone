@@ -206,7 +206,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
   function quoteFailed(e: unknown) {
     const failure = e as Error & { code?: string };
     if (chosenCode && (failure.code === "PROMO_INVALID" || failure.code === "PROMO_LIMIT")) {
-      setVoucherNotice(s.tr(`Ưu đãi ${chosenCode} không còn dùng được cho giỏ hàng này. BotZone đã chọn lại ưu đãi phù hợp.`, `Offer ${chosenCode} no longer applies to this bag, so we picked another.`));
+      setVoucherNotice(s.tr(`Mã ${chosenCode} không còn dùng được cho giỏ hàng này. Hệ thống đã chọn mã phù hợp khác.`, `Code ${chosenCode} no longer applies to this cart, so another code was picked.`));
       s.setPromotionCode("");
       return;
     }
@@ -321,8 +321,8 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
         <div className="page-heading">
           <div>
             <span className="eyebrow">{s.tr("XEM LẠI ĐƠN HÀNG", "REVIEW YOUR ORDER")}</span>
-            <h1>{s.tr("Kiểm tra lần cuối.", "One last look.")}</h1>
-            <p>{s.tr("Đây là hóa đơn nháp của đơn hàng. Đơn chỉ được tạo khi bạn bấm Đặt hàng.", "This is your order's draft invoice. Nothing is placed until you press Place order.")}</p>
+            <h1>{s.tr("Xác nhận đơn hàng", "Confirm your order")}</h1>
+            <p>{s.tr("Vui lòng kiểm tra lại thông tin. Đơn hàng chỉ được tạo khi bạn bấm Đặt hàng.", "Please check the details. Your order is only placed when you press Place order.")}</p>
           </div>
         </div>
         {steps}
@@ -336,39 +336,39 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
       <div className="page-heading">
         <div>
           <span className="eyebrow">
-            {checkout ? s.tr("THANH TOÁN", "CHECKOUT") : s.tr("LỰA CHỌN CỦA BẠN", "YOUR SELECTION")}
+            {checkout ? s.tr("THANH TOÁN", "CHECKOUT") : s.tr("GIỎ HÀNG", "CART")}
           </span>
           <h1>
             {checkout
-              ? s.tr("Sẵn sàng kết nối.", "Ready to connect.")
-              : s.tr("Giỏ hàng của bạn.", "Your shopping bag.")}
+              ? s.tr("Hoàn tất đơn hàng", "Complete your order")
+              : s.tr("Giỏ hàng của bạn", "Your cart")}
           </h1>
           <p>
             {s.tr(
-              "Giá, ưu đãi và phí giao hàng được tính lại mỗi khi giỏ hàng thay đổi.",
-              "Prices, offers and delivery are worked out again whenever your bag changes.",
+              "Giá, khuyến mãi và phí giao hàng được cập nhật theo giỏ hàng.",
+              "Prices, promo codes and delivery fees update with your cart.",
             )}
           </p>
         </div>
         <Link className="text-link" href={`/${s.locale}/products`}>
-          {s.tr("Tiếp tục khám phá", "Continue exploring")}
+          {s.tr("Tiếp tục mua sắm", "Continue shopping")}
           <ArrowRight size={15} />
         </Link>
       </div>
       {steps}
       {!s.cart.length ? (
         <Empty
-          title={s.tr("Giỏ hàng đang trống", "Your bag is empty")}
+          title={s.tr("Giỏ hàng đang trống", "Your cart is empty")}
           description={s.tr(
-            "Một lựa chọn tuyệt vời đang đợi bạn.",
-            "Your next favorite is waiting.",
+            "Bạn chưa thêm sản phẩm nào vào giỏ hàng.",
+            "You have not added anything to your cart yet.",
           )}
         >
           <Link
             className="button button-primary"
             href={`/${s.locale}/products`}
           >
-            {s.tr("Khám phá sản phẩm", "Explore products")}
+            {s.tr("Xem sản phẩm", "Browse products")}
           </Link>
         </Empty>
       ) : (
@@ -413,7 +413,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                           s.setCart(other < 0 ? s.cart.map((x, i) => i === index ? { ...x, care } : x) : s.cart.filter((_, i) => i !== index).map(x => x.variantId === item.variantId && x.care === care ? { ...x, quantity: x.quantity + item.quantity } : x));
                         }} />BotZone Care · +{s.money(info.v.careFeeVnd)}{s.tr(" / sản phẩm", " / item")}
                       </label>}
-                      {(!info || !info.v.active || s.cart.filter(x => x.variantId === item.variantId).reduce((n, x) => n + x.quantity, 0) > info.v.available) && <p className={commerceStyles.stockError}>{s.tr("Số lượng vượt tồn kho hoặc sản phẩm ngừng bán. Vui lòng điều chỉnh giỏ.", "Quantity exceeds stock or the product is unavailable. Please update your bag.")}</p>}
+                      {(!info || !info.v.active || s.cart.filter(x => x.variantId === item.variantId).reduce((n, x) => n + x.quantity, 0) > info.v.available) && <p className={commerceStyles.stockError}>{s.tr("Sản phẩm đã hết hàng hoặc không đủ số lượng. Vui lòng giảm số lượng hoặc xóa khỏi giỏ.", "This item is out of stock or not enough is left. Lower the quantity or remove it.")}</p>}
                       <div className="quantity">
                         <button
                           aria-label={s.tr("Giảm số lượng", "Decrease quantity")}
@@ -506,7 +506,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                     <Input value={s.tr("Việt Nam", "Vietnam")} readOnly tabIndex={-1} />
                   </Field>
                 </div>
-                <label className="checkbox-row"><input type="checkbox" checked={saveAddress} disabled={busy} onChange={e => setSaveAddress(e.target.checked)} />{s.tr("Lưu địa chỉ giao hàng vào hồ sơ khách hàng", "Save delivery address to my profile")}</label>
+                <label className="checkbox-row"><input type="checkbox" checked={saveAddress} disabled={busy} onChange={e => setSaveAddress(e.target.checked)} />{s.tr("Lưu địa chỉ này cho lần mua sau", "Save this address for next time")}</label>
                 <PaymentMethods value={method} onChange={setMethod} disabled={busy} />
               </form>
             )}
@@ -514,14 +514,14 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
           </div>
           <aside aria-label={s.tr("Tóm tắt đơn hàng", "Order summary")} className={`panel summary-panel ${commerceStyles.orderSummary}`}>
             <h2>{s.tr("Tóm tắt đơn hàng", "Order summary")}</h2>
-            <p className="help-text" role="status">{quoting ? s.tr("Đang cập nhật giá và ưu đãi…", "Updating prices and offers…") : quote ? s.tr("Đã tính giá, ưu đãi và giao hàng", "Prices, offers and delivery calculated") : s.tr("Tạm tính theo sản phẩm đã chọn", "Estimate for your selected products")}</p>
+            <p className="help-text" role="status">{quoting ? s.tr("Đang cập nhật giá…", "Updating prices…") : quote ? s.tr("Đã cập nhật giá, khuyến mãi và phí giao hàng", "Prices, discounts and delivery updated") : s.tr("Tạm tính", "Estimate")}</p>
             {quote ? (
               <QuoteBreakdown quote={quote} />
             ) : (
               <><div className="summary-line summary-total"><span>{s.tr("Tạm tính", "Subtotal")}</span><strong>{completeEstimate ? s.money(estimated) : "—"}</strong></div><p className="help-text">
-                {s.actor ? s.tr("Đã gồm gói Care đã chọn. Ưu đãi và phí giao hàng hiện ngay khi giá được tính.", "Includes selected Care plans. Offers and delivery appear once prices are worked out.") : s.tr(
-                  "Đã gồm gói Care đã chọn. Đăng nhập để xem ưu đãi dành cho bạn và tổng thanh toán.",
-                  "Includes selected Care plans. Sign in to see your offers and confirmed total.",
+                {s.actor ? s.tr("Đã gồm gói BotZone Care (nếu có). Khuyến mãi và phí giao hàng hiển thị sau khi tính giá.", "Includes BotZone Care if chosen. Discounts and delivery show once prices are calculated.") : s.tr(
+                  "Đã gồm gói BotZone Care (nếu có). Đăng nhập để xem mã khuyến mãi và tổng tiền cần thanh toán.",
+                  "Includes BotZone Care if chosen. Sign in to see promo codes and your total.",
                 )}
               </p></>
             )}
@@ -541,8 +541,8 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
             )}
             <p className="help-text" style={{ marginTop: 18 }}>
               {checkout
-                ? s.tr("Bạn sẽ thấy hóa đơn nháp đầy đủ trước khi đặt hàng.", "You will see the full draft invoice before placing the order.")
-                : s.tr("Giá và tồn được kiểm tra lại khi đặt hàng. Giỏ hàng chưa giữ sản phẩm.", "Prices and stock are rechecked when you order. Your bag does not reserve items.")}
+                ? s.tr("Bạn sẽ được xem lại toàn bộ đơn hàng trước khi đặt.", "You can review the whole order before placing it.")
+                : s.tr("Giá và số lượng còn hàng sẽ được kiểm tra lại khi đặt hàng.", "Prices and stock are checked again when you order.")}
             </p>
           </aside>
         </div>

@@ -2362,6 +2362,12 @@ namespace BotZone.Infrastructure.Data.Migrations
                         .HasDefaultValue("")
                         .HasColumnName("name");
 
+                    b.Property<bool>("NewCustomersOnly")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("new_customers_only");
+
                     b.HasKey("Id")
                         .HasName("promotions_pkey");
 

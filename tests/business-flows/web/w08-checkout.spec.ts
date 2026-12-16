@@ -150,10 +150,10 @@ test.describe('W08 Checkout', () => {
     await expect(page.getByLabel('Mã ưu đãi')).toHaveCount(0);
     await pickOffer(page, promo.code);
     await expect(page.getByTestId('offer-' + promo.code)).toContainText('Giảm 150K một lần');
-    await expect(amountOf(summaryBox(page), 'Ưu đãi')).toContainText('150.000');
+    await expect(amountOf(summaryBox(page), 'Mã giảm giá')).toContainText('150.000');
     await fillAddress(page);
     await reviewOrder(page);
-    await expect(amountOf(draftInvoice(page), 'Ưu đãi')).toContainText('150.000');
+    await expect(amountOf(draftInvoice(page), 'Mã giảm giá')).toContainText('150.000');
     const orderId = await confirmOrder(page); orders.push(orderId);
     const detail = await customer.actor.get('/api/orders/' + orderId);
     expect(detail.items.reduce((n: bigint, i: any) => n + BigInt(i.voucher_discount_vnd), 0n)).toBe(150_000n);

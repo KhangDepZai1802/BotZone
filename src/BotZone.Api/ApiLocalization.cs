@@ -35,7 +35,7 @@ public static class ApiLocalization
         ["Phiên yêu cầu đã thay đổi. Hãy tải lại và thử lại."] = "Your secure session has changed. Reload the page and try again.",
         ["Dữ liệu gửi lên không đúng định dạng hoặc vượt giới hạn."] = "The submitted information has an invalid format or exceeds the allowed limit.",
         ["Dữ liệu hoặc trạng thái không còn phù hợp. Hãy tải lại trước khi thử lại."] = "This information has changed. Reload before trying again.",
-        ["Không thể hoàn tất yêu cầu. Xem log API local để kiểm tra."] = "We could not complete your request. Please try again shortly.",
+        ["Hệ thống đang gặp sự cố. Vui lòng thử lại sau ít phút."] = "We could not complete your request. Please try again shortly.",
         ["Báo giá đã đổi. Vui lòng xem lại."] = "Your order quote has changed. Review the updated total.",
         ["Phương thức không hợp lệ."] = "Choose a valid payment method.",
         ["Thiếu tệp upload."] = "Choose a file to upload.",
