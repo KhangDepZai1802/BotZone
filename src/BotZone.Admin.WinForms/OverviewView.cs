@@ -27,8 +27,8 @@ internal sealed class OverviewView : WorkspacePage
     private readonly ScrollArea scroll = new(Ui.Paper) { Name = "overviewScroll" };
     private readonly StatStrip stats = new() { Name = "ownerFigures" };
     private readonly StatTile issued, adjusted, net, waiting;
-    private readonly Card decisionCard = new() { Title = "Cần quyết định", Name = "decisionCard" };
-    private readonly KitGrid decisions = new("decisionList", "Việc cần chủ cửa hàng quyết định", openOnClick: true, height: 52);
+    private readonly Card decisionCard = new() { Title = "Việc cần xử lý", Name = "decisionCard" };
+    private readonly KitGrid decisions = new("decisionList", "Việc đang chờ chủ cửa hàng: đơn hàng và các đề nghị cần duyệt", openOnClick: true, height: 52);
     private readonly Notice partial = new("decisionNotice");
     private readonly EmptyPanel empty = new("decisionEmpty");
     private readonly Card chartCard = new() { Title = "Giá trị hóa đơn", Name = "chartCard", BodyInset = 4 };
@@ -60,7 +60,7 @@ internal sealed class OverviewView : WorkspacePage
         issued.Short = "Hóa đơn phát hành";
         adjusted = stats.Add("openAdjustments", "Điều chỉnh giảm", () => openReport(from, to.AddDays(-1), "adjustments"));
         net = stats.Add("openNet", "Ròng phát sinh kỳ", () => openReport(from, to.AddDays(-1), "net"));
-        waiting = stats.Add("openDecisions", "Cần quyết định", () => { scroll.ToTop(); decisions.Focus(); });
+        waiting = stats.Add("openDecisions", "Việc cần xử lý", () => { scroll.ToTop(); decisions.Focus(); });
 
         decisions.AddColumn("Kind", "Loại việc", 31, 150);
         decisions.AddColumn("Content", "Nội dung", 42, 150);
@@ -97,7 +97,7 @@ internal sealed class OverviewView : WorkspacePage
         Controls.AddRange([periods, choosePeriod, scroll]);
         periods.BringToFront();
         choosePeriod.BringToFront();
-        empty.Set("Đang tải việc cần quyết định…", "");
+        empty.Set("Đang tải việc cần xử lý…", "");
         empty.Visible = true;
         empty.BringToFront();
         SetPeriod("month");
@@ -220,14 +220,28 @@ internal sealed class OverviewView : WorkspacePage
             var warranty = Part("warranty", "replace");
             var refunds = Part("refunds", "", 10);
             var staff = Part("staff");
+            // Orders still open are the owner's work too (D144: the owner can take an order from approval to delivery alone).
+            var open = Kit.Optional(async () =>
+            {
+                var rows = new List<JsonElement>();
+                foreach (var state in OpenStates) rows.AddRange((await Kit.AllRows(Api, "orders", state, 5, token)).Where(x => Ui.Text(x, "order_status") == state));
+                // A handed-off order's next step depends on its parcel (start delivery, confirm, collect cash, failed, returned),
+                // and the list names the goods: both only the order itself carries, so read the orders the way the order page does.
+                var facts = await Task.WhenAll(rows.Where(x => OrderStep(x, null) is not null).Take(80).Select(async x =>
+                {
+                    try { return OrderFacts.From(await Api.GetAsync<JsonElement>("api/orders/" + Ui.Text(x, "id"), token), "owner"); }
+                    catch (Exception e) when (e is not OperationCanceledException) { return null; }
+                }));
+                return new OpenOrders(rows, facts.OfType<OrderFacts>().ToDictionary(f => f.Id));
+            });
             var catalogue = Part("catalogue");
             var lookups = Kit.Optional(async () => new Box<JsonElement>(await Api.GetAsync<JsonElement>("api/admin/lookups", token)));
-            await Task.WhenAll(overview, money, counts, purchases, returns, trades, warranty, refunds, staff, catalogue, lookups);
+            await Task.WhenAll(overview, money, counts, purchases, returns, trades, warranty, refunds, staff, catalogue, lookups, open);
             var inspected = await returns;
             var numbers = new Dictionary<string, string>();
             foreach (var id in (inspected ?? []).Where(x => Ui.Text(x, "state") == "inspected").Select(x => Ui.Text(x, "order_id")).Distinct().Take(10))
                 if (await Kit.Optional(() => Kit.AllRows(Api, "orders", id, 1, token)) is { } found && found.FirstOrDefault(x => Ui.Text(x, "id") == id) is { ValueKind: JsonValueKind.Object } order) numbers[id] = Ui.Text(order, "order_no");
-            return (overview: await overview, money: await money, counts: await counts, purchases: await purchases, returns: inspected, trades: await trades, warranty: await warranty, refunds: await refunds, staff: await staff, catalogue: await catalogue, lookups: await lookups, numbers);
+            return (overview: await overview, money: await money, counts: await counts, purchases: await purchases, returns: inspected, trades: await trades, warranty: await warranty, refunds: await refunds, staff: await staff, catalogue: await catalogue, lookups: await lookups, numbers, orders: await open);
         }, data =>
         {
             if ((first, end) != (from, to)) return;
@@ -235,10 +249,10 @@ internal sealed class OverviewView : WorkspacePage
             BindOrders(data.overview);
             var products = (data.catalogue ?? []).DistinctBy(x => Ui.Text(x, "sku")).ToDictionary(x => Ui.Text(x, "sku"), x => Ui.Text(x, "name"));
             BindStock(Ui.Rows(data.overview, "lowStock"), products);
-            BindDecisions(data.counts, data.purchases, data.returns, data.trades, data.warranty, data.refunds, data.staff, data.lookups?.Value, products, data.numbers);
+            BindDecisions(data.orders, data.counts, data.purchases, data.returns, data.trades, data.warranty, data.refunds, data.staff, data.lookups?.Value, products, data.numbers);
             Describe(DateTime.Now);
             Status.ForeColor = Ui.Muted;
-            Status.Text = $"Số tiền theo kỳ đã chọn; việc cần quyết định, đơn hàng và tồn kho là tình hình hiện tại · Cập nhật {DateTime.Now:HH:mm} · F5 làm mới";
+            Status.Text = $"Số tiền theo kỳ đã chọn; việc cần xử lý, đơn hàng và tồn kho là tình hình hiện tại · Cập nhật {DateTime.Now:HH:mm} · F5 làm mới";
             Rearrange();
         });
         if (HasLoadError && !HasLoaded && !IsDisposed)
@@ -333,13 +347,28 @@ internal sealed class OverviewView : WorkspacePage
         stockEmpty.Visible = low.Count == 0;
         if (low.Count == 0) { stockEmpty.Set("Tồn kho ổn", "Mọi sản phẩm đang bán còn từ 5 trở lên."); stockEmpty.BringToFront(); }
     }
-    private void BindDecisions(List<JsonElement>? counts, List<JsonElement>? purchases, List<JsonElement>? returns, List<JsonElement>? trades, List<JsonElement>? warranty, List<JsonElement>? refunds, List<JsonElement>? staff, JsonElement? lookups, Dictionary<string, string> products, Dictionary<string, string> numbers)
+    private static readonly string[] OpenStates = ["pending", "reconciliation", "confirmed", "handed_off"];
+    private sealed record OpenOrders(List<JsonElement> Rows, Dictionary<string, OrderFacts> Facts);
+    private void BindDecisions(OpenOrders? orders, List<JsonElement>? counts, List<JsonElement>? purchases, List<JsonElement>? returns, List<JsonElement>? trades, List<JsonElement>? warranty, List<JsonElement>? refunds, List<JsonElement>? staff, JsonElement? lookups, Dictionary<string, string> products, Dictionary<string, string> numbers)
     {
         if (disposing) return;
         var people = (staff ?? []).DistinctBy(x => Ui.Text(x, "id")).ToDictionary(x => Ui.Text(x, "id"), x => Ui.Text(x, "name"));
         string Person(string id) => id.Length == 0 ? "—" : people.GetValueOrDefault(id) is { Length: > 0 } name ? name : "Nhân viên kho";
         var missing = new List<string>();
         var items = new List<Decision>();
+        // Each open order is listed once, under the step that waits for the shop. An order the customer still has to pay by
+        // card or MoMo waits for the customer, and an order past its hold time is being expired by the system: neither is listed.
+        Each(orders?.Rows, "đơn hàng", x => OrderStep(x, orders!.Facts) is not null, x =>
+        {
+            var (kind, detail, tone) = OrderStep(x, orders!.Facts)!.Value;
+            var f = orders.Facts.GetValueOrDefault(Ui.Text(x, "id"));
+            var goods = (f?.Goods ?? []).Where(g => !g.Care).ToList();
+            var content = goods.Count == 0 ? "Đơn " + OrderPreview.Payment(Ui.Text(x, "payment_method")).ToLowerInvariant()
+                : (goods[0].Quantity > 1 ? $"{goods[0].Quantity} × " : "") + goods[0].Name + (goods.Count > 1 ? $" +{goods.Count - 1} mặt hàng" : "");
+            // How long the order has waited at this step: since delivery, hand-off, or since it was placed.
+            var since = f is null ? null : Ui.Text(x, "order_status") == "handed_off" ? f.Delivered ?? f.HandedOff : null;
+            Add(kind, "orders", x, Ui.Text(x, "order_no"), content, detail, Ui.Money(Ui.Text(x, "total_vnd")), tone, "—", since);
+        });
         Each(counts, "kiểm kê", x => Ui.Text(x, "status") == "requested", x =>
         {
             var delta = Kit.Int(x, "quantity_delta");
@@ -387,8 +416,8 @@ internal sealed class OverviewView : WorkspacePage
         empty.Visible = items.Count == 0;
         if (items.Count == 0)
         {
-            if (missing.Count > 0) empty.Set("Chưa tải được việc cần quyết định", "Bấm thử lại để tải đầy đủ.", "Thử lại", async () => await RefreshAsync());
-            else empty.Set("Không có việc chờ quyết định", "Đề nghị kiểm kê, phiếu nhập, trả hàng, thu cũ và bảo hành cần bạn duyệt sẽ hiện ở đây.");
+            if (missing.Count > 0) empty.Set("Chưa tải được việc cần xử lý", "Bấm thử lại để tải đầy đủ.", "Thử lại", async () => await RefreshAsync());
+            else empty.Set("Không có việc chờ xử lý", "Đơn cần duyệt, bàn giao hoặc xác nhận giao, và các đề nghị kiểm kê, nhập hàng, trả hàng, thu cũ, bảo hành cần bạn duyệt sẽ hiện ở đây.");
             empty.BringToFront();
         }
         ArrangeDecisions();
@@ -398,7 +427,39 @@ internal sealed class OverviewView : WorkspacePage
             if (rows is null) { missing.Add(label); return; }
             foreach (var row in rows.Where(match)) add(row);
         }
-        void Add(string kind, string module, JsonElement row, string code, string content, string detail, string amount, Tone tone, string by) => items.Add(new Decision(kind, module, Ui.Text(row, "id"), code, content, detail, amount, tone, by, Kit.When(row, "created_at")));
+        void Add(string kind, string module, JsonElement row, string code, string content, string detail, string amount, Tone tone, string by, DateTimeOffset? since = null) => items.Add(new Decision(kind, module, Ui.Text(row, "id"), code, content, detail, amount, tone, by, since ?? Kit.When(row, "created_at")));
+    }
+    /// <summary>What an open order waits for from the shop, as the order page names it; null when it waits for nobody here.</summary>
+    private static (string Kind, string Detail, Tone Tone)? OrderStep(JsonElement order, IReadOnlyDictionary<string, OrderFacts>? read)
+    {
+        var awaiting = order.TryGetProperty("awaiting_payment", out var flag) && flag.ValueKind == JsonValueKind.True;
+        var method = Ui.Text(order, "payment_method");
+        switch (Ui.Text(order, "order_status"))
+        {
+            case "pending":
+                if (Kit.When(order, "expires_at") is { } until && until <= DateTimeOffset.UtcNow) return null;
+                if (awaiting) return method == "banking" ? ("Nhận tiền & duyệt", "Chờ chuyển khoản · kiểm tra rồi duyệt", Tone.Warn) : null;
+                return ("Duyệt đơn", method == "cod" ? "Đơn mới · khách trả khi nhận hàng" : "Đơn mới · đã thu đủ tiền", Tone.Accent);
+            case "reconciliation": return ("Đối soát thanh toán", "Tiền về sau khi đơn hết hạn · cần hoàn", Tone.Bad);
+            case "confirmed": return ("Bàn giao vận chuyển", "Đã duyệt · lấy hàng, tạo vận đơn", Tone.Info);
+            case "handed_off" when read is not null && read.TryGetValue(Ui.Text(order, "id"), out var f):
+                return f.Parcel switch
+                {
+                    "handed_off" => ("Giao cho khách", "Đã bàn giao · chờ bắt đầu giao", Tone.Info),
+                    "in_transit" => ("Xác nhận giao hàng", "Đang giao · chờ khách nhận hàng", Tone.Info),
+                    "delivered" when !f.Paid => ("Thu tiền khi giao", $"Khách đã nhận · thu {Ui.Money(f.CashDue.ToString())}", Tone.Warn),
+                    "failed" => ("Giao không thành", "Giao lại hoặc ghi đã thu hồi", Tone.Bad),
+                    "returned" when f.Inspected is null => ("Kiểm kiện thu hồi", "Hàng đã về · mở kiện, ghi tình trạng", Tone.Bad),
+                    "returned" => ("Chốt đơn giao không thành", "Đã kiểm kiện · chốt, quyết định nhập tồn", Tone.Bad),
+                    _ => null,
+                };
+            case "handed_off":
+                // The order could not be read: still list it, by what the journal knows.
+                return Kit.When(order, "delivered_at") is null
+                    ? ("Theo dõi giao hàng", "Đã bàn giao · mở đơn xem bước giao", Tone.Info)
+                    : ("Thu tiền khi giao", "Khách đã nhận · ghi tiền đã thu", Tone.Warn);
+            default: return null;
+        }
     }
     private static bool? Inspection(JsonElement row, out string condition)
     {

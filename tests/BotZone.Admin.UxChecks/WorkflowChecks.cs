@@ -38,12 +38,19 @@ internal sealed partial class Harness
         var decisionRows=Field<DataGridView>(overview,"decisions");
         Check("overview-lists-every-decision-of-these-modules",decisionRows.Rows.Cast<DataGridViewRow>().Count(r=>new[]{"stock_adjustments","purchases","returns","warranty"}.Contains(((string)Property(r.Tag!,"Key")!).Split(':')[0]))==waitingCount,new{waitingCount});
         Check("overview-decision-tile-matches-list",(string?)Property(overview.Controls.Find("openDecisions",true).Single(),"Value")==decisionRows.Rows.Count.ToString());
+        // Open orders are the shop's work as well (D155): every order waiting to be handed over is listed, and only open orders are.
+        var waitingOrders=new List<string>();var openOrders=new HashSet<string>();
+        foreach(var state in new[]{"pending","reconciliation","confirmed","handed_off"})
+            foreach(var x in (await api.GetAsync<JsonElement>($"api/admin/data/orders?q={state}&page=1&pageSize=100")).GetProperty("rows").EnumerateArray().Where(x=>x.GetProperty("order_status").GetString()==state))
+            { openOrders.Add(x.GetProperty("id").GetString()!);if(state=="confirmed")waitingOrders.Add(x.GetProperty("id").GetString()!); }
+        var listedOrders=decisionRows.Rows.Cast<DataGridViewRow>().Select(r=>((string)Property(r.Tag!,"Key")!).Split(':')).Where(k=>k[0]=="orders").Select(k=>k[1]).ToList();
+        Check("overview-lists-orders-waiting-handoff",waitingOrders.All(listedOrders.Contains)&&listedOrders.All(openOrders.Contains),new{waiting=waitingOrders.Count,listed=listedOrders.Count});
         Check("overview-cannot-decide-in-place",!Desc(overview).OfType<CheckBox>().Any());
         if(decisionRows.Rows.Count>0)
         {
             var chosen=(string)Property(decisionRows.Rows[decisionRows.Rows.Count-1].Tag!,"Key")!;decisionRows.CurrentCell=decisionRows.Rows[decisionRows.Rows.Count-1].Cells[0];
             Invoke(decisionRows,"ProcessDialogKey",Keys.Enter);var parts=chosen.Split(':');
-            await Until(()=>Field<string?>(main,"currentKey")==parts[0]&&Property(main,"CurrentPage") is Control p&&(p.GetType().Name=="ModuleView"&&Field<DataGridView>(p,"grid").CurrentRow?.DataBoundItem is DataRowView row&&Convert.ToString(row["id"])==parts[1]||p.GetType().Name=="StockCountsView"&&(string?)Property(p,"SelectedId")==parts[1]||p.GetType().Name=="ReturnsView"&&Property(p,"Shown") is {} shownCase&&(string?)Property(shownCase,"Id")==parts[1]||p.GetType().Name=="RefundsView"&&Property(p,"Shown") is {} refundCase&&((IReadOnlyList<JsonElement>)Property(refundCase,"Refunds")!).Any(r=>r.GetProperty("id").GetString()==parts[1])),"Decision did not open its own record.");
+            await Until(()=>Field<string?>(main,"currentKey")==parts[0]&&Property(main,"CurrentPage") is Control p&&(p.GetType().Name=="ModuleView"&&Field<DataGridView>(p,"grid").CurrentRow?.DataBoundItem is DataRowView row&&Convert.ToString(row["id"])==parts[1]||p.GetType().Name=="StockCountsView"&&(string?)Property(p,"SelectedId")==parts[1]||p.GetType().Name=="ReturnsView"&&Property(p,"Shown") is {} shownCase&&(string?)Property(shownCase,"Id")==parts[1]||p.GetType().Name=="RefundsView"&&Property(p,"Shown") is {} refundCase&&((IReadOnlyList<JsonElement>)Property(refundCase,"Refunds")!).Any(r=>r.GetProperty("id").GetString()==parts[1])||p.GetType().Name=="OrdersView"&&Property(p,"ActiveDetail") is {} orderPage&&Property(orderPage,"Facts") is {} orderFacts&&(string?)Property(orderFacts,"Id")==parts[1]),"Decision did not open its own record.");
             Check("overview-decision-opens-its-record",true,new{module=parts[0]});await Capture(main,"overview-decision-record");
             await Call(main,"NavigateAsync","overview",null);Check("overview-decision-kept-on-return",decisionRows.CurrentRow is {} kept&&(string)Property(kept.Tag!,"Key")! == chosen);
         }

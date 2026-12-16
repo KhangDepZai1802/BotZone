@@ -4,6 +4,11 @@ Mỗi session cập nhật file này trước khi kết thúc. Session sau đọ
 
 ## Trạng thái (cập nhật 16/12/2026)
 
+- **Ngoài đợt, 16/12/2026 (chiều): D155 (Tổng quan liệt kê đơn hàng đang mở).** Khang: sổ đơn còn việc nhưng "Cần quyết định" ở Tổng quan trống.
+  - `OverviewView`: thẻ và ô số đổi tên thành "Việc cần xử lý" (giữ tên control `decisionCard`, `decisionList`, `openDecisions`). Dòng đơn hàng lấy bước tiếp theo theo kiện hàng (`OrderFacts.Parcel`) qua `api/orders/{id}` cho mỗi đơn mở (tối đa 80).
+  - Test: `WorkflowChecks` thêm `overview-lists-orders-waiting-handoff`; dòng đơn mở `OrdersView.ActiveDetail`. Chưa chạy bộ đầy đủ (cần máy rảnh); đã chụp `--snap` `BOTZONE_SNAP="overview"` trên API 5080: 11 việc = 1 chờ bàn giao + 10 đã bàn giao.
+  - Còn mở: admin trong `artifacts/admin` chưa publish bản mới vì Khang đang mở app (PID không do Claude chạy). Migration `20261216031034_PromotionNewCustomersOnly` (từ commit 35da4dc của session khác) **chưa áp vào DB thật**; API đang chạy là bản cũ nên chưa lỗi, nhưng build API mới phải chạy `scripts/migrate-ef.ps1` trước (backup DB trước).
+
 - **Ngoài đợt, 16/12/2026 (đêm): D151–D154 (lịch sử cửa hàng từ 2023, thống kê làm lại).** Khang cần shop trông thật để chấm đồ án ngày 16/12.
   - DB thật `botzone` đã nạp lịch sử 1/1/2023 → 16/12/2026 bằng `scripts/seed-history.py` (~3.780 đơn, ~2.880 khách, 58 trả hàng; mật khẩu khách `BotZoneDemo!2026`, email `…@botzone.local`). Backup trước khi nạp: `backups/botzone-20261216-014546-07857e19`; trước bước đổi số đơn mẫu: `backups/botzone-20261216-pre-finish`. DB thử `botzone_history_trial`, `botzone_history_trial2` giữ lại (không xóa). Đơn thử của Khang ngày 18/11 (`BZ-20261118…`) không đụng tới.
   - Hóa đơn và chứng từ giảm đã phát hành bị trigger khóa (`ISSUED_INVOICE_IMMUTABLE`, `ISSUED_CREDIT_NOTE_IMMUTABLE`): số `G01…G08`, `CN01/CN02`, `BZ-HD-0000000x` (app) và `BZ-HD-yyyy-nnnnn`, `BZ-GG-yyyy-nnnn` (lịch sử) cùng tồn tại; tên nhân viên trên hóa đơn là ảnh chụp lúc lập, nên tên "Nhân viên 01…" giữ nguyên ở mọi nơi. Không tắt trigger.
