@@ -51,6 +51,7 @@ import { Account, Compare, TradeIn, Care, Policy } from "./account-services";
 import { PublicLanding, PreviewLanding } from "./landing-renderer";
 import { productPhoto, productPhotoStyle } from "./product-photo";
 import { categoryLabel, variantLabel } from "./product-labels";
+import { matchesSearch, searchWords } from "./product-search";
 import { ProductSpecifications } from "./product-specifications";
 import { AddToBagButton } from "./shopping-feedback";
 import feedbackStyles from "./shopping-feedback.module.css";
@@ -494,10 +495,11 @@ function Catalogue({ wishlist = false }: { wishlist?: boolean }) {
   const sort = params.get("sort") ?? "featured";
   const stock = params.get("stock") === "available";
   const result = useMemo(() => {
+    const words = searchWords(q);
     let list = s.products.filter((p) =>
       (!wishlist || s.wishlist.includes(p.id)) &&
       (!category || p.category.toLowerCase() === category) &&
-      (!q || `${p.name} ${p.modelCode}`.toLocaleLowerCase().includes(q.trim().toLocaleLowerCase())) &&
+      matchesSearch(p, words, s.categories) &&
       (!stock || p.variants.some((v) => v.active && v.available > 0)),
     );
     if (sort === "price-asc" || sort === "price-desc")
@@ -506,7 +508,7 @@ function Catalogue({ wishlist = false }: { wishlist?: boolean }) {
         return (n < 0n ? -1 : n > 0n ? 1 : 0) * (sort === "price-desc" ? -1 : 1);
       });
     return list;
-  }, [s.products, s.wishlist, wishlist, category, q, stock, sort]);
+  }, [s.products, s.categories, s.wishlist, wishlist, category, q, stock, sort]);
   const pages = Math.max(1, Math.ceil(result.length / pageSize));
   const rawPage = params.get("page");
   const requested = rawPage && /^\d+$/.test(rawPage) ? Number(rawPage) : 1;
@@ -568,7 +570,7 @@ function Catalogue({ wishlist = false }: { wishlist?: boolean }) {
     <div className="filters">
       <div className="search-input">
         <Search aria-hidden />
-        <Input aria-label={s.tr("Tìm sản phẩm", "Search products")} placeholder={s.tr("Tìm sản phẩm bạn yêu…", "Find your next favorite…")} value={q} onChange={(e) => updateFilters({ q: e.target.value }, true)} />
+        <Input aria-label={s.tr("Tìm sản phẩm", "Search products")} placeholder={s.tr("Tìm theo tên, dung lượng, màu… (vd: iphone 256gb)", "Search by name, storage, colour… (e.g. iphone 256gb)")} value={q} onChange={(e) => updateFilters({ q: e.target.value }, true)} />
       </div>
       <div className="filter-selects">
         <Select value={sort} onChange={(e) => updateFilters({ sort: e.target.value === "featured" ? "" : e.target.value })} aria-label={s.tr("Sắp xếp", "Sort")}>
