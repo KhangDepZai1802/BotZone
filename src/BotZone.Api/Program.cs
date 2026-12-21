@@ -62,6 +62,7 @@ app.UseAuthentication();
 app.Use(async(c,next)=>{var sql=c.RequestServices.GetRequiredService<SqlStore>();sql.Token=c.RequestAborted;sql.SessionId=Guid.TryParse(c.User.FindFirst("sid")?.Value,out var sid)?sid:null;if(c.Request.Path.StartsWithSegments("/api")&&c.Request.Method is "POST" or "PUT" or "PATCH" or "DELETE")await c.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(c);await next();});
 AuthEndpoints.Map(app);
 app.MapPost("/api/quote",(JsonElement input,HttpContext c,CommerceService s)=>s.Quote(AuthEndpoints.Actor(c),input));
+app.MapPost("/api/admin/quote",(JsonElement input,HttpContext c,CommerceService s)=>s.QuoteForCustomer(AuthEndpoints.Actor(c),input));
 app.MapPost("/api/commands",(CommandRequest input,HttpContext c,CommandService s)=>s.Execute(AuthEndpoints.Actor(c),input));
 app.MapGet("/api/admin/landing",(HttpContext c,LandingService s)=>s.AdminLanding(AuthEndpoints.Actor(c)));
 app.MapGet("/api/admin/landing/versions/{id:guid}",(Guid id,HttpContext c,LandingService s)=>s.AdminLandingVersion(AuthEndpoints.Actor(c),id));

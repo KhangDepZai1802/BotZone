@@ -17,6 +17,7 @@ import type { LandingDocument, LandingSection, Product } from "@/lib/contracts";
 import { api, useResource, useStore } from "./client";
 import { Busy, Button, Empty, ErrorState, Select } from "./ui";
 import { productPhoto, productPhotoStyle } from "./product-photo";
+import { Price } from "./price";
 const ProductScene = dynamic(() => import("./product-scene"), {
   ssr: false,
   loading: () => null,
@@ -290,7 +291,7 @@ function LandingProductCard({ product: p }: { product: Product }) {
         <h3>
           <Link href={`/${s.locale}/products/${p.slug}`}>{p.name}</Link>
         </h3>
-        <span className="price">{s.money(p.variants[0]?.priceVnd ?? "0")}</span>
+        <span className="price">{p.variants[0] ? <Price variant={p.variants[0]} /> : s.money("0")}</span>
         <div className="product-bottom">
           <Link
             className="button button-secondary button-sm"

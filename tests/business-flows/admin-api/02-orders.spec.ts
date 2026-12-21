@@ -1,9 +1,10 @@
 // 02 Đơn hàng, tầng A — see cases/admin/02-don-hang.md
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '../fixtures/test';
-import { expectRejected, staff } from '../fixtures/api';
-import { newCustomer, placeOrder, variantBySku, availableOf, actorId, adminRows, statusQuery, demoCustomer, collect, orderNo, type Customer } from '../fixtures/data';
-import { expectMatrix, commandProbe, getProbe } from '../fixtures/admin';
+import { expectRejected, staff, type Actor } from '../fixtures/api';
+import { sellable } from '../fixtures/aftersales';
+import { newCustomer, placeOrder, confirmAndHandoff, deliver, ADDRESS, variantBySku, availableOf, actorId, adminRows, statusQuery, demoCustomer, collect, orderNo, type Customer } from '../fixtures/data';
+import { expectMatrix, commandProbe, getProbe, postProbe } from '../fixtures/admin';
 
 // AIRTAG1 for ordinary orders; AP2 is used only by the stock test of this file.
 const SKU = 'AIRTAG1-DEMO';
@@ -213,5 +214,76 @@ test.describe('02 Đơn hàng', () => {
     const expired = await adminRows(d, 'orders', statusQuery('expired'), 5);
     expect(expired.length).toBeGreaterThan(0);
     await expectRejected(d.command('confirm_order', { orderId: expired[0].id }), 409, 'STATE_CONFLICT');
+  });
+
+  // ── Orders an employee places for a customer (D157) ──
+  let phones = 0;
+  const phone = () => '09' + String(Date.now() + ++phones).slice(-8);
+  const forCustomer = async (d: Actor, customerId: string, o: { quantity?: number; method?: string; promotionCode?: string } = {}) => {
+    const items = [{ variantId, quantity: o.quantity ?? 1, care: false }], promotionCode = o.promotionCode ?? '';
+    const q = await d.post('/api/admin/quote', { customerId, items, points: 0, creditVnd: '0', promotionCode });
+    return { quote: q, input: { customerId, items, points: 0, creditVnd: '0', promotionCode, quoteHash: q.quoteHash, address: ADDRESS, method: o.method ?? 'cod', saveAddress: false } };
+  };
+
+  test('[ADM-02-A-017] ma trận quyền đặt đơn giúp: chỉ O và D tính giá, thêm khách, đặt đơn', async ({ as }) => {
+    for (const command of ['place_order_for_customer', 'create_customer']) await expectMatrix(command, as, ['owner', 'order'], commandProbe(command), c.actor);
+    await expectMatrix('POST admin/quote', as, ['owner', 'order'], postProbe('/api/admin/quote', { customerId: c.userId, items: [{ variantId, quantity: 1, care: false }], points: 0, creditVnd: '0', promotionCode: '' }), c.actor);
+  });
+
+  test('[ADM-02-A-018] thêm khách tại quầy: chỉ cần tên và số điện thoại; trùng số (viết kiểu +84) thì báo tên khách cũ; địa chỉ email nội bộ không lộ ra', async ({ as }) => {
+    const d = await as('order'), number = phone();
+    const made = await d.command('create_customer', { name: 'Khách Quầy E2E', phone: number, email: '' });
+    expect(made).toMatchObject({ customerId: expect.any(String), name: 'Khách Quầy E2E', phone: number, email: '' });
+    const [row] = (await adminRows(d, 'customers', number, 10)).filter(r => r.id === made.customerId);
+    expect(row).toMatchObject({ display_name: 'Khách Quầy E2E', phone: number, email: '', order_count: 0 });
+    expect(JSON.stringify([row, await d.get('/api/admin/customers/' + made.customerId)])).not.toContain('khach.botzone.local');
+    d.lang = 'vi'; // the English message is general; the counter reads the Vietnamese one
+    const again = await expectRejected(d.command('create_customer', { name: 'Người Khác', phone: '+84 ' + number.slice(1, 4) + ' ' + number.slice(4), email: '' }), 409, 'CUSTOMER_EXISTS');
+    expect(again.error.message).toContain('Khách Quầy E2E');
+    for (const bad of [{ name: 'A', phone: phone() }, { name: 'Thiếu Số', phone: '12345' }, { name: 'Email Sai', phone: phone(), email: 'khong-phai-email' }]) await expectRejected(d.command('create_customer', { email: '', ...bad }), 400, 'VALIDATION_ERROR');
+    await expectRejected(d.command('create_customer', { name: 'Trùng Email', phone: phone(), email: c.email.toUpperCase() }), 409, 'EMAIL_IN_USE');
+  });
+
+  test('[ADM-02-A-019] D đặt giúp: đơn thuộc khách, ghi ai đặt, giữ hàng 24 giờ, giỏ của khách còn nguyên, khách thấy đơn và thông báo; gửi lại cùng khóa không tạo đơn thứ hai', async ({ as, orders }) => {
+    const d = await as('order');
+    await c.actor.command('save_cart', { items: [{ variantId, quantity: 2, care: false }], promotionCode: '' });
+    const before = await availableOf(variantId);
+    const { quote: q, input } = await forCustomer(d, c.userId, { quantity: 2, method: 'banking' });
+    const key = randomUUID();
+    const placed = await d.command('place_order_for_customer', input, { key }); orders.push(placed.orderId);
+    expect(await d.command('place_order_for_customer', input, { key })).toEqual(placed);
+    const detail = await d.get('/api/orders/' + placed.orderId);
+    expect(detail.order).toMatchObject({ customer_id: c.userId, order_status: 'pending', payment_method: 'banking', total_vnd: q.totalVnd });
+    expect(detail.placedBy).toBeTruthy();
+    const hours = (Date.parse(detail.order.expires_at) - Date.now()) / 3600_000;
+    expect(hours).toBeGreaterThan(23.9); expect(hours).toBeLessThanOrEqual(24.01);
+    expect(await availableOf(variantId)).toBeLessThanOrEqual(before - 2);
+    expect((await c.actor.get('/api/cart')).items).toEqual([expect.objectContaining({ variantId, quantity: 2 })]);
+    expect((await c.actor.get('/api/orders')).orders.map((x: any) => x.id)).toContain(placed.orderId);
+    await c.actor.command('save_cart', { items: [], promotionCode: '' });
+  });
+
+  test('[ADM-02-A-020] đặt giúp cho khách không email rồi chạy hết: duyệt, bàn giao, giao, thu COD; hóa đơn không in địa chỉ nội bộ', async ({ as }) => {
+    const d = await as('order');
+    const made = await d.command('create_customer', { name: 'Khách Không Mail', phone: phone(), email: '' });
+    const { input } = await forCustomer(d, made.customerId);
+    const { orderId } = await d.command('place_order_for_customer', input);
+    const { invoiceId } = await confirmAndHandoff(orderId);
+    await deliver(orderId);
+    expect((await d.get('/api/orders/' + orderId)).order.order_status).toBe('completed');
+    expect(JSON.stringify(await d.get('/api/invoices/' + invoiceId))).not.toContain('khach.botzone.local');
+  });
+
+  test('[ADM-02-A-021] đặt giúp bị từ chối: MoMo/Visa, giá đã đổi, khách không tồn tại, tài khoản nhân viên, địa chỉ thiếu, vượt tồn', async ({ as }) => {
+    const d = await as('order');
+    const { input } = await forCustomer(d, c.userId);
+    const place = (more: Record<string, unknown>) => d.command('place_order_for_customer', { ...input, ...more });
+    for (const method of ['momo', 'visa']) await expectRejected(place({ method }), 400, 'VALIDATION_ERROR');
+    await expectRejected(place({ quoteHash: '0'.repeat(64) }), 409, 'QUOTE_CHANGED');
+    await expectRejected(place({ customerId: randomUUID() }), 404, 'NOT_FOUND');
+    await expectRejected(place({ customerId: await actorId(d) }), 404, 'NOT_FOUND');
+    await expectRejected(place({ address: { ...ADDRESS, ward: '' } }), 400, 'VALIDATION_ERROR');
+    const scarce = await sellable({ label: 'Hiếm 02', quantity: 1 });
+    await expectRejected(d.post('/api/admin/quote', { customerId: c.userId, items: [{ variantId: scarce.variantId, quantity: 2, care: false }], points: 0, creditVnd: '0', promotionCode: '' }), 409, 'STOCK_CONFLICT');
   });
 });

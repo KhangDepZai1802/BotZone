@@ -1022,14 +1022,67 @@ button svg,
   font-size: 12px;
 }
 .quantity button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   height: 34px;
   min-width: 34px;
   border: 0;
   background: none;
 }
-.quantity span {
-  min-width: 25px;
+.quantity input {
+  width: 44px;
+  min-height: 34px;
+  border: 0;
+  border-inline: 1px solid #d4d4d9;
+  background: none;
   text-align: center;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.quantity input:focus-visible {
+  outline: 2px solid var(--burgundy);
+  outline-offset: -2px;
+}
+.quantity-note {
+  color: #8a5a00;
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+.quantity-note:empty {
+  display: none;
+}
+.list-price {
+  color: #636367;
+  font-size: 0.78em;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.cart-price .list-price {
+  display: block;
+  margin-top: 4px;
+}
+.sale-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--burgundy);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+.sale-name {
+  color: var(--burgundy);
+  font-size: 13px;
+  letter-spacing: 0;
+}
+.price .sale-name {
+  display: block;
+  margin-top: 8px;
 }
 .notice {
   display: flex;

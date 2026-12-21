@@ -25,10 +25,15 @@ test.describe('18 Báo cáo hoạt động', () => {
   });
 
   test('[ADM-18-A-002] K xem tồn kho không thấy giá vốn và giá trị tồn; O thấy', async ({ as }) => {
-    const k = await ops(await as('warehouse'), 'inventory');
-    const o = await ops(await as('owner'), 'inventory');
+    const warehouse = await as('warehouse'), owner = await as('owner');
+    let k: any, o: any;
+    // Specs running in parallel receive new stock, so the two reads can fall on either side of one.
+    await expect(async () => {
+      k = await ops(warehouse, 'inventory');
+      o = await ops(owner, 'inventory');
+      expect(k.rows.length).toBe(o.rows.length);
+    }).toPass({ timeout: 20_000 });
     expect(k.rows.length).toBeGreaterThan(0);
-    expect(k.rows.length).toBe(o.rows.length);
     for (const f of ['unit_cost_vnd', 'stock_value_vnd']) {
       expect.soft(k.rows.some((r: any) => f in r), 'K ' + f).toBe(false);
       expect.soft(o.rows.every((r: any) => f in r), 'O ' + f).toBe(true);

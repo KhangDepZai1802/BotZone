@@ -44,8 +44,8 @@ test.describe('X07 Ưu đãi → checkout', () => {
     // Other specs run promotions for every product at the same time, so this one is picked by name rather than trusted
     // to be the best; it covers this product, so it is offered.
     await pickOffer(page, code);
-    await expect(await offerCard(page, code)).toContainText('Covers your whole bag');
-    await expect(amountOf(summary(page), 'Voucher')).toContainText('100,000');
+    await expect(await offerCard(page, code)).toContainText('−100,000');
+    await expect(amountOf(summary(page), 'Promo code')).toContainText('100,000');
     expect(digits(await summary(page).locator('.summary-total').textContent())).toBe(920_000n);
     await expect(page.locator('.cart-line').first()).toContainText('Saves');
     for (const [label, value] of [['Recipient', ADDRESS.recipient], ['Phone number', ADDRESS.phone], ['Province / City', ADDRESS.province], ['Ward', ADDRESS.ward], ['Street address', ADDRESS.addressLine]] as const)
@@ -67,7 +67,7 @@ test.describe('X07 Ưu đãi → checkout', () => {
     await noOffer(page);
     const offer = await offerCard(page, code);
     await expect(offer.locator('input')).toBeDisabled();
-    await expect(offer).toContainText('This offer has run out');
+    await expect(offer).toContainText('This code has run out');
     expect(digits(await summary(page).locator('.summary-total').textContent())).toBe(1_020_000n);
   });
 

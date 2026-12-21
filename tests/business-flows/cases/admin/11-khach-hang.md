@@ -11,3 +11,4 @@
 | ADM-11-A-004 | A | D, worker | Đơn 2.400.000 ₫ hoàn tất, lùi ngày giao quá hạn trả hàng | Worker cộng đúng 24 điểm, một lần; chi tiêu ròng 2.400.000 ₫ | 11 | ✅ |  |
 | ADM-11-A-005 | A | O | Đọc hồ sơ mã không tồn tại và mã nhân viên | 404 | 11 | ✅ |  |
 | ADM-11-U-001 | U | D | Trang Khách hàng: tìm theo email, mở hồ sơ | Danh sách còn đúng khách đó; hồ sơ tải xong; dòng thời gian có mã đơn vừa mua | `--flows-sales` | ✅ |  |
+| ADM-11-U-002 | U | D | Hồ sơ khách: bấm "Đặt hàng cho khách" | Mở phiếu tạo đơn với đúng khách đã chọn | `--flows-stafforder` | ✅ |  |

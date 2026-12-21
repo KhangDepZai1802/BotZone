@@ -9,7 +9,10 @@ export function categoryLabel(product: Product, categories: { code: string; name
   return category ? locale === "vi" ? category.nameVi : category.nameEn : "Apple";
 }
 
+/** What one unit costs now, its product promotion included. */
+export const sellingPrice = (variant: Variant) => variant.salePriceVnd ?? variant.priceVnd;
+
 export function startingPrice(product: Product) {
-  const prices = product.variants.filter(v => v.active).map(v => BigInt(v.priceVnd));
+  const prices = product.variants.filter(v => v.active).map(v => BigInt(sellingPrice(v)));
   return prices.length ? prices.reduce((a, b) => a < b ? a : b).toString() : null;
 }

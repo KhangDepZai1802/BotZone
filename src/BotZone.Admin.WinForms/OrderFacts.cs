@@ -26,6 +26,10 @@ internal sealed class OrderFacts
     internal long Refunded { get; private init; }
     internal long Subtotal { get; private init; }
     internal long Voucher { get; private init; }
+    /// <summary>What each promotion took off, named as the customer sees it; part of <see cref="Voucher"/>.</summary>
+    internal IReadOnlyList<(string Label, long Amount)> Promotions { get; private init; } = [];
+    /// <summary>The employee who placed the order for the customer; empty when the customer ordered.</summary>
+    internal string PlacedBy { get; private init; } = "";
     internal long Points { get; private init; }
     internal long Shipping { get; private init; }
     internal DateTimeOffset? Created { get; private init; }
@@ -123,6 +127,8 @@ internal sealed class OrderFacts
             Refunded = refunded,
             Subtotal = subtotal,
             Voucher = voucher,
+            Promotions = money ? Ui.Rows(data, "promotions").Select(p => (OrderSums.PromotionLabel(p), Amount(p, "amount_vnd"))).Where(p => p.Item2 > 0).ToList() : [],
+            PlacedBy = Ui.Text(data, "placedBy"),
             Points = points,
             Shipping = shipping,
             Created = Kit.When(order, "created_at"),

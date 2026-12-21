@@ -20,7 +20,7 @@ public static class AuditLog
     /// <summary>The lines of business events are grouped by. An action of none of them counts as "other".</summary>
     public static readonly (string Key, string[] Actions)[] Groups =
     [
-        ("orders", ["place_order", "checkout", "confirm_order", "cancel_order", "shipment_event", "handoff", "inspect_failed_shipment", "finalize_failed_delivery", "create_invoice_draft"]),
+        ("orders", ["place_order", "place_order_for_customer", "checkout", "confirm_order", "cancel_order", "shipment_event", "handoff", "inspect_failed_shipment", "finalize_failed_delivery", "create_invoice_draft"]),
         ("payments", ["start_payment", "record_payment", "execute_refund"]),
         ("after_sales", ["request_return", "approve_return_intake", "receive_return", "inspect_return", "approve_return", "resolve_return", "return_rejected_goods",
             "request_warranty", "process_warranty", "request_trade_in", "quote_trade_in", "approve_trade_in_quote", "decide_trade_in", "receive_trade_in", "inspect_trade_in",
@@ -29,7 +29,7 @@ public static class AuditLog
         ("catalog", ["create_product", "update_product_status", "create_variant", "update_variant", "save_category", "set_compatibility", "import_product_specifications", "create_promotion"]),
         ("content", ["save_landing", "publish_landing", "restore_landing", "preview_landing", "revoke_landing_preview", "upload_media", "update_translation"]),
         ("store", ["update_settings", "save_settings", "update_staff"]),
-        ("customer", ["save_cart", "sync_wishlist", "save_address", "save_profile", "read_notification"]),
+        ("customer", ["create_customer", "save_cart", "sync_wishlist", "save_address", "save_profile", "read_notification"]),
     ];
     static readonly string[] Known = Groups.SelectMany(g => g.Actions).ToArray();
     public static string GroupOf(string action) => Groups.FirstOrDefault(g => g.Actions.Contains(action)).Key ?? "other";
@@ -39,7 +39,7 @@ public static class AuditLog
     {
         "content_staff" => ["save_landing", "publish_landing", "restore_landing", "preview_landing", "revoke_landing_preview", "upload_media", "update_translation"],
         "warehouse_staff" => ["receive_goods", "request_stock_adjustment", "handoff", "inspect_return", "receive_return", "receive_trade_in", "inspect_trade_in", "process_warranty"],
-        _ => ["confirm_order", "record_payment", "shipment_event", "cancel_order", "create_invoice_draft", "approve_return_intake", "quote_trade_in"]
+        _ => ["place_order_for_customer", "create_customer", "confirm_order", "record_payment", "shipment_event", "cancel_order", "create_invoice_draft", "approve_return_intake", "quote_trade_in"]
     };
 
     static readonly TimeSpan Vn = TimeSpan.FromHours(7);
@@ -183,7 +183,7 @@ public static class AuditLog
             string action = r.S("action"), entity = r.S("entity_id");
             (string Kind, string? Id, string? Label, string Via, Guid? Ref) s = action switch
             {
-                "place_order" or "checkout" => ("order", Text(x, "orderId"), Text(x, "orderNo"), "", null),
+                "place_order" or "place_order_for_customer" or "checkout" => ("order", Text(x, "orderId"), Text(x, "orderNo"), "", null),
                 "confirm_order" or "cancel_order" or "shipment_event" or "handoff" or "create_invoice_draft" => ("order", Text(b, "id"), Text(b, "order_no"), "", null),
                 "inspect_failed_shipment" => ("order", null, null, "shipment", Id(Text(x, "shipmentId") ?? entity)),
                 "finalize_failed_delivery" => ("refund", Text(x, "creditNoteId"), Text(x, "creditNoteNo"), "", null),
@@ -204,6 +204,7 @@ public static class AuditLog
                 "approve_purchase" or "receive_goods" => ("purchase", Text(x, "purchaseId"), null, "purchase", Id(Text(x, "purchaseId"))),
                 "request_stock_adjustment" or "approve_stock_adjustment" => ("stock_adjustment", Text(x, "adjustmentId"), null, "adjustment", Id(Text(x, "adjustmentId"))),
                 "create_promotion" => ("promotion", Text(x, "promotionId"), null, "promotion", Id(Text(x, "promotionId"))),
+                "create_customer" => ("customer", Text(x, "customerId"), Text(x, "name"), "", null),
                 "update_settings" or "save_settings" => ("setting", Text(b, "key") ?? Text(x, "key"), Text(b, "key") ?? Text(x, "key"), "", null),
                 "update_staff" => ("staff", Text(b, "user_id"), Text(b, "staff_code"), "", null),
                 "create_product" => ("product", Text(x, "id"), null, "product", Id(Text(x, "id"))),

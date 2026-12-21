@@ -2,7 +2,13 @@
 
 Mỗi session cập nhật file này trước khi kết thúc. Session sau đọc file này, rồi đến `PROGRESS.md`, `BUGS.md`, `RUNS.md`, và cuối cùng là kế hoạch tại `C:\Users\khang\.claude\plans\c-ng-t-i-l-n-k-enchanted-starfish-of-4f5516ab-f82a-4105-8d45-bb5e580109c3.md`.
 
-## Trạng thái (cập nhật 16/12/2026)
+## Trạng thái (cập nhật 22/12/2026)
+
+- **Ngoài đợt, 22/12/2026: D156–D158 (sếp của Khang nhận xét, Khang giao tự quyết).**
+  - D156 khuyến mãi ba loại (theo sản phẩm, theo hóa đơn, voucher), trừ theo thứ tự sản phẩm → hóa đơn → voucher. Server `PromotionPricing.cs`, `PromotionCommands.cs`; bảng `promotion_tiers`; trang admin đổi tên "Khuyến mãi". D157 đặt đơn giúp khách: `place_order_for_customer`, `create_customer`, `POST /api/admin/quote`, `orders.placed_by_staff_id`; admin `OrderCreateForm.cs`. D158 gõ số lượng trong giỏ (`quantity-input.tsx`).
+  - Migration `20261221180837_PromotionKindsAndStaffOrders` và `20261216031034_PromotionNewCustomersOnly` **chưa áp vào DB thật `botzone`**: cần Khang đồng ý, backup bằng `scripts/backup-local.ps1 -WritersStopped`, rồi chạy `scripts/migrate-ef.ps1`. API bản mới không chạy được trên DB cũ.
+  - Test: 12 thêm A-016…A-020, 02 thêm A-017…A-021, W06 thêm CART-011/012; sửa chữ cũ trong W06, W08, X07 (lệch từ commit 35da4dc). UxChecks mode mới `--flows-stafforder` (ADM-12-U-002/003, ADM-02-U-007/008, ADM-11-U-002). Chạy 22/12 sau reset: Playwright 328/330 (X07-003 chữ cũ, đã sửa; chạy lại X07 4/4). `--flows-stafforder` 8/8 chạy trước khi reset. Các mode U khác chưa chạy lại trong session này (máy không rảnh).
+  - Khuyến mãi theo hóa đơn áp cho mọi khách: test phải đặt mức rất cao (900 triệu) để không làm lệch các spec chạy song song.
 
 - **Ngoài đợt, 16/12/2026 (chiều): D155 (Tổng quan liệt kê đơn hàng đang mở).** Khang: sổ đơn còn việc nhưng "Cần quyết định" ở Tổng quan trống.
   - `OverviewView`: thẻ và ô số đổi tên thành "Việc cần xử lý" (giữ tên control `decisionCard`, `decisionList`, `openDecisions`). Dòng đơn hàng lấy bước tiếp theo theo kiện hàng (`OrderFacts.Parcel`) qua `api/orders/{id}` cho mỗi đơn mở (tối đa 80).

@@ -124,14 +124,15 @@ export async function cancelIfPending(orderIds: string[]) {
 
 /** Owner creates a promotion valid from one hour ago for `days` days; code is unique per call. */
 export async function newPromotion(o: { discountType?: 'fixed' | 'percentage'; value: string; minPurchaseVnd?: string; maxDiscountVnd?: string | null; name?: string; allProducts?: boolean;
-  maxUses?: number; maxUsesPerCustomer?: number; targets?: { productId?: string; categoryId?: string; variantId?: string; excluded?: boolean }[]; startsInHours?: number; days?: number }) {
+  maxUses?: number; maxUsesPerCustomer?: number; targets?: { productId?: string; categoryId?: string; variantId?: string; excluded?: boolean }[]; startsInHours?: number; days?: number;
+  kind?: 'order' | 'product' | 'voucher'; tiers?: { minPurchaseVnd: string; value: string; maxDiscountVnd?: string | null }[] }) {
   const owner = await staff('owner');
   try {
     const code = 'E2E' + randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase();
     const start = new Date(Date.now() + (o.startsInHours ?? -1) * 3600_000);
     const end = new Date(start.getTime() + (o.days ?? 7) * 86400_000);
     const r = await owner.command('create_promotion', {
-      code, name: o.name ?? '', discountType: o.discountType ?? 'fixed', value: o.value, minPurchaseVnd: o.minPurchaseVnd ?? '0', maxDiscountVnd: o.maxDiscountVnd ?? null,
+      code, kind: o.kind ?? 'voucher', name: o.name ?? '', tiers: (o.tiers ?? []).map(t => ({ maxDiscountVnd: null, ...t })), discountType: o.discountType ?? 'fixed', value: o.value, minPurchaseVnd: o.minPurchaseVnd ?? '0', maxDiscountVnd: o.maxDiscountVnd ?? null,
       startsAt: start.toISOString(), endsAt: end.toISOString(), allProducts: o.allProducts ?? !o.targets?.some(t => !t.excluded), targets: o.targets ?? [],
       maxUses: o.maxUses ?? 0, maxUsesPerCustomer: o.maxUsesPerCustomer ?? 0, active: true,
     });

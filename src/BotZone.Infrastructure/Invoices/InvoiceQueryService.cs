@@ -120,7 +120,7 @@ public sealed class InvoiceQueryService(BotZoneDbContext db,IConfiguration confi
             FROM order_item_unit_amounts u JOIN order_items oi ON oi.id=u.order_item_id WHERE oi.order_id={order} ORDER BY oi.line_no,u.unit_ordinal
             """,orderParams,cancellationToken);
         var attempts=await JsonRows($"SELECT jsonb_build_object('id',id,'method',method,'status',status,'requested_amount_vnd',requested_amount_vnd::text,'created_at',created_at)::text AS \"Json\" FROM payment_attempts WHERE order_id={order} ORDER BY created_at,id",orderParams,cancellationToken);
-        var promotions=await JsonRows($"SELECT jsonb_build_object('code_normalized',p.code_normalized,'version_no',v.version_no,'status',r.status,'amount_vnd',r.amount_vnd::text)::text AS \"Json\" FROM promotion_redemptions r JOIN promotion_versions v ON v.id=r.promotion_version_id JOIN promotions p ON p.id=r.promotion_id WHERE r.order_id={order}",orderParams,cancellationToken);
+        var promotions=await JsonRows($"SELECT jsonb_build_object('code_normalized',p.code_normalized,'kind',p.kind,'name',p.name,'version_no',v.version_no,'status',r.status,'amount_vnd',r.amount_vnd::text)::text AS \"Json\" FROM promotion_redemptions r JOIN promotion_versions v ON v.id=r.promotion_version_id JOIN promotions p ON p.id=r.promotion_id WHERE r.order_id={order}",orderParams,cancellationToken);
         return new(header,await ReadItems([id],cancellationToken),receipts,credits,refunds,units,attempts,promotions,await ReadAt(cancellationToken));
     }
 

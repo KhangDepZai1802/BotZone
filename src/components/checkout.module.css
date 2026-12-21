@@ -37,6 +37,9 @@
 .notApplied { display: inline-flex; margin-top: 8px; padding: 4px 10px; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: 12.5px; }
 .swap { color: var(--muted-foreground); font-size: 13px; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: #fdf6e7; }
 
+.hint { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 18px; padding: 12px 14px; border-radius: 14px; background: #fff; border: 1px dashed var(--burgundy); font-size: 13.5px; line-height: 1.55; color: var(--foreground); }
+.hint svg { flex: 0 0 auto; margin-top: 1px; color: var(--burgundy); }
+
 /* Points and store credit ------------------------------------------------- */
 .benefits { display: grid; gap: 10px; }
 .benefit { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px; cursor: pointer; }

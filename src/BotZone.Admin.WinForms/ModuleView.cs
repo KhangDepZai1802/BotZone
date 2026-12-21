@@ -163,7 +163,7 @@ internal sealed class ModuleView : PageView
         if(opening)return;opening=true;using var busy=Ui.Busy(sourceButton,"Đang tải lên…");
         try { Status.Text = "Đang tải và kiểm tra nội dung tệp…"; await Api.UploadAsync(file.FileName, "public", metadata.SourceUrl, metadata.LicenseNote);if(!IsDisposed) await RefreshAsync(); } catch (Exception ex) {if(!IsDisposed){Status.Text=Ui.Error(ex);Status.ForeColor=Ui.Danger;} }finally{opening=false;}
     }
-    internal static string Title(string module)=>module switch{"categories"=>"Nhóm sản phẩm","catalogue"=>"Sản phẩm & phiên bản","inventory"=>"Tồn kho","suppliers"=>"Nhà cung cấp","purchases"=>"Nhập hàng","stock_adjustments"=>"Kiểm kê & điều chỉnh","payments"=>"Thanh toán & đối soát","returns"=>"Trả hàng","refunds"=>"Hoàn tiền","trade_ins"=>"Thu cũ & số dư","warranty"=>"BotZone Care","customers"=>"Khách hàng","promotions"=>"Ưu đãi","media"=>"Ảnh & tài nguyên","staff"=>"Nhân viên & quyền","settings"=>"Cài đặt cửa hàng","audit"=>"Nhật ký hoạt động",_=>module};
+    internal static string Title(string module)=>module switch{"categories"=>"Nhóm sản phẩm","catalogue"=>"Sản phẩm & phiên bản","inventory"=>"Tồn kho","suppliers"=>"Nhà cung cấp","purchases"=>"Nhập hàng","stock_adjustments"=>"Kiểm kê & điều chỉnh","payments"=>"Thanh toán & đối soát","returns"=>"Trả hàng","refunds"=>"Hoàn tiền","trade_ins"=>"Thu cũ & số dư","warranty"=>"BotZone Care","customers"=>"Khách hàng","promotions"=>"Khuyến mãi","media"=>"Ảnh & tài nguyên","staff"=>"Nhân viên & quyền","settings"=>"Cài đặt cửa hàng","audit"=>"Nhật ký hoạt động",_=>module};
     internal static string ValueLabel(string key,string value)
     {
         var translated=AdminVocabulary.Value(key,value);if(translated!=value)return translated;

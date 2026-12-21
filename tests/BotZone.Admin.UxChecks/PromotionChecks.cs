@@ -110,7 +110,7 @@ internal sealed partial class Harness
             var list = (Control)Property(page, "List")!; var items = ((IEnumerable)Property(list, "Items")!).Cast<object>().ToList();
             var ends = items.Select(p => (DateTimeOffset)Property(Version(p), "Ends")!).ToList();
             Check("promotions-usable-tab-soonest-end-first-" + size, items.Count > 0 && items.All(p => StateName(p) == "Usable") && ends.Zip(ends.Skip(1)).All(x => x.First <= x.Second), items.Select(p => Property(p, "Code")));
-            var heading = Desc(page).OfType<Label>().First(l => l.Text == "Ưu đãi");
+            var heading = Desc(page).OfType<Label>().First(l => l.Text == "Khuyến mãi");
             Check("promotions-tabs-clear-of-title-" + size, tabs.Visible && (In(page, tabs).Left >= In(page, heading).Left + heading.PreferredWidth - 2 || In(page, tabs).Top >= In(page, heading).Bottom) && In(page, tabs).Right <= page.ClientSize.Width,
                 new { tabs = In(page, tabs), heading = In(page, heading), below = Property(page, "TabsBelow") });
             await Capture(main, "promotions-" + size);

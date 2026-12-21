@@ -148,6 +148,8 @@ public sealed class InvoiceExportService(InvoiceQueryService queries,IConfigurat
     private static string Money(string value,bool en)=>BigInteger.Parse(string.IsNullOrEmpty(value)?"0":value,CultureInfo.InvariantCulture).ToString("N0",en?En:Vi)+" ₫";
     private static string Date(DateTimeOffset? value,bool en)=>value is null ? "—" : value.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm",en?En:Vi);
     private static string Day(DateTimeOffset? value,bool en)=>value is null ? "—" : value.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy",en?En:Vi);
+    // An automatic promotion has a code only the shop uses, so the customer's invoice shows its name (D156).
+    private static string PromotionName(JsonElement p)=>Cell(p,"kind") is "order" or "product"&&Cell(p,"name") is {Length:>0} name?name:Cell(p,"code_normalized");
     private static string Cell(JsonElement element,string property)=>element.ValueKind==JsonValueKind.Object && element.TryGetProperty(property,out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? value.ValueKind==JsonValueKind.String ? value.GetString()! : value.GetRawText() : "";
     private static DateTimeOffset? JsonTime(JsonElement value,string property)=>DateTimeOffset.TryParse(Cell(value,property),CultureInfo.InvariantCulture,DateTimeStyles.None,out var date)?date:null;
     private static string Sum(string first,string second)=>InvoiceQueryService.SumMoney([first,second]);
@@ -277,7 +279,7 @@ public sealed class InvoiceExportService(InvoiceQueryService queries,IConfigurat
             };
             if(email.Length>0)facts.Insert(3,("Email",email));
             facts.Add((en?"Staff":"Nhân viên phụ trách",invoice.StaffName));facts.Add((en?"Payment":"Thanh toán",Payment(invoice.PaymentStatus,en)));
-            if(detail.Promotions.Count>0)facts.Add((en?"Promo code":"Mã khuyến mãi",string.Join("; ",detail.Promotions.Select(p=>$"{Cell(p,"code_normalized")} (−{Money(Cell(p,"amount_vnd"),en)})"))));
+            if(detail.Promotions.Count>0)facts.Add((en?"Promotions":"Khuyến mãi",string.Join("; ",detail.Promotions.Select(p=>$"{PromotionName(p)} (−{Money(Cell(p,"amount_vnd"),en)})"))));
             var row=Masthead(sheet,6,DocumentTitle(data,en),invoice.InvoiceNo??(en?"DRAFT":"BẢN NHÁP"),facts,en);
             row=Header(sheet,row,en?["Product / service","Qty","Variant / serial","Unit price","Discount","Amount"]:["Sản phẩm / dịch vụ","SL","Phiên bản / serial","Đơn giá","Giảm giá","Thành tiền"]);
             foreach(var item in detail.Items)
@@ -335,8 +337,8 @@ public sealed class InvoiceExportService(InvoiceQueryService queries,IConfigurat
         // Every line of every invoice in one plain table, ready to filter or pivot.
         var items=NewSheet(workbook,en?"Items":"Chi tiết hàng",[20,6,16,22,36,30,6,16,15,15,16,24]);
         var at=Header(items,1,en
-            ?["Invoice","No.","Type","SKU","Product / service","Variant","Qty","Unit price","Voucher","Points","Amount","Serial / IMEI"]
-            :["Mã hóa đơn","STT","Loại","SKU","Sản phẩm / dịch vụ","Phiên bản","SL","Đơn giá","Giảm voucher","Giảm điểm","Thành tiền","Serial / IMEI"]);
+            ?["Invoice","No.","Type","SKU","Product / service","Variant","Qty","Unit price","Promotions","Points","Amount","Serial / IMEI"]
+            :["Mã hóa đơn","STT","Loại","SKU","Sản phẩm / dịch vụ","Phiên bản","SL","Đơn giá","Khuyến mãi","Giảm điểm","Thành tiền","Serial / IMEI"]);
         var order=data.Invoices.Select((invoice,index)=>(invoice.Id,index)).ToDictionary(x=>x.Id,x=>x.index);
         foreach(var item in data.Items.OrderBy(i=>order.GetValueOrDefault(i.InvoiceId,int.MaxValue)).ThenBy(i=>i.LineNo))Values(items,at++,[numbers.GetValueOrDefault(item.InvoiceId,""),item.LineNo,LineType(item.LineType,en),ShownSku(item),item.Name,VariantText(item.Variant,en),item.Quantity,new Vnd(item.UnitPriceVnd),new Vnd(item.VoucherDiscountVnd),new Vnd(item.PointsDiscountVnd),new Vnd(item.NetAmountVnd),string.Join("\n",item.Serials)]);
         if(data.Items.Count>0)items.Range(1,1,at-1,12).SetAutoFilter();
@@ -437,7 +439,7 @@ public sealed class InvoiceExportService(InvoiceQueryService queries,IConfigurat
             var parties=info.AddRow();parties.Shading.Color=PdfBand;parties.TopPadding=Unit.FromPoint(8);parties.BottomPadding=Unit.FromPoint(8);
             Lines(parties.Cells[0],en?"CUSTOMER":"KHÁCH HÀNG",[invoice.CustomerName,email,$"{(en?"Recipient":"Người nhận")}: {Cell(address,"recipient")} · {Cell(address,"phone")}",Address(address,en)]);
             Lines(parties.Cells[1],en?"ORDER":"ĐƠN HÀNG",[invoice.OrderNo,$"{(en?"Staff":"Nhân viên")}: {invoice.StaffName}",$"{(en?"Payment":"Thanh toán")}: {Payment(invoice.PaymentStatus,en)}",
-                detail.Promotions.Count==0?"":$"{(en?"Promo code":"Mã khuyến mãi")}: {string.Join(", ",detail.Promotions.Select(p=>Cell(p,"code_normalized")))}"]);
+                detail.Promotions.Count==0?"":$"{(en?"Promotions":"Khuyến mãi")}: {string.Join(", ",detail.Promotions.Select(PromotionName))}"]);
             section.AddParagraph().Format.SpaceAfter=Unit.FromPoint(4);
             var n=0;
             Grid(section,null,en?["#","Product / service","Qty","Unit price","Discount","Amount"]:["STT","Sản phẩm / dịch vụ","SL","Đơn giá","Giảm giá","Thành tiền"],[.06,.42,.07,.15,.14,.16],[false,false,true,true,true,true],

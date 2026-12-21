@@ -37,6 +37,7 @@ internal sealed class OrderHeadline : Control
         Kit.Pill(g, this, facts.StateText, facts.StateTone, codeWidth + this.S(12), this.S(24));
         var meta = new List<string> { "Đặt lúc " + Kit.Moment(facts.Created) };
         if (facts.Money) meta.Add(Method(facts.Method));
+        if (facts.PlacedBy.Length > 0) meta.Add(facts.PlacedBy + " đặt giúp khách");
         if (staff.Length > 0) meta.Add("Phụ trách: " + staff);
         Kit.Draw(g, string.Join("   ·   ", meta), Kit.Body, new Rectangle(0, this.S(46), Math.Max(this.S(60), right), this.S(26)), Ui.Muted);
     }
@@ -98,7 +99,8 @@ internal sealed class GoodsList : Control
     {
         if (facts is not { Money: true } f) return [];
         var sums = new List<(string, long, bool)> { ("Tạm tính", f.Subtotal, false) };
-        if (f.Voucher > 0) sums.Add(("Giảm bằng mã ưu đãi", -f.Voucher, false));
+        foreach (var (label, amount) in f.Promotions) sums.Add((label, -amount, false));
+        if (f.Voucher - f.Promotions.Sum(x => x.Amount) is > 0 and var other) sums.Add(("Khuyến mãi", -other, false));
         if (f.Points > 0) sums.Add(("Giảm bằng điểm", -f.Points, false));
         sums.Add(("Phí giao hàng", f.Shipping, false));
         sums.Add(("Tổng đơn", f.Total, true));
@@ -132,14 +134,16 @@ internal sealed class GoodsList : Control
         }
         if (!money) return;
         y += this.S(14);
-        var block = Math.Min(right, this.S(360)); var left = right - block;
+        var block = Math.Min(right, this.S(500)); var left = right - block;
         foreach (var (label, value, strong) in Sums())
         {
             var h = this.S(strong ? 34 : 26);
             if (strong) { g.DrawLine(rule, left, y + this.S(2), right, y + this.S(2)); y += this.S(4); h -= this.S(4); }
             var text = (value < 0 ? "− " : "") + Ui.Money(Math.Abs(value).ToString());
-            Kit.Draw(g, label, strong ? Kit.Strong : Kit.Body, new Rectangle(left, y, block / 2, h), strong ? Ui.Ink : Ui.Muted);
-            Kit.Draw(g, text, strong ? Kit.Section : Kit.Body, new Rectangle(left + block / 2, y, block - block / 2, h), value < 0 ? Ui.Success : Ui.Ink, TextFormatFlags.Right);
+            // The amount takes what it needs; the rest goes to the label, which may carry a promotion's name.
+            var font = strong ? Kit.Section : Kit.Body; var figure = TextRenderer.MeasureText(g, text, font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + this.S(4);
+            Kit.Draw(g, label, strong ? Kit.Strong : Kit.Body, new Rectangle(left, y, block - figure - this.S(12), h), strong ? Ui.Ink : Ui.Muted);
+            Kit.Draw(g, text, font, new Rectangle(right - figure, y, figure, h), value < 0 ? Ui.Success : Ui.Ink, TextFormatFlags.Right);
             y += h;
         }
     }

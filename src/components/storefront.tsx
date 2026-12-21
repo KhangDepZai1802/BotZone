@@ -50,7 +50,8 @@ import { Cart, AuthPage, Orders, OrderDetail, InvoiceDetail } from "./commerce";
 import { Account, Compare, TradeIn, Care, Policy } from "./account-services";
 import { PublicLanding, PreviewLanding } from "./landing-renderer";
 import { productPhoto, productPhotoStyle } from "./product-photo";
-import { categoryLabel, variantLabel } from "./product-labels";
+import { categoryLabel, sellingPrice, variantLabel } from "./product-labels";
+import { Price } from "./price";
 import { matchesSearch, searchWords } from "./product-search";
 import { ProductSpecifications } from "./product-specifications";
 import { AddToBagButton } from "./shopping-feedback";
@@ -439,7 +440,7 @@ function ProductCard({ product: p }: { product: Product }) {
         </h3>
         <span className="price">
           {variant
-            ? s.money(variant.priceVnd)
+            ? <Price variant={variant} />
             : s.tr("Chưa có giá", "Price unavailable")}
         </span>
         <p className="variant-note">
@@ -504,7 +505,7 @@ function Catalogue({ wishlist = false }: { wishlist?: boolean }) {
     );
     if (sort === "price-asc" || sort === "price-desc")
       list = [...list].sort((a, b) => {
-        const n = BigInt(a.variants[0]?.priceVnd ?? "0") - BigInt(b.variants[0]?.priceVnd ?? "0");
+        const n = BigInt(a.variants[0] ? sellingPrice(a.variants[0]) : "0") - BigInt(b.variants[0] ? sellingPrice(b.variants[0]) : "0");
         return (n < 0n ? -1 : n > 0n ? 1 : 0) * (sort === "price-desc" ? -1 : 1);
       });
     return list;
@@ -650,7 +651,7 @@ function ProductDetail({ slug }: { slug: string }) {
         <div className="detail-copy">
           <span className="eyebrow">APPLE · {categoryLabel(p, s.categories, s.locale).toLocaleUpperCase()}</span>
           <h1>{p.name}</h1>
-          <div className="price">{v ? s.money(v.priceVnd) : "—"}</div>
+          <div className="price">{v ? <Price variant={v} showName /> : "—"}</div>
           {s.currency === "USD" && (
             <small className="muted">
               {s.tr(
@@ -677,7 +678,7 @@ function ProductDetail({ slug }: { slug: string }) {
               >
                 {variantLabel(option)}
                 <small>
-                  {s.money(option.priceVnd)} ·{" "}
+                  {s.money(sellingPrice(option))} ·{" "}
                   {option.available > 0
                     ? s.tr("Còn hàng", "Available")
                     : s.tr("Hết hàng", "Out of stock")}

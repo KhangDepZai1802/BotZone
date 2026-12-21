@@ -12,7 +12,7 @@
 .shoppingPage :global(.cart-line p), .shoppingPage :global(.cart-price) { font-size: 14px; }
 .shoppingPage :global(.cart-image) { width: 88px; height: 100px; background: #f6f6f8; }
 .shoppingPage :global(.quantity button) { min-width: 44px; min-height: 44px; }
-.shoppingPage :global(.quantity span) { font-size: 15px; min-width: 32px; }
+.shoppingPage :global(.quantity input) { font-size: 15px; width: 52px; min-height: 44px; }
 .careChoice { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 13px; color: #44444a; cursor: pointer; }
 .careChoice input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: #171719; }
 .stockError { color: var(--danger, #a42c35); margin-top: 8px; }

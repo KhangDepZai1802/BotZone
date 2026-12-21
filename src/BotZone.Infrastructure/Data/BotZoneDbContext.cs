@@ -110,6 +110,8 @@ public partial class BotZoneDbContext : Microsoft.AspNetCore.Identity.EntityFram
 
     public virtual DbSet<PromotionTarget> PromotionTargets { get; set; }
 
+    public virtual DbSet<PromotionTier> PromotionTiers { get; set; }
+
     public virtual DbSet<PromotionVersion> PromotionVersions { get; set; }
 
     public virtual DbSet<PurchaseOrder> PurchaseOrders { get; set; }
@@ -1216,12 +1218,17 @@ public partial class BotZoneDbContext : Microsoft.AspNetCore.Identity.EntityFram
                 .HasColumnType("jsonb")
                 .HasColumnName("policy_snapshot");
             entity.Property(e => e.ResponsibleStaffId).HasColumnName("responsible_staff_id");
+            entity.Property(e => e.PlacedByStaffId).HasColumnName("placed_by_staff_id");
             entity.Property(e => e.TotalVnd).HasColumnName("total_vnd");
 
             entity.HasOne(d => d.Customer).WithMany(p => p.Orders)
                 .HasForeignKey(d => d.CustomerId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("orders_customer_id_fkey");
+
+            entity.HasOne(d => d.PlacedByStaff).WithMany()
+                .HasForeignKey(d => d.PlacedByStaffId)
+                .HasConstraintName("orders_placed_by_staff_id_fkey");
 
             entity.HasOne(d => d.ResponsibleStaff).WithMany(p => p.Orders)
                 .HasForeignKey(d => d.ResponsibleStaffId)
@@ -1667,7 +1674,11 @@ public partial class BotZoneDbContext : Microsoft.AspNetCore.Identity.EntityFram
         {
             entity.HasKey(e => e.Id).HasName("promotions_pkey");
 
-            entity.ToTable("promotions", t => t.HasCheckConstraint("promotions_name_check", "char_length(name) <= 120"));
+            entity.ToTable("promotions", t =>
+            {
+                t.HasCheckConstraint("promotions_name_check", "char_length(name) <= 120");
+                t.HasCheckConstraint("promotions_kind_check", "kind IN ('voucher','order','product')");
+            });
 
             entity.HasIndex(e => e.CodeNormalized, "promotions_code_normalized_key").IsUnique();
 
@@ -1686,6 +1697,9 @@ public partial class BotZoneDbContext : Microsoft.AspNetCore.Identity.EntityFram
             entity.Property(e => e.NewCustomersOnly)
                 .HasDefaultValue(false)
                 .HasColumnName("new_customers_only");
+            entity.Property(e => e.Kind)
+                .HasDefaultValue("voucher")
+                .HasColumnName("kind");
         });
 
         modelBuilder.Entity<PromotionRedemption>(entity =>
@@ -1768,6 +1782,28 @@ public partial class BotZoneDbContext : Microsoft.AspNetCore.Identity.EntityFram
             entity.HasOne(d => d.Variant).WithMany(p => p.PromotionTargets)
                 .HasForeignKey(d => d.VariantId)
                 .HasConstraintName("promotion_targets_variant_id_fkey");
+        });
+
+        modelBuilder.Entity<PromotionTier>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("promotion_tiers_pkey");
+
+            entity.ToTable("promotion_tiers", t => t.HasCheckConstraint("promotion_tiers_amounts_check", "min_purchase_vnd > 0 AND value > 0 AND (max_discount_vnd IS NULL OR max_discount_vnd > 0)"));
+
+            entity.HasIndex(e => new { e.PromotionVersionId, e.MinPurchaseVnd }, "promotion_tiers_version_min_key").IsUnique();
+
+            entity.Property(e => e.Id)
+                .HasDefaultValueSql("gen_random_uuid()")
+                .HasColumnName("id");
+            entity.Property(e => e.PromotionVersionId).HasColumnName("promotion_version_id");
+            entity.Property(e => e.MinPurchaseVnd).HasColumnName("min_purchase_vnd");
+            entity.Property(e => e.Value).HasColumnName("value");
+            entity.Property(e => e.MaxDiscountVnd).HasColumnName("max_discount_vnd");
+
+            entity.HasOne(d => d.PromotionVersion).WithMany(p => p.PromotionTiers)
+                .HasForeignKey(d => d.PromotionVersionId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("promotion_tiers_promotion_version_id_fkey");
         });
 
         modelBuilder.Entity<PromotionVersion>(entity =>

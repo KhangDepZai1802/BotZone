@@ -1633,6 +1633,10 @@ namespace BotZone.Infrastructure.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("payment_method");
 
+                    b.Property<string>("PlacedByStaffId")
+                        .HasColumnType("text")
+                        .HasColumnName("placed_by_staff_id");
+
                     b.Property<string>("PolicySnapshot")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1650,6 +1654,8 @@ namespace BotZone.Infrastructure.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("orders_pkey");
+
+                    b.HasIndex("PlacedByStaffId");
 
                     b.HasIndex("ResponsibleStaffId");
 
@@ -2347,6 +2353,13 @@ namespace BotZone.Infrastructure.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("code_normalized");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("voucher")
+                        .HasColumnName("kind");
+
                     b.Property<int?>("MaxUses")
                         .HasColumnType("integer")
                         .HasColumnName("max_uses");
@@ -2376,6 +2389,8 @@ namespace BotZone.Infrastructure.Data.Migrations
 
                     b.ToTable("promotions", null, t =>
                         {
+                            t.HasCheckConstraint("promotions_kind_check", "kind IN ('voucher','order','product')");
+
                             t.HasCheckConstraint("promotions_name_check", "char_length(name) <= 120");
                         });
                 });
@@ -2485,6 +2500,42 @@ namespace BotZone.Infrastructure.Data.Migrations
                     b.HasIndex("VariantId");
 
                     b.ToTable("promotion_targets", (string)null);
+                });
+
+            modelBuilder.Entity("BotZone.Infrastructure.Data.Entities.PromotionTier", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<long?>("MaxDiscountVnd")
+                        .HasColumnType("bigint")
+                        .HasColumnName("max_discount_vnd");
+
+                    b.Property<long>("MinPurchaseVnd")
+                        .HasColumnType("bigint")
+                        .HasColumnName("min_purchase_vnd");
+
+                    b.Property<Guid>("PromotionVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("promotion_version_id");
+
+                    b.Property<long>("Value")
+                        .HasColumnType("bigint")
+                        .HasColumnName("value");
+
+                    b.HasKey("Id")
+                        .HasName("promotion_tiers_pkey");
+
+                    b.HasIndex(new[] { "PromotionVersionId", "MinPurchaseVnd" }, "promotion_tiers_version_min_key")
+                        .IsUnique();
+
+                    b.ToTable("promotion_tiers", null, t =>
+                        {
+                            t.HasCheckConstraint("promotion_tiers_amounts_check", "min_purchase_vnd > 0 AND value > 0 AND (max_discount_vnd IS NULL OR max_discount_vnd > 0)");
+                        });
                 });
 
             modelBuilder.Entity("BotZone.Infrastructure.Data.Entities.PromotionVersion", b =>
@@ -5072,12 +5123,19 @@ namespace BotZone.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("orders_customer_id_fkey");
 
+                    b.HasOne("BotZone.Infrastructure.Data.Entities.StaffProfile", "PlacedByStaff")
+                        .WithMany()
+                        .HasForeignKey("PlacedByStaffId")
+                        .HasConstraintName("orders_placed_by_staff_id_fkey");
+
                     b.HasOne("BotZone.Infrastructure.Data.Entities.StaffProfile", "ResponsibleStaff")
                         .WithMany("Orders")
                         .HasForeignKey("ResponsibleStaffId")
                         .HasConstraintName("orders_responsible_staff_id_fkey");
 
                     b.Navigation("Customer");
+
+                    b.Navigation("PlacedByStaff");
 
                     b.Navigation("ResponsibleStaff");
                 });
@@ -5358,6 +5416,17 @@ namespace BotZone.Infrastructure.Data.Migrations
                     b.Navigation("PromotionVersion");
 
                     b.Navigation("Variant");
+                });
+
+            modelBuilder.Entity("BotZone.Infrastructure.Data.Entities.PromotionTier", b =>
+                {
+                    b.HasOne("BotZone.Infrastructure.Data.Entities.PromotionVersion", "PromotionVersion")
+                        .WithMany("PromotionTiers")
+                        .HasForeignKey("PromotionVersionId")
+                        .IsRequired()
+                        .HasConstraintName("promotion_tiers_promotion_version_id_fkey");
+
+                    b.Navigation("PromotionVersion");
                 });
 
             modelBuilder.Entity("BotZone.Infrastructure.Data.Entities.PromotionVersion", b =>
@@ -6403,6 +6472,8 @@ namespace BotZone.Infrastructure.Data.Migrations
                     b.Navigation("PromotionRedemptions");
 
                     b.Navigation("PromotionTargets");
+
+                    b.Navigation("PromotionTiers");
                 });
 
             modelBuilder.Entity("BotZone.Infrastructure.Data.Entities.PurchaseOrder", b =>

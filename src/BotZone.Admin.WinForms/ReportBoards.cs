@@ -412,28 +412,32 @@ internal sealed class Podium : Control
 
 internal sealed record PromotionLine(string Id, string Code, int Consumed, int Reserved, int Released, decimal Discount)
 {
+    internal string Kind { get; init; } = PromotionKinds.Voucher;
+    internal string Name { get; init; } = "";
+    /// <summary>A voucher is known by its code; an automatic promotion by its name, since nobody types its code.</summary>
+    internal string Title => PromotionKinds.Automatic(Kind) && Name.Length > 0 ? Name : Code;
     internal int Total => Consumed + Reserved + Released;
 }
 
 /// <summary>One card per code: how many uses stuck, how many are held by open orders and how many came back, and the discount it gave.</summary>
 internal sealed class PromotionBoard : ReportBoard
 {
-    private readonly Card card = new() { Name = "promotionCard", Title = "Mã ưu đãi", BodyInset = 12 };
-    private readonly PaintedList codes = new("promotionCodes", "Mã ưu đãi") { ItemHeight = 128, CardWidth = 272, Spacing = 12 };
+    private readonly Card card = new() { Name = "promotionCard", Title = "Khuyến mãi", BodyInset = 12 };
+    private readonly PaintedList codes = new("promotionCodes", "Khuyến mãi") { ItemHeight = 128, CardWidth = 272, Spacing = 12 };
     private List<PromotionLine> lines = [];
     internal IReadOnlyList<PromotionLine> Lines => lines;
     internal PromotionBoard() : base("promotionBoard")
     {
         card.SetBody(codes); Controls.Add(card);
         codes.Key = i => lines[i].Id; codes.Painter = PaintCode;
-        codes.Spoken = i => { var x = lines[i]; return $"{x.Code}: {x.Consumed} lượt dùng, giảm {Money(x.Discount)}, đang giữ {x.Reserved}, đã trả lại {x.Released}"; };
+        codes.Spoken = i => { var x = lines[i]; return $"{x.Title}, {PromotionKinds.Name(x.Kind)}: {x.Consumed} lượt dùng, giảm {Money(x.Discount)}, đang giữ {x.Reserved}, đã trả lại {x.Released}"; };
     }
     internal override void Show(ReportData data)
     {
-        lines = data.Rows.Select(x => new PromotionLine(Ui.Text(x, "id"), Ui.Text(x, "code_normalized"), Kit.Int(x, "consumed"), Kit.Int(x, "reserved"), Kit.Int(x, "released"), Number(x, "consumed_discount_vnd")))
+        lines = data.Rows.Select(x => new PromotionLine(Ui.Text(x, "id"), Ui.Text(x, "code_normalized"), Kit.Int(x, "consumed"), Kit.Int(x, "reserved"), Kit.Int(x, "released"), Number(x, "consumed_discount_vnd")) { Kind = Ui.Text(x, "kind") is { Length: > 0 } kind ? kind : PromotionKinds.Voucher, Name = Ui.Text(x, "name") })
             .OrderByDescending(x => x.Consumed).ThenByDescending(x => x.Discount).ThenByDescending(x => x.Total).ThenBy(x => x.Code, StringComparer.Ordinal).ToList();
         card.Note = $"{Kit.N(lines.Sum(x => x.Consumed))} lượt dùng · giảm {Money(lines.Sum(x => x.Discount))} · {Kit.N(lines.Sum(x => x.Reserved))} đang giữ · {Kit.N(lines.Sum(x => x.Released))} đã trả lại";
-        codes.Set(lines.Count, "Không có mã ưu đãi nào trong kỳ."); Arrange();
+        codes.Set(lines.Count, "Không có khuyến mãi nào trong kỳ."); Arrange();
     }
     private void PaintCode(Graphics g, Rectangle box, int i, bool selected, bool hover)
     {
@@ -447,9 +451,9 @@ internal sealed class PromotionBoard : ReportBoard
         { if (x.Total == 0 || value == 0) continue; var sweep = 360f * value / x.Total; using var pen = new Pen(color, thick); g.DrawArc(pen, arc, start, Math.Max(2, sweep - (sweep < 360 ? 3 : 0))); start += sweep; }
         Kit.Draw(g, x.Total == 0 ? "—" : $"{x.Consumed * 100 / x.Total}%", Kit.SmallStrong, circle, quiet ? Ui.Muted : Ui.Ink, TextFormatFlags.HorizontalCenter);
         var left = box.Left + pad; var room = circle.Left - left - codes.S(8);
-        Kit.Draw(g, x.Code, Kit.Code, new Rectangle(left, box.Top + codes.S(10), room, codes.S(24)), quiet ? Ui.Muted : Ui.Ink);
+        Kit.Draw(g, x.Title, x.Title == x.Code ? Kit.Code : Kit.Strong, new Rectangle(left, box.Top + codes.S(10), room, codes.S(24)), quiet ? Ui.Muted : Ui.Ink);
         Kit.Draw(g, quiet ? "Chưa có lượt nào" : $"{Kit.N(x.Consumed)} lượt dùng", Kit.Section, new Rectangle(left, box.Top + codes.S(38), room, codes.S(28)), quiet ? Ui.Muted : x.Consumed > 0 ? Ui.Success : Ui.Ink);
-        Kit.Draw(g, x.Discount > 0 ? "Giảm " + Money(x.Discount) : "Chưa giảm tiền", Kit.Small, new Rectangle(left, box.Top + codes.S(70), box.Width - pad * 2, codes.S(20)), x.Discount > 0 ? Ui.Ink : Ui.Muted);
+        Kit.Draw(g, PromotionKinds.Name(x.Kind) + (x.Discount > 0 ? " · giảm " + Money(x.Discount) : " · chưa giảm tiền"), Kit.Small, new Rectangle(left, box.Top + codes.S(70), box.Width - pad * 2, codes.S(20)), x.Discount > 0 ? Ui.Ink : Ui.Muted);
         var at = left; var y = box.Top + codes.S(94);
         foreach (var (caption, value, color) in new[] { ("Đang giữ", x.Reserved, Kit.Held), ("Đã trả lại", x.Released, ReportPaint.Cost) })
         {

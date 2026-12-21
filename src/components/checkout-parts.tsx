@@ -12,7 +12,7 @@ import { Button, Field, Input } from "./ui";
 import { str, type Row } from "./records";
 
 const sum = (values: Array<string | undefined>) => values.reduce((total, v) => total + BigInt(v || "0"), 0n).toString();
-const shortDate = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }); };
+const shortDate = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }); };
 const clock = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }); };
 function compact(vnd: string) {
   const n = Number(vnd);
@@ -21,11 +21,46 @@ function compact(vnd: string) {
   return `${n}đ`;
 }
 
+/** Where a discount comes from. The code of an automatic promotion is the shop's own reference, so only its name shows. */
+const promotionLabel = (p: { kind: string; code: string; name: string }, locale: string) => {
+  const [vi, en] = p.kind === "product" ? ["Khuyến mãi sản phẩm", "Product offer"] : p.kind === "order" ? ["Khuyến mãi theo hóa đơn", "Order offer"] : ["Mã giảm giá", "Promo code"];
+  return `${locale === "vi" ? vi : en} · ${p.kind === "voucher" ? p.code : p.name || p.code}`;
+};
+
+/** What each promotion took off a placed order. */
+export function OrderPromotions({ promotions }: { promotions: Row[] }) {
+  const s = useStore();
+  if (!promotions.length) return null;
+  return (
+    <div style={{ marginTop: 18 }} data-testid="order-promotions">
+      {promotions.map(p => (
+        <div className="summary-line" key={str(p, "code")}>
+          <span>{promotionLabel({ kind: str(p, "kind"), code: str(p, "code"), name: str(p, "name") }, s.locale)}</span>
+          <span>−{s.money(str(p, "amountVnd", "amount_vnd"))}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** How much more to buy for the next discount by order size. */
+export function OrderDiscountHint({ quote }: { quote: Quote }) {
+  const s = useStore(), next = quote.nextOrderDiscount;
+  if (!next) return null;
+  const off = next.discountType === "percentage" ? `${next.value}%` : s.money(next.value);
+  return (
+    <p className={styles.hint} data-testid="order-discount-hint">
+      <TicketPercent size={18} aria-hidden />
+      <span>{s.tr(`Mua thêm ${s.money(next.shortfallVnd)} tiền hàng để được giảm ${off} (${next.name}).`, `Add ${s.money(next.shortfallVnd)} of products to get ${off} off (${next.name}).`)}</span>
+    </p>
+  );
+}
+
 /** The money in a quote, line by line: what the goods cost, what was taken off, and what is left to pay. */
 export function QuoteBreakdown({ quote, className }: { quote: Quote; className?: string }) {
   const s = useStore();
   const goods = sum(quote.items.map(i => i.grossVnd)), care = sum(quote.items.map(i => i.careVnd));
-  const voucher = sum(quote.items.map(i => i.voucherVnd)), points = sum(quote.items.map(i => i.pointsVnd));
+  const points = sum(quote.items.map(i => i.pointsVnd));
   const line = (label: React.ReactNode, value: string, minus = false, key?: string) =>
     <div className="summary-line" key={key}><span>{label}</span><span>{minus ? "−" : ""}{s.money(value)}</span></div>;
   return (
@@ -33,7 +68,7 @@ export function QuoteBreakdown({ quote, className }: { quote: Quote; className?:
       {line(s.tr("Tiền hàng", "Products"), goods)}
       {BigInt(care) > 0n && line("BotZone Care", care)}
       {line(s.tr("Phí giao hàng", "Delivery"), quote.shippingVnd)}
-      {BigInt(voucher) > 0n && line(<>{s.tr("Mã giảm giá", "Promo code")} · {quote.promotionCode}</>, voucher, true)}
+      {quote.promotions.map(p => line(promotionLabel(p, s.locale), p.discountVnd, true, `${p.kind}:${p.code}`))}
       {BigInt(points) > 0n && line(s.tr(`Điểm thưởng (${quote.pointsUsed} điểm)`, `Reward points (${quote.pointsUsed})`), points, true)}
       <div className="summary-line summary-total"><span>{s.tr("Tổng cộng", "Total")}</span><strong>{s.money(quote.totalVnd)}</strong></div>
       {BigInt(quote.creditVnd) > 0n && line(s.tr("Trừ số dư mua hàng", "Store credit"), quote.creditVnd, true)}
@@ -205,6 +240,9 @@ export function PaymentMethods({ value, onChange, disabled }: { value: PaymentMe
   );
 }
 
+/** Everything promotions take off a line. */
+const lineOff = (item: Quote["items"][number]) => sum([item.saleVnd, item.orderDiscountVnd, item.voucherVnd]);
+
 /** The whole order as it will be placed, laid out like the invoice it becomes. */
 export function DraftInvoice({ quote, address, method, customer, busy, onEdit, onPlace }: {
   quote: Quote; address: Address; method: PaymentMethod; customer: string; busy: boolean; onEdit: () => void; onPlace: () => void;
@@ -238,7 +276,7 @@ export function DraftInvoice({ quote, address, method, customer, busy, onEdit, o
                 <td>
                   {item.name}
                   {BigInt(item.careVnd) > 0n && <small>BotZone Care · +{s.money(item.careVnd)}</small>}
-                  {BigInt(item.voucherVnd) > 0n && <small className={styles.lineSaving}>{s.tr("Giảm giá", "Discount")} −{s.money(item.voucherVnd)}</small>}
+                  {BigInt(lineOff(item)) > 0n && <small className={styles.lineSaving}>{s.tr("Giảm giá", "Discount")} −{s.money(lineOff(item))}</small>}
                 </td>
                 <td>{item.quantity}</td>
                 <td>{s.money((BigInt(item.grossVnd) / BigInt(Math.max(1, item.quantity))).toString())}</td>

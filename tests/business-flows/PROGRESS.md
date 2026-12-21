@@ -118,14 +118,14 @@ Tầng U của nhóm này nằm trong `tests/BotZone.Admin.UxChecks/FlowAfterSal
 ## 2. Kết quả lần chạy gần nhất
 
 <!-- auto:start -->
-Cập nhật tự động lúc 00:44:43 16/12/2026 từ lần chạy 00:32:07 16/12/2026.
+Cập nhật tự động lúc 04:45:18 22/12/2026 từ lần chạy 02:00:10 22/12/2026.
 
-**Tổng: 340 case · ✅ 340 · ❌ 0 · ⛔ 0 · 🟨 0 · ⬜ 0**
+**Tổng: 357 case · ✅ 357 · ❌ 0 · ⛔ 0 · 🟨 0 · ⬜ 0**
 
 | File case | Tổng | ✅ | ❌ | ⛔ | 🟨 | ⬜ |
 | --- | --- | --- | --- | --- | --- | --- |
 | [cases/admin/01-tong-quan.md](cases/admin/01-tong-quan.md) | 5 | 5 | 0 | 0 | 0 | 0 |
-| [cases/admin/02-don-hang.md](cases/admin/02-don-hang.md) | 22 | 22 | 0 | 0 | 0 | 0 |
+| [cases/admin/02-don-hang.md](cases/admin/02-don-hang.md) | 29 | 29 | 0 | 0 | 0 | 0 |
 | [cases/admin/03-hoa-don.md](cases/admin/03-hoa-don.md) | 8 | 8 | 0 | 0 | 0 | 0 |
 | [cases/admin/04-thanh-toan.md](cases/admin/04-thanh-toan.md) | 12 | 12 | 0 | 0 | 0 | 0 |
 | [cases/admin/05-nhom-san-pham.md](cases/admin/05-nhom-san-pham.md) | 8 | 8 | 0 | 0 | 0 | 0 |
@@ -134,8 +134,8 @@ Cập nhật tự động lúc 00:44:43 16/12/2026 từ lần chạy 00:32:07 16
 | [cases/admin/08-nha-cung-cap.md](cases/admin/08-nha-cung-cap.md) | 9 | 9 | 0 | 0 | 0 | 0 |
 | [cases/admin/09-nhap-hang.md](cases/admin/09-nhap-hang.md) | 15 | 15 | 0 | 0 | 0 | 0 |
 | [cases/admin/10-kiem-ke.md](cases/admin/10-kiem-ke.md) | 14 | 14 | 0 | 0 | 0 | 0 |
-| [cases/admin/11-khach-hang.md](cases/admin/11-khach-hang.md) | 6 | 6 | 0 | 0 | 0 | 0 |
-| [cases/admin/12-uu-dai.md](cases/admin/12-uu-dai.md) | 16 | 16 | 0 | 0 | 0 | 0 |
+| [cases/admin/11-khach-hang.md](cases/admin/11-khach-hang.md) | 7 | 7 | 0 | 0 | 0 | 0 |
+| [cases/admin/12-uu-dai.md](cases/admin/12-uu-dai.md) | 23 | 23 | 0 | 0 | 0 | 0 |
 | [cases/admin/13-tra-hang.md](cases/admin/13-tra-hang.md) | 17 | 17 | 0 | 0 | 0 | 0 |
 | [cases/admin/14-hoan-tien.md](cases/admin/14-hoan-tien.md) | 9 | 9 | 0 | 0 | 0 | 0 |
 | [cases/admin/15-thu-cu.md](cases/admin/15-thu-cu.md) | 13 | 13 | 0 | 0 | 0 | 0 |
@@ -155,7 +155,7 @@ Cập nhật tự động lúc 00:44:43 16/12/2026 từ lần chạy 00:32:07 16
 | [cases/web/W03-product.md](cases/web/W03-product.md) | 6 | 6 | 0 | 0 | 0 | 0 |
 | [cases/web/W04-compare.md](cases/web/W04-compare.md) | 4 | 4 | 0 | 0 | 0 | 0 |
 | [cases/web/W05-wishlist.md](cases/web/W05-wishlist.md) | 4 | 4 | 0 | 0 | 0 | 0 |
-| [cases/web/W06-cart.md](cases/web/W06-cart.md) | 10 | 10 | 0 | 0 | 0 | 0 |
+| [cases/web/W06-cart.md](cases/web/W06-cart.md) | 12 | 12 | 0 | 0 | 0 | 0 |
 | [cases/web/W07-auth.md](cases/web/W07-auth.md) | 10 | 10 | 0 | 0 | 0 | 0 |
 | [cases/web/W08-checkout.md](cases/web/W08-checkout.md) | 11 | 11 | 0 | 0 | 0 | 0 |
 | [cases/web/W09-payment.md](cases/web/W09-payment.md) | 5 | 5 | 0 | 0 | 0 | 0 |

@@ -14,7 +14,7 @@ internal sealed class OperationalReportsView : WorkspacePage
     private static readonly (string Key, string Label, string Brief, string Title)[] All =
     [
         ("inventory", "Tồn kho", "Tồn kho", "Tồn kho"), ("margin", "Lãi gộp", "Lãi gộp", "Lãi gộp hàng bán"), ("top_products", "Sản phẩm bán chạy", "Bán chạy", "Sản phẩm bán chạy"),
-        ("promotions", "Hiệu quả ưu đãi", "Ưu đãi", "Hiệu quả ưu đãi"), ("trade_in", "Thu cũ", "Thu cũ", "Thu cũ / cấp số dư"), ("warranty", "Bảo hành", "Bảo hành", "Bảo hành mở rộng (Care)"),
+        ("promotions", "Hiệu quả khuyến mãi", "Khuyến mãi", "Hiệu quả khuyến mãi"), ("trade_in", "Thu cũ", "Thu cũ", "Thu cũ / cấp số dư"), ("warranty", "Bảo hành", "Bảo hành", "Bảo hành mở rộng (Care)"),
     ];
     private readonly Actor actor;
     private readonly SegmentTabs kinds = new() { Name = "reportKinds", AccessibleName = "Loại báo cáo", BackColor = Ui.Paper };
@@ -187,7 +187,7 @@ internal sealed class OperationalReportsView : WorkspacePage
         "inventory" => actor.Role == "warehouse_staff" ? "Số hàng có thể bán, đang giữ cho đơn và chờ kiểm tra ngay lúc này. Nhân viên kho chỉ xem số lượng." : "Số hàng có thể bán, đang giữ cho đơn và chờ kiểm tra ngay lúc này; giá trị tồn theo giá vốn nhập.",
         "margin" => "Doanh thu sau chứng từ giảm trừ giá vốn sau hàng trả về tồn. Chi phí đổi máy Care trình bày riêng. Chưa trừ chi phí vận hành.",
         "top_products" => "Xếp hạng theo số bán sau khi trừ hàng trả, theo ngày hóa đơn và ngày chứng từ giảm trong kỳ.",
-        "promotions" => "Lượt dùng mã ưu đãi của các đơn tạo trong kỳ: đã dùng, đang giữ cho đơn chưa xong, đã trả lại.",
+        "promotions" => "Lượt dùng khuyến mãi của các đơn tạo trong kỳ: đã dùng, đang giữ cho đơn chưa xong, đã trả lại.",
         "trade_in" => "Hồ sơ thu cũ tạo trong kỳ, theo bước đang đứng; số dư đã cấp và phí vận đơn thuộc hồ sơ.",
         "warranty" => "Hồ sơ Care tạo trong kỳ, theo kết quả; chi phí đổi máy và chứng từ giảm theo mã phiên bản.", _ => ""
     };

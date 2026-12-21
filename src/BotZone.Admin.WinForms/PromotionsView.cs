@@ -15,18 +15,38 @@ namespace BotZone.Admin.WinForms;
 internal sealed class PromotionsView : WorkspacePage
 {
     internal sealed record Target(string Kind, string Id, string Name, bool Excluded = false);
-    internal sealed record Version(int No, string Type, long Value, long? Cap, long MinPurchase, DateTimeOffset Starts, DateTimeOffset Ends, bool AllProducts, IReadOnlyList<Target> Targets, int Used, DateTimeOffset? At, string By, string Reason);
+    internal sealed record Version(int No, string Type, long Value, long? Cap, long MinPurchase, DateTimeOffset Starts, DateTimeOffset Ends, bool AllProducts, IReadOnlyList<Target> Targets, int Used, DateTimeOffset? At, string By, string Reason)
+    {
+        internal string Kind { get; init; } = PromotionKinds.Voucher;
+        /// <summary>The steps above the first one; only an order promotion has them.</summary>
+        internal IReadOnlyList<Step> Higher { get; init; } = [];
+        internal IReadOnlyList<Step> Steps => [new(MinPurchase, Value, Cap), .. Higher];
+        internal Step Top => Steps[^1];
+    }
+    /// <summary>From this much of goods, take off this much, at most the cap.</summary>
+    internal sealed record Step(long Min, long Value, long? Cap);
     internal sealed record Promo(string Id, string Code, string Name, bool Active, int? MaxUses, int? PerCustomer, int Used, int Held, int VersionCount, IReadOnlyList<Version> Versions)
     {
         /// <summary>The checkout always takes the highest version number, whatever its dates.</summary>
         internal Version? Current => Versions.Count > 0 ? Versions[0] : null;
+        internal string Kind { get; init; } = PromotionKinds.Voucher;
+        internal bool Automatic => PromotionKinds.Automatic(Kind);
+        /// <summary>Only a customer who has never ordered may use it.</summary>
+        internal bool NewOnly { get; init; }
     }
     internal enum State { Usable, Upcoming, Exhausted, Expired, Off, Empty }
     /// <summary>One check of the checkout. <c>Ok</c> is null when it depends on the customer's cart.</summary>
     internal sealed record Gate(string Title, bool? Ok, string Detail, string Kind = "");
     /// <summary>What the owner typed for a new version, as text, the way the fields hold it.</summary>
     /// <summary><c>Scope</c> is "all" or "pick"; <c>Targets</c> holds the applied goods and the left-out ones (<c>Excluded</c>).</summary>
-    internal sealed record Entry(string Code, string Name, string Type, string Value, string Cap, string Min, DateTime Starts, DateTime Ends, string MaxUses, string PerCustomer, string Scope, IReadOnlyList<Target> Targets, string Reason);
+    internal sealed record Entry(string Code, string Name, string Type, string Value, string Cap, string Min, DateTime Starts, DateTime Ends, string MaxUses, string PerCustomer, string Scope, IReadOnlyList<Target> Targets, string Reason)
+    {
+        internal string Kind { get; init; } = PromotionKinds.Voucher;
+        /// <summary>The steps above the first one, as typed; the first is Min, Value and Cap.</summary>
+        internal IReadOnlyList<TierEditor.Row> Higher { get; init; } = [];
+        internal bool NewOnly { get; init; }
+        internal IReadOnlyList<TierEditor.Row> Steps => [new(Min, Value, Cap), .. Higher];
+    }
 
     internal sealed class Draft
     {
@@ -55,7 +75,7 @@ internal sealed class PromotionsView : WorkspacePage
 
     internal static Promo Parse(JsonElement row)
     {
-        var versions = new List<Version>();
+        var versions = new List<Version>(); var kind = Ui.Text(row, "kind") is { Length: > 0 } k ? k : PromotionKinds.Voucher;
         if (row.TryGetProperty("versions", out var list) && list.ValueKind == JsonValueKind.Array)
             foreach (var v in list.EnumerateArray())
             {
@@ -64,11 +84,15 @@ internal sealed class PromotionsView : WorkspacePage
                     foreach (var t in ts.EnumerateArray()) targets.Add(new(Ui.Text(t, "kind"), Ui.Text(t, "id"), Ui.Text(t, "name"), Bool(t, "excluded")));
                 versions.Add(new(Kit.Int(v, "version_no"), Ui.Text(v, "discount_type"), Long(v, "value") ?? 0, Long(v, "max_discount_vnd"), Long(v, "min_purchase_vnd") ?? 0,
                     Kit.When(v, "starts_at") ?? DateTimeOffset.MinValue, Kit.When(v, "ends_at") ?? DateTimeOffset.MinValue, Bool(v, "all_products"), targets,
-                    Kit.Int(v, "used_count"), Kit.When(v, "created_at"), Ui.Text(v, "created_by"), Ui.Text(v, "reason")));
+                    Kit.Int(v, "used_count"), Kit.When(v, "created_at"), Ui.Text(v, "created_by"), Ui.Text(v, "reason"))
+                {
+                    Kind = kind,
+                    Higher = v.TryGetProperty("tiers", out var tiers) && tiers.ValueKind == JsonValueKind.Array ? tiers.EnumerateArray().Select(t => new Step(Long(t, "min_purchase_vnd") ?? 0, Long(t, "value") ?? 0, Long(t, "max_discount_vnd"))).ToList() : []
+                });
             }
         var max = Long(row, "max_uses"); var per = Long(row, "max_uses_per_customer");
         return new(Ui.Text(row, "id"), Ui.Text(row, "code_normalized"), Ui.Text(row, "name").Trim(), Bool(row, "active"), max is > 0 ? (int)max : null, per is > 0 ? (int)per : null,
-            Kit.Int(row, "used_count"), Kit.Int(row, "held_count"), Math.Max(Kit.Int(row, "version_count"), versions.Count), versions.OrderByDescending(x => x.No).ToList());
+            Kit.Int(row, "used_count"), Kit.Int(row, "held_count"), Math.Max(Kit.Int(row, "version_count"), versions.Count), versions.OrderByDescending(x => x.No).ToList()) { Kind = kind, NewOnly = Bool(row, "new_customers_only") };
     }
 
     // ── What the checkout decides (CommerceService.Plan), said in words ──
@@ -86,17 +110,24 @@ internal sealed class PromotionsView : WorkspacePage
     internal static Tone ToneOf(State s) => s switch { State.Usable => Tone.Good, State.Upcoming => Tone.Info, State.Exhausted => Tone.Warn, State.Off => Tone.Bad, _ => Tone.Neutral };
     internal static Color StubColor(State s) => s switch { State.Usable => Ui.Soft, State.Upcoming => Kit.Back(Tone.Info), State.Exhausted => Kit.Back(Tone.Warn), _ => ColorTranslator.FromHtml("#F1F1F3") };
 
-    internal static string Amount(Version v) => v.Type == "percentage" ? v.Value.ToString(Inv) + "%" : Money(v.Value);
-    internal static string Headline(Version v) => "Giảm " + Amount(v);
-    internal static string CapText(Version v) => v.Type != "percentage" ? "" : v.Cap is { } cap ? "tối đa " + Money(cap) : "không giới hạn số tiền giảm";
-    internal static string MinText(Version v) => v.MinPurchase > 0 ? "hàng trong phạm vi từ " + Money(v.MinPurchase) : "không cần giá trị tối thiểu";
+    private static string Amount(string type, long value) => type == "percentage" ? value.ToString(Inv) + "%" : Money(value);
+    /// <summary>The most it takes off: the highest step of an order promotion, else its one value.</summary>
+    internal static string Amount(Version v) => Amount(v.Type, v.Top.Value);
+    internal static string Lead(Version v) => v.Higher.Count > 0 ? "Giảm đến" : "Giảm";
+    internal static string Headline(Version v) => Lead(v) + " " + Amount(v) + (v.Kind == PromotionKinds.Product ? " mỗi sản phẩm" : "");
+    internal static string CapText(Version v) => v.Type != "percentage" ? "" : v.Top.Cap is { } cap ? "tối đa " + Money(cap) : "không giới hạn số tiền giảm";
+    internal static string MinText(Version v) => v.Kind == PromotionKinds.Order ? "tiền hàng từ " + Money(v.MinPurchase) : v.Kind == PromotionKinds.Product ? "tự giảm trên giá bán"
+        : v.MinPurchase > 0 ? "hàng trong phạm vi từ " + Money(v.MinPurchase) : "không cần giá trị tối thiểu";
+    internal static string StepText(Version v, Step s) => $"từ {Money(s.Min)} giảm {Amount(v.Type, s.Value)}" + (v.Type == "percentage" && s.Cap is { } cap ? $", tối đa {Money(cap)}" : "");
+    internal static string StepsText(Version v) => string.Join("; ", v.Steps.Select(s => StepText(v, s)));
+    internal static string Sentence(string text) => text.Length == 0 ? text : char.ToUpper(text[0]) + text[1..];
     // A product name keeps its own spelling (iPhone); only the words this page adds take a capital.
     private static string One(Target t, bool first) => t.Kind == "category" ? (first ? "Dòng " : "dòng ") + t.Name : t.Kind == "variant" ? (first ? "Phiên bản " : "phiên bản ") + t.Name : t.Name;
     private static string Items(IReadOnlyList<Target> list, bool first) => list.Count == 1 ? One(list[0], first) : $"{list.Count} mục: " + string.Join(", ", list.Take(2).Select(t => One(t, false))) + (list.Count > 2 ? ", …" : "");
     internal static IReadOnlyList<Target> Applied(Version v) => v.Targets.Where(t => !t.Excluded).ToList();
     internal static IReadOnlyList<Target> LeftOut(Version v) => v.Targets.Where(t => t.Excluded).ToList();
     /// <summary>The goods the discount applies to, without what it leaves out.</summary>
-    internal static string ScopeIn(Version v) => v.AllProducts ? "Mọi sản phẩm" : Applied(v) is { Count: > 0 } a ? Items(a, true) : "Chưa chọn hàng";
+    internal static string ScopeIn(Version v) => v.Kind == PromotionKinds.Order ? (v.Higher.Count > 0 ? $"{v.Steps.Count} mức, hóa đơn từ {Money(v.MinPurchase)}" : $"Hóa đơn từ {Money(v.MinPurchase)}") : v.AllProducts ? "Mọi sản phẩm" : Applied(v) is { Count: > 0 } a ? Items(a, true) : "Chưa chọn hàng";
     /// <summary>The goods left out, or "" when none.</summary>
     internal static string ScopeOut(Version v) => LeftOut(v) is { Count: > 0 } o ? Items(o, true) : "";
     internal static string Scope(Version v) => ScopeOut(v) is { Length: > 0 } o ? ScopeIn(v) + ", trừ " + (LeftOut(v).Count == 1 ? One(LeftOut(v)[0], false) : o) : ScopeIn(v);
@@ -113,17 +144,31 @@ internal sealed class PromotionsView : WorkspacePage
 
     internal static List<Gate> Gates(Promo p, DateTimeOffset now)
     {
-        var list = new List<Gate> { new("Mã đang bật", p.Active, p.Active ? "Mã chưa bị tắt." : "Mã đang tắt. Khách nhập sẽ bị báo mã không hiệu lực.") };
+        var list = new List<Gate> { p.Automatic ? new("Chương trình đang bật", p.Active, p.Active ? "Chương trình chưa bị tắt." : "Chương trình đang tắt nên không giảm.") : new("Mã đang bật", p.Active, p.Active ? "Mã chưa bị tắt." : "Mã đang tắt. Khách nhập sẽ bị báo mã không hiệu lực.") };
         if (p.Current is not { } v) return list;
         list.Add(new("Trong thời hạn", now >= v.Starts && now < v.Ends, WindowText(v, now), "window"));
         var room = p.MaxUses is null || p.Used + p.Held < p.MaxUses;
-        var uses = UsesText(p) + "." + (p.PerCustomer is { } per ? $" Mỗi khách dùng tối đa {Kit.N(per)} lượt." : " Mỗi khách không giới hạn lượt.");
+        var uses = UsesText(p) + "." + (p.Kind == PromotionKinds.Product ? " Mỗi đơn có hàng được giảm tính một lượt." : p.PerCustomer is { } per ? $" Mỗi khách dùng tối đa {Kit.N(per)} lượt." : " Mỗi khách không giới hạn lượt.");
         if (!room && p.Held > 0) uses += " Nếu đơn đang giữ lượt bị hủy, lượt được trả lại.";
         list.Add(new("Còn lượt", room, uses, "uses"));
-        list.Add(new("Giỏ đủ điều kiện", null, $"{Scope(v)}, {MinText(v)}. Mức giảm tính trên hàng thuộc phạm vi."));
+        if (p.NewOnly) list.Add(new("Khách mua lần đầu", null, "Chỉ khách chưa có đơn nào dùng được. Đơn đã hủy hoặc hết hạn không tính."));
+        list.Add(p.Kind switch
+        {
+            PromotionKinds.Order => new("Hóa đơn đạt mức", null, $"{Sentence(StepsText(v))}. Tính trên tiền hàng sau khuyến mãi sản phẩm, không gồm Care và phí giao."),
+            PromotionKinds.Product => new("Giỏ có hàng được giảm", null, $"{Scope(v)}. Mỗi sản phẩm giảm {Amount(v)}{(CapText(v).Length > 0 ? ", " + CapText(v) : "")}. Một món thuộc nhiều chương trình thì lấy chương trình giảm nhiều nhất."),
+            _ => new("Giỏ đủ điều kiện", null, $"{Scope(v)}, {MinText(v)}. Mức giảm tính trên hàng thuộc phạm vi.")
+        });
         return list;
     }
-    internal static string Verdict(Promo p, DateTimeOffset now) => StateOf(p, now) switch
+    internal static string Verdict(Promo p, DateTimeOffset now) => p.Automatic ? StateOf(p, now) switch
+    {
+        State.Usable => p.Kind == PromotionKinds.Order ? "Đang chạy: giỏ đạt mức là tự giảm, khách không cần nhập gì." : "Đang chạy: web hiện giá đã giảm, khách không cần nhập gì.",
+        State.Off => "Không giảm: chương trình đang tắt.",
+        State.Expired => $"Đã kết thúc từ {When(p.Current!.Ends)}.",
+        State.Upcoming => $"Chưa chạy: bắt đầu từ {When(p.Current!.Starts)}.",
+        State.Exhausted => "Đã ngừng giảm: hết lượt" + (p.Held > 0 ? $", trong đó {Kit.N(p.Held)} lượt đang giữ cho đơn chưa xong." : "."),
+        _ => "Chương trình chưa có nội dung giảm giá."
+    } : StateOf(p, now) switch
     {
         State.Usable => "Dùng được ngay nếu giỏ có hàng thuộc phạm vi.",
         State.Off => "Chưa dùng được: mã đang tắt.",
@@ -137,20 +182,27 @@ internal sealed class PromotionsView : WorkspacePage
     internal static (long Discount, string? Problem) Discount(Version v, long eligible)
     {
         if (eligible <= 0) return (0, "Chưa có hàng thuộc phạm vi.");
+        if (v.Kind == PromotionKinds.Order)
+            return v.Steps.LastOrDefault(s => s.Min <= eligible) is { } step ? (Off(v.Type, step, eligible), null) : (0, $"Chưa đạt mức {Money(v.MinPurchase)}, còn thiếu {Money(v.MinPurchase - eligible)}.");
         if (eligible < v.MinPurchase) return (0, $"Chưa đạt {Money(v.MinPurchase)} hàng trong phạm vi, còn thiếu {Money(v.MinPurchase - eligible)}.");
-        var d = v.Type == "fixed" ? v.Value : (long)((BigInteger)eligible * v.Value / 100);
-        if (v.Cap is { } cap) d = Math.Min(d, cap);
-        return (Math.Min(d, eligible), null);
+        return (Off(v.Type, v.Steps[0], eligible), null);
+    }
+    private static long Off(string type, Step step, long amount)
+    {
+        var d = type == "fixed" ? step.Value : (long)((BigInteger)amount * step.Value / 100);
+        if (step.Cap is { } cap) d = Math.Min(d, cap);
+        return Math.Min(d, amount);
     }
 
-    internal static List<string> Summary(Version v) => [Headline(v) + (CapText(v).Length > 0 ? ", " + CapText(v) : ""), "Áp cho: " + Scope(v), $"Từ {When(v.Starts)} đến {When(v.Ends)}", char.ToUpper(MinText(v)[0]) + MinText(v)[1..]];
+    internal static List<string> Summary(Version v) => v.Kind == PromotionKinds.Order ? [.. v.Steps.Select(s => "Hóa đơn " + StepText(v, s)), $"Từ {When(v.Starts)} đến {When(v.Ends)}"] : [Headline(v) + (CapText(v).Length > 0 ? ", " + CapText(v) : ""), "Áp cho: " + Scope(v), $"Từ {When(v.Starts)} đến {When(v.Ends)}", char.ToUpper(MinText(v)[0]) + MinText(v)[1..]];
     internal static List<string> Diff(Version older, Version newer)
     {
         var lines = new List<string>();
-        if (older.Type != newer.Type || older.Value != newer.Value) lines.Add($"Mức giảm: {Amount(older)} → {Amount(newer)}");
-        if ((older.Type == "percentage" || newer.Type == "percentage") && (older.Cap != newer.Cap || older.Type != newer.Type))
+        if (newer.Kind == PromotionKinds.Order) { if (StepsText(older) != StepsText(newer)) lines.Add($"Mức hóa đơn: {StepsText(older)} → {StepsText(newer)}"); }
+        else if (older.Type != newer.Type || older.Value != newer.Value) lines.Add($"Mức giảm: {Amount(older)} → {Amount(newer)}");
+        if (newer.Kind != PromotionKinds.Order && (older.Type == "percentage" || newer.Type == "percentage") && (older.Cap != newer.Cap || older.Type != newer.Type))
         { string Cap(Version v) => v.Type != "percentage" ? "không áp dụng" : v.Cap is { } c ? Money(c) : "không trần"; if (Cap(older) != Cap(newer)) lines.Add($"Trần giảm: {Cap(older)} → {Cap(newer)}"); }
-        if (older.MinPurchase != newer.MinPurchase) lines.Add($"Hàng tối thiểu: {Money(older.MinPurchase)} → {Money(newer.MinPurchase)}");
+        if (newer.Kind == PromotionKinds.Voucher && older.MinPurchase != newer.MinPurchase) lines.Add($"Hàng tối thiểu: {Money(older.MinPurchase)} → {Money(newer.MinPurchase)}");
         if (Math.Abs((older.Starts - newer.Starts).TotalSeconds) >= 1) lines.Add($"Bắt đầu: {When(older.Starts)} → {When(newer.Starts)}");
         if (Math.Abs((older.Ends - newer.Ends).TotalSeconds) >= 1) lines.Add($"Kết thúc: {When(older.Ends)} → {When(newer.Ends)}");
         if (ScopeKey(older) != ScopeKey(newer)) lines.Add($"Phạm vi: {Scope(older)} → {Scope(newer)}");
@@ -179,18 +231,44 @@ internal sealed class PromotionsView : WorkspacePage
         var name = e.Name.Trim();
         if (name.Length == 0) p["name"] = "Đặt tên chương trình, ví dụ: Tết giảm 8% iPhone.";
         else if (name.Length > 120) p["name"] = "Tên tối đa 120 ký tự.";
-        var value = Digits(e.Value);
-        if (value is null or <= 0) p["value"] = e.Type == "percentage" ? "Nhập phần trăm từ 1 đến 100." : "Nhập số tiền lớn hơn 0.";
+        var value = Digits(e.Value); var order = e.Kind == PromotionKinds.Order;
+        if (order) { if (StepProblem(e) is { } step) p["tiers"] = step; }
+        else if (value is null or <= 0) p["value"] = e.Type == "percentage" ? "Nhập phần trăm từ 1 đến 100." : "Nhập số tiền lớn hơn 0.";
         else if (e.Type == "percentage" && value > 100) p["value"] = "Tối đa 100%.";
-        if (e.Type == "percentage" && e.Cap.Trim().Length > 0 && Digits(e.Cap) is null or <= 0) p["cap"] = "Nhập số tiền lớn hơn 0, hoặc để trống nếu không giới hạn.";
-        if (e.Min.Trim().Length > 0 && Digits(e.Min) is null) p["min"] = "Nhập số tiền, hoặc để trống nếu không cần.";
+        if (!order && e.Type == "percentage" && e.Cap.Trim().Length > 0 && Digits(e.Cap) is null or <= 0) p["cap"] = "Nhập số tiền lớn hơn 0, hoặc để trống nếu không giới hạn.";
+        if (e.Kind == PromotionKinds.Voucher && e.Min.Trim().Length > 0 && Digits(e.Min) is null) p["min"] = "Nhập số tiền, hoặc để trống nếu không cần.";
         if (e.Ends <= e.Starts) p["ends"] = "Kết thúc phải sau lúc bắt đầu.";
         if (e.MaxUses.Trim().Length > 0 && Digits(e.MaxUses) is null or > 1_000_000) p["maxUses"] = "Nhập số lượt, 0 là không giới hạn.";
-        if (e.PerCustomer.Trim().Length > 0 && Digits(e.PerCustomer) is null or > 1_000_000) p["perCustomer"] = "Nhập số lượt, 0 là không giới hạn.";
-        if (e.Scope == "pick" && !e.Targets.Any(t => !t.Excluded)) p["scope"] = "Thêm ít nhất một dòng, mẫu hoặc phiên bản được giảm.";
+        if (e.Kind != PromotionKinds.Product && e.PerCustomer.Trim().Length > 0 && Digits(e.PerCustomer) is null or > 1_000_000) p["perCustomer"] = "Nhập số lượt, 0 là không giới hạn.";
+        if (Picks(e) && !e.Targets.Any(t => !t.Excluded)) p["scope"] = "Thêm ít nhất một dòng, mẫu hoặc phiên bản được giảm.";
         var reason = e.Reason.Trim().Length;
         if (reason == 0) p["reason"] = "Cần lý do để lưu."; else if (reason < 5) p["reason"] = "Lý do cần ít nhất 5 ký tự."; else if (reason > 2000) p["reason"] = "Lý do tối đa 2.000 ký tự.";
         return p;
+    }
+    /// <summary>Whether the promotion is limited to picked goods: always by product, never by order size.</summary>
+    internal static bool Picks(Entry e) => e.Kind == PromotionKinds.Product || e.Kind == PromotionKinds.Voucher && e.Scope == "pick";
+    private static IEnumerable<Target> Goods(Entry e) => e.Kind == PromotionKinds.Order ? [] : e.Targets.Where(t => Picks(e) || t.Excluded);
+    /// <summary>The first thing wrong with the steps, or null. Each step needs a bigger bill and takes off more than the one before.</summary>
+    private static string? StepProblem(Entry e)
+    {
+        long lastMin = 0, lastValue = 0; var n = 0;
+        foreach (var step in e.Steps)
+        {
+            var at = $"Mức {++n}: "; long min = Digits(step.Min) ?? 0, value = Digits(step.Value) ?? 0;
+            if (min <= 0) return at + "nhập tiền hóa đơn lớn hơn 0.";
+            if (value <= 0 || e.Type == "percentage" && value > 100) return at + (e.Type == "percentage" ? "nhập phần trăm từ 1 đến 100." : "nhập số tiền giảm lớn hơn 0.");
+            if (e.Type == "percentage" && step.Cap.Trim().Length > 0 && Digits(step.Cap) is null or <= 0) return at + "mức tối đa phải lớn hơn 0, hoặc để trống.";
+            if (e.Type == "fixed" && value > min) return at + "số tiền giảm lớn hơn tiền hóa đơn.";
+            if (min <= lastMin) return at + $"tiền hóa đơn phải cao hơn mức {n - 1}.";
+            if (value <= lastValue) return at + $"phải giảm nhiều hơn mức {n - 1}.";
+            lastMin = min; lastValue = value;
+        }
+        return null;
+    }
+    private static Step? Parsed(TierEditor.Row row, string type)
+    {
+        long min = Digits(row.Min) ?? 0, value = Digits(row.Value) ?? 0;
+        return min <= 0 || value <= 0 || type == "percentage" && value > 100 ? null : new(min, value, type == "percentage" && Digits(row.Cap) is > 0 and var cap ? cap : null);
     }
     /// <summary>The version the typed values would make; a value not yet valid keeps the one it replaces.</summary>
     internal static Version Preview(Entry e, Version? from, int number)
@@ -198,23 +276,30 @@ internal sealed class PromotionsView : WorkspacePage
         var value = Digits(e.Value) is { } v && v > 0 && (e.Type != "percentage" || v <= 100) ? v : from is not null && from.Type == e.Type ? from.Value : 0;
         long? cap = e.Type != "percentage" ? null : e.Cap.Trim().Length == 0 ? null : Digits(e.Cap) is > 0 and var c ? c : from?.Cap;
         var min = e.Min.Trim().Length == 0 ? 0 : Digits(e.Min) ?? from?.MinPurchase ?? 0;
-        var all = e.Scope != "pick";
-        var targets = e.Targets.Where(t => !all || t.Excluded).ToList();
-        return new(number, e.Type, value, cap, min, Vietnam(e.Starts), Vietnam(e.Ends), all, targets, 0, null, "", e.Reason.Trim());
+        IReadOnlyList<Step> higher = [];
+        if (e.Kind == PromotionKinds.Order)
+        {
+            var steps = e.Steps.Select(x => Parsed(x, e.Type)).OfType<Step>().ToList();
+            if (steps.Count > 0) { (min, value, cap) = steps[0]; higher = steps.Skip(1).ToList(); }
+        }
+        return new(number, e.Type, value, cap, min, Vietnam(e.Starts), Vietnam(e.Ends), !Picks(e), Goods(e).ToList(), 0, null, "", e.Reason.Trim()) { Kind = e.Kind, Higher = higher };
     }
     internal static Dictionary<string, object?> Payload(Entry e, Version? from)
     {
-        var all = e.Scope != "pick";
-        var max = Digits(e.MaxUses); var per = Digits(e.PerCustomer);
+        var max = Digits(e.MaxUses); var per = e.Kind == PromotionKinds.Product ? null : Digits(e.PerCustomer);
+        string? Cap(string typed) => e.Type == "percentage" && Digits(typed) is > 0 and var cap ? cap.ToString(Inv) : null;
         return new()
         {
-            ["code"] = Normalize(e.Code), ["name"] = e.Name.Trim(), ["discountType"] = e.Type, ["value"] = Digits(e.Value)!.Value.ToString(Inv),
-            ["maxDiscountVnd"] = e.Type == "percentage" && Digits(e.Cap) is > 0 and var cap ? cap.ToString(Inv) : null,
-            ["minPurchaseVnd"] = (e.Min.Trim().Length == 0 ? 0 : Digits(e.Min) ?? 0).ToString(Inv),
+            ["kind"] = e.Kind, ["code"] = Normalize(e.Code), ["name"] = e.Name.Trim(), ["discountType"] = e.Type, ["value"] = Digits(e.Value)!.Value.ToString(Inv),
+            ["maxDiscountVnd"] = Cap(e.Cap),
+            ["minPurchaseVnd"] = (e.Kind == PromotionKinds.Product ? 0 : Digits(e.Min) ?? 0).ToString(Inv),
+            ["tiers"] = e.Kind != PromotionKinds.Order ? Array.Empty<object?>()
+                : e.Higher.Select(t => (object?)new Dictionary<string, object?> { ["minPurchaseVnd"] = Digits(t.Min)!.Value.ToString(Inv), ["value"] = Digits(t.Value)!.Value.ToString(Inv), ["maxDiscountVnd"] = Cap(t.Cap) }).ToArray(),
+            ["newCustomersOnly"] = e.Kind == PromotionKinds.Voucher && e.NewOnly,
             ["startsAt"] = Vietnam(e.Starts).ToString("o", Inv), ["endsAt"] = Vietnam(e.Ends).ToString("o", Inv),
             ["maxUses"] = max is > 0 ? (int)max : null, ["maxUsesPerCustomer"] = per is > 0 ? (int)per : null,
-            ["allProducts"] = all,
-            ["targets"] = e.Targets.Where(t => !all || t.Excluded).Select(t => (object?)new Dictionary<string, object?> { [t.Kind + "Id"] = t.Id, ["excluded"] = t.Excluded }).ToArray(),
+            ["allProducts"] = !Picks(e),
+            ["targets"] = Goods(e).Select(t => (object?)new Dictionary<string, object?> { [t.Kind + "Id"] = t.Id, ["excluded"] = t.Excluded }).ToArray(),
             ["active"] = true, ["reason"] = e.Reason.Trim()
         };
     }
@@ -223,12 +308,12 @@ internal sealed class PromotionsView : WorkspacePage
     {
         var list = new List<string>();
         var starts = Vietnam(e.Starts); var ends = Vietnam(e.Ends);
-        if (of is not null && !of.Active) list.Add("Mã đang tắt. Lưu bản mới sẽ bật lại mã.");
-        if (ends > starts && ends <= now) list.Add("Kết thúc đã qua: mã hết hạn ngay khi lưu.");
+        if (of is not null && !of.Active) list.Add(of.Automatic ? "Chương trình đang tắt. Lưu bản mới sẽ bật lại." : "Mã đang tắt. Lưu bản mới sẽ bật lại mã.");
+        if (ends > starts && ends <= now) list.Add(PromotionKinds.Automatic(e.Kind) ? "Kết thúc đã qua: chương trình dừng ngay khi lưu." : "Kết thúc đã qua: mã hết hạn ngay khi lưu.");
         else if (starts > now)
             list.Add(of is not null && StateOf(of, now) == State.Usable
-                ? $"Bản mới thay bản {of.Current!.No} ngay khi lưu. Từ lúc lưu tới {When(starts)}, khách không dùng được mã này."
-                : $"Mã chỉ dùng được từ {When(starts)}.");
+                ? $"Bản mới thay bản {of.Current!.No} ngay khi lưu. Từ lúc lưu tới {When(starts)}, " + (of.Automatic ? "chương trình không giảm giá." : "khách không dùng được mã này.")
+                : PromotionKinds.Automatic(e.Kind) ? $"Chương trình chỉ chạy từ {When(starts)}." : $"Mã chỉ dùng được từ {When(starts)}.");
         if (of is not null && Digits(e.MaxUses) is > 0 and var max && max <= of.Used + of.Held)
             list.Add($"Lượt cả mã {Kit.N(max)} không lớn hơn {Kit.N(of.Used + of.Held)} lượt đã dùng hoặc đang giữ: mã hết lượt ngay khi lưu.");
         return list;
@@ -241,8 +326,11 @@ internal sealed class PromotionsView : WorkspacePage
         if (e.Name.Trim() is { Length: > 0 } name && name != of.Name) list.Add(of.Name.Length > 0 ? $"Tên: {of.Name} → {name}" : $"Đặt tên: {name}");
         if ((max ?? 0) != (of.MaxUses ?? 0) && (e.MaxUses.Trim().Length == 0 || Digits(e.MaxUses) is not null)) list.Add($"Lượt cả mã: {L(of.MaxUses)} → {L(max)}");
         if ((per ?? 0) != (of.PerCustomer ?? 0) && (e.PerCustomer.Trim().Length == 0 || Digits(e.PerCustomer) is not null)) list.Add($"Lượt mỗi khách: {L(of.PerCustomer)} → {L(per)}");
+        if (e.Kind == PromotionKinds.Voucher && e.NewOnly != of.NewOnly) list.Add($"Đối tượng: {Audience(of.NewOnly)} → {Audience(e.NewOnly)}");
         return list;
     }
+
+    internal static string Audience(bool newOnly) => newOnly ? "khách mua lần đầu" : "mọi khách";
 
     // ── The page ──
 
@@ -251,6 +339,12 @@ internal sealed class PromotionsView : WorkspacePage
 
     private readonly Actor actor;
     private readonly List<Promo> promos = [];
+    private readonly SegmentTabs kinds = new() { Name = "promotionKinds", AccessibleName = "Loại khuyến mãi" };
+    private readonly ComboBox kindCombo = Ui.Combo(new Choice(PromotionKinds.Order, "Theo mức hóa đơn"), new Choice(PromotionKinds.Voucher, "Theo voucher"), new Choice(PromotionKinds.Product, "Theo sản phẩm")),
+        audienceCombo = Ui.Combo(new Choice("all", "Mọi khách"), new Choice("new", "Chỉ khách mua lần đầu"));
+    private readonly TierEditor tierEditor = new();
+    private readonly HashSet<string> shownFields = [];
+    private string suggested = "", kindFilter = "all";
     private readonly SegmentTabs tabs = new() { Name = "promotionTabs", AccessibleName = "Lọc mã theo trạng thái" };
     private readonly SearchField search = new("promotionSearch", "Tra mã khách đưa, tên chương trình hoặc tên sản phẩm");
     private readonly Label listNote = Kit.Text("", Kit.Small, Ui.Muted);
@@ -316,21 +410,25 @@ internal sealed class PromotionsView : WorkspacePage
     internal Button BackButton => backButton;
     internal SearchField Search => search;
     internal SegmentTabs TabStrip => tabs;
+    internal SegmentTabs KindStrip => kinds;
+    internal TierEditor Tiers => tierEditor;
     internal Control Field(string key) => fields[key].Input;
     internal string Hint(string key) => fields[key].Hint.Text;
-    internal bool FieldShown(string key) => fields[key].Surface.Visible;
+    internal bool FieldShown(string key) => shownFields.Contains(key) && fields[key].Surface.Visible;
 
-    internal PromotionsView(ApiClient api, Actor actor) : base(api, "Ưu đãi")
+    internal PromotionsView(ApiClient api, Actor actor) : base(api, "Khuyến mãi")
     {
         this.actor = actor;
         var owner = actor.Role == "owner";
-        Subtitle = owner ? "Tra mã khách đưa: dùng được không, giảm bao nhiêu, cho hàng nào, đến khi nào. Đổi mức giảm hay thời hạn bằng một bản mới."
-            : "Tra mã khách đưa: dùng được không, giảm bao nhiêu, cho hàng nào, đến khi nào.";
+        Subtitle = owner ? "Ba loại khuyến mãi: theo mức hóa đơn, theo voucher và theo sản phẩm. Đổi mức giảm hay thời hạn bằng một bản mới."
+            : "Tra khuyến mãi đang chạy: giảm bao nhiêu, cho hàng nào, đến khi nào.";
+        foreach (var k in PromotionKinds.Filter) { var s = kinds.Add(k.Key, k.Text); s.Spoken = k.Spoken; }
+        kinds.Changed += key => { if (filling) return; kindFilter = key; ShowTabs(); FillList(); };
         foreach (var t in Tabs) { var s = tabs.Add(t.Key, t.Text); s.Spoken = t.Spoken; }
         tabs.Select("usable", false);
         tabs.Changed += key => { if (filling) return; tab = key; if (search.Box.TextLength > 0) { filling = true; search.Box.Clear(); filling = false; } FillList(); };
         AddAction(tabs);
-        createButton = AddAction(Ui.Button("Tạo mã mới", (_, _) => _ = OpenAsync(null))); createButton.Name = "promotionCreate"; createButton.Visible = owner;
+        createButton = AddAction(Ui.Button("Tạo khuyến mãi", (_, _) => _ = OpenAsync(null))); createButton.Name = "promotionCreate"; createButton.Visible = owner;
         AddAction(QuietRefresh(async (_, _) => await RefreshAsync()));
 
         search.Box.TextChanged += (_, _) => { if (!filling) FillList(); };
@@ -366,6 +464,7 @@ internal sealed class PromotionsView : WorkspacePage
                 case DateTimePicker picker: picker.ValueChanged += (_, _) => Typed(); break;
             }
         }
+        Add("kind", "Loại khuyến mãi", kindCombo);
         Add("code", "Mã ưu đãi", codeBox);
         Add("name", "Tên chương trình", nameBox);
         Add("type", "Cách giảm", typeCombo);
@@ -376,8 +475,12 @@ internal sealed class PromotionsView : WorkspacePage
         Add("ends", "Kết thúc", endPicker);
         Add("maxUses", "Lượt cả mã", maxBox);
         Add("perCustomer", "Lượt mỗi khách", perBox);
+        Add("audience", "Đối tượng", audienceCombo);
         Add("scope", "Áp cho", scopeCombo);
         Add("reason", "Lý do lập bản", reasonBox);
+        kindCombo.SelectedIndexChanged += (_, _) => { if (!filling && draft is { Of: null }) KindChosen(); };
+        tierEditor.Changed += Typed; tierEditor.Entered += c => detailScroll.Reveal(c);
+        detailScroll.Body.Controls.Add(tierEditor);
         includePicker.TakenElsewhere = (kind, id) => excludePicker.Items.Any(t => t.Kind == kind && t.Id == id);
         excludePicker.TakenElsewhere = (kind, id) => includePicker.Items.Any(t => t.Kind == kind && t.Id == id);
         foreach (var picker in new[] { includePicker, excludePicker })
@@ -391,7 +494,7 @@ internal sealed class PromotionsView : WorkspacePage
         detailScroll.Body.Controls.AddRange([backButton, codeLabel, nameLabel, stateTag, copyButton, versionButton, metaLine, face, verdict, gatesCaption, gates, calcCaption, calcSurface, calcResult,
             changes, warnings, editNotice, gate, cancelButton, saveButton, historyCaption, history, detailEmpty]);
         detailCard.SetBody(detailScroll);
-        Controls.Add(banner); Controls.Add(search); Controls.Add(listScroll); Controls.Add(detailCard); Controls.Add(empty);
+        Controls.Add(banner); Controls.Add(kinds); Controls.Add(search); Controls.Add(listScroll); Controls.Add(detailCard); Controls.Add(empty);
         SetEditing(false);
     }
 
@@ -402,13 +505,13 @@ internal sealed class PromotionsView : WorkspacePage
         promos.Clear();
         foreach (var row in rows) { var p = Parse(row); if (p.Code.Length > 0) promos.Add(p); }
         // A server before D72 returns the code row only: no amount, dates or versions.
-        outdated = rows.Count > 0 && rows.All(r => !r.TryGetProperty("versions", out _));
+        outdated = rows.Count > 0 && rows.All(r => !r.TryGetProperty("versions", out _) || !r.TryGetProperty("kind", out _));
         createButton.Enabled = !outdated;
-        banner.Show(outdated ? "API đang chạy bản cũ nên chưa trả mức giảm, thời hạn và lịch sử bản của mã. Trang chỉ hiện mã, trạng thái bật và giới hạn lượt, và chưa cho tạo mã hay lập bản. Chạy lại API từ mã nguồn hiện tại rồi bấm Làm mới." : "", Tone.Warn);
+        banner.Show(outdated ? "API đang chạy bản cũ nên chưa trả đủ nội dung khuyến mãi (loại, mức giảm, thời hạn, lịch sử bản). Trang chưa cho tạo khuyến mãi hay lập bản. Chạy lại API từ mã nguồn hiện tại rồi bấm Làm mới." : "", Tone.Warn);
         empty.Visible = promos.Count == 0;
         if (empty.Visible)
-            empty.Set("Chưa có mã ưu đãi", actor.Role == "owner" ? "Cửa hàng chưa tạo mã nào. Tạo mã đầu tiên: mức giảm, thời hạn, số lượt và hàng được áp dụng." : "Cửa hàng chưa tạo mã nào. Khi chủ cửa hàng tạo mã, mã sẽ hiện ở đây.",
-                actor.Role == "owner" ? "Tạo mã mới" : "Làm mới", actor.Role == "owner" ? () => _ = OpenAsync(null) : () => _ = RefreshAsync());
+            empty.Set("Chưa có khuyến mãi", actor.Role == "owner" ? "Tạo khuyến mãi đầu tiên: theo mức hóa đơn, theo voucher hoặc theo sản phẩm." : "Khi chủ cửa hàng tạo khuyến mãi, chương trình sẽ hiện ở đây.",
+                actor.Role == "owner" ? "Tạo khuyến mãi" : "Làm mới", actor.Role == "owner" ? () => _ = OpenAsync(null) : () => _ = RefreshAsync());
         if (draft is { Of: { } of } d && !saving)
         {
             var latest = promos.FirstOrDefault(p => p.Id == of.Id);
@@ -419,33 +522,41 @@ internal sealed class PromotionsView : WorkspacePage
                 d.NoteTone = Tone.Warn;
             }
         }
-        var counts = Tabs.ToDictionary(t => t.Key, t => promos.Count(p => InTab(t.Key, StateOf(p, DateTimeOffset.UtcNow))));
-        tabs.Show("off", counts["off"] > 0);
-        if (!HasLoaded && counts["usable"] == 0) { filling = true; tab = "all"; tabs.Select("all", false); filling = false; }
-        if (tab == "off" && counts["off"] == 0) { filling = true; tab = "all"; tabs.Select("all", false); filling = false; }
+        ShowTabs();
         FillList();
         if (!saving) { Status.ForeColor = outdated ? Ui.Warning : Ui.Muted; Status.Text = outdated ? "API bản cũ: chưa có mức giảm và thời hạn (D72)." : promos.Count > 0 ? $"{Kit.N(promos.Count)} mã · cập nhật lúc {DateTimeOffset.Now:HH:mm}." : ""; }
         Rearrange();
+    }
+
+    private List<Promo> OfKind() => promos.Where(p => kindFilter == "all" || p.Kind == kindFilter).ToList();
+    /// <summary>Keeps the state tab on one that has something for the kind being looked at.</summary>
+    private void ShowTabs()
+    {
+        var now = DateTimeOffset.UtcNow; var mine = OfKind(); int Count(string key) => mine.Count(p => InTab(key, StateOf(p, now)));
+        tabs.Show("off", Count("off") > 0);
+        if (tab is "usable" or "off" && Count(tab) == 0 && (!HasLoaded || tab == "off" || mine.Count > 0)) { filling = true; tab = "all"; tabs.Select("all", false); filling = false; }
     }
 
     /// <summary>The tickets for the tab, or every code that matches the search, wherever its state.</summary>
     private void FillList()
     {
         var now = DateTimeOffset.UtcNow; var query = search.Box.Text.Trim(); var code = Normalize(query);
-        List<Promo> shown; string note;
+        List<Promo> shown; string note; var mine = OfKind();
         if (query.Length > 0)
         {
-            shown = promos.Where(p => p.Code.Contains(code, StringComparison.Ordinal) || p.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase) || p.Current is { } v && Scope(v).Contains(query, StringComparison.CurrentCultureIgnoreCase))
-                .OrderBy(p => p.Code == code ? 0 : p.Code.StartsWith(code, StringComparison.Ordinal) ? 1 : 2).ThenBy(p => (int)StateOf(p, now)).ThenBy(p => p.Code, StringComparer.Ordinal).ToList();
+            bool Matches(Promo p) => p.Code.Contains(code, StringComparison.Ordinal) || p.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase) || p.Current is { } v && Scope(v).Contains(query, StringComparison.CurrentCultureIgnoreCase);
+            foreach (var k in PromotionKinds.Filter) kinds.SetCount(k.Key, promos.Count(p => (k.Key == "all" || p.Kind == k.Key) && Matches(p)));
+            shown = mine.Where(Matches).OrderBy(p => p.Code == code ? 0 : p.Code.StartsWith(code, StringComparison.Ordinal) ? 1 : 2).ThenBy(p => (int)StateOf(p, now)).ThenBy(p => p.Code, StringComparer.Ordinal).ToList();
             foreach (var t in Tabs) tabs.SetCount(t.Key, shown.Count(p => InTab(t.Key, StateOf(p, now))));
             tabs.Clear();
-            note = shown.Count == 0 ? $"Không có mã nào khớp “{query}”. Hỏi lại khách mã in trên phiếu hoặc tin nhắn, mã có thể đã gõ sai." : "";
+            note = shown.Count == 0 ? $"Không có mã nào khớp “{query}”" + (kindFilter == "all" ? ". Hỏi lại khách mã in trên phiếu hoặc tin nhắn, mã có thể đã gõ sai." : $" trong loại {PromotionKinds.Name(kindFilter).ToLower(CultureInfo.GetCultureInfo("vi-VN"))}. Chọn Tất cả loại để tìm hết.") : "";
         }
         else
         {
-            foreach (var t in Tabs) tabs.SetCount(t.Key, promos.Count(p => InTab(t.Key, StateOf(p, now))));
+            foreach (var t in Tabs) tabs.SetCount(t.Key, mine.Count(p => InTab(t.Key, StateOf(p, now))));
+            foreach (var k in PromotionKinds.Filter) kinds.SetCount(k.Key, promos.Count(p => k.Key == "all" || p.Kind == k.Key));
             if (tabs.Selected != tab) { filling = true; tabs.Select(tab, false); filling = false; }
-            var inTab = promos.Where(p => InTab(tab, StateOf(p, now)));
+            var inTab = mine.Where(p => InTab(tab, StateOf(p, now)));
             shown = (tab switch
             {
                 "usable" => inTab.OrderBy(p => p.Current!.Ends),
@@ -455,7 +566,8 @@ internal sealed class PromotionsView : WorkspacePage
             }).ThenBy(p => p.Code, StringComparer.Ordinal).ToList();
             note = shown.Count > 0 ? "" : tab switch
             {
-                "usable" => "Không có mã nào dùng được lúc này.", "upcoming" => "Không có mã nào sắp áp dụng.", "exhausted" => "Không có mã nào hết lượt.", "expired" => "Không có mã nào hết hạn.", _ => "Chưa có mã nào."
+                "usable" => "Không có khuyến mãi nào đang chạy.", "upcoming" => "Không có khuyến mãi nào sắp áp dụng.", "exhausted" => "Không có khuyến mãi nào hết lượt.", "expired" => "Không có khuyến mãi nào hết hạn.",
+                _ when kindFilter != "all" => $"Chưa có khuyến mãi loại này. {PromotionKinds.Explain(kindFilter)}", _ => "Chưa có khuyến mãi nào."
             };
         }
         var keep = query.Length > 0 && shown.FirstOrDefault(p => p.Code == code) is { } exact ? exact.Id : selectedId;
@@ -479,7 +591,7 @@ internal sealed class PromotionsView : WorkspacePage
     {
         if (!HasLoaded) await RefreshAsync();
         if (promos.All(p => p.Id != id)) return;
-        filling = true; search.Box.Clear(); tab = "all"; tabs.Select("all", false); filling = false;
+        filling = true; search.Box.Clear(); tab = "all"; tabs.Select("all", false); kindFilter = "all"; kinds.Select("all", false); filling = false;
         selectedId = id; FillList(); if (Selected is { } p) Opened(p);
     }
     private void CopyCode()
@@ -496,7 +608,7 @@ internal sealed class PromotionsView : WorkspacePage
         var now = DateTimeOffset.UtcNow;
         if (Selected is not { } p)
         {
-            detailEmpty.Text = promos.Count == 0 ? "" : "Chọn một mã bên trái để xem điều kiện dùng.";
+            detailEmpty.Text = promos.Count == 0 ? "" : "Chọn một khuyến mãi bên trái để xem điều kiện.";
             Rearrange(); return;
         }
         var state = StateOf(p, now);
@@ -504,12 +616,16 @@ internal sealed class PromotionsView : WorkspacePage
         ShowName(p.Name, "Chưa đặt tên chương trình");
         stateTag.Set(Label(state), ToneOf(state));
         metaLine.Text = p.Current is { } v
-            ? $"Bản {v.No} đang áp dụng · " + (v.At is { } at ? $"lập {When(at)}" + (v.By.Length > 0 ? " bởi " + v.By : "") : "lập từ dữ liệu khởi tạo, không rõ người lập")
+            ? (p.Automatic ? PromotionKinds.Name(p.Kind) + " · mã nội bộ, khách không cần nhập · " : "") + $"Bản {v.No} đang áp dụng · " + (v.At is { } at ? $"lập {When(at)}" + (v.By.Length > 0 ? " bởi " + v.By : "") : "lập từ dữ liệu khởi tạo, không rõ người lập")
             : outdated ? "API bản cũ chưa trả nội dung bản đang áp dụng." : "Mã chưa có bản nào.";
         face.Set(p.Code, p.Current, state);
         verdict.Show(outdated ? "Cần API mới để biết mã có dùng được không." : Verdict(p, now), outdated ? Tone.Warn : state == State.Usable ? Tone.Good : state == State.Upcoming ? Tone.Info : Tone.Warn);
         gates.Set(p, now, outdated);
         history.Set(p, outdated);
+        gatesCaption.Text = p.Automatic ? "Khi nào được giảm" : "Khi khách nhập mã";
+        calcCaption.Text = p.Kind == PromotionKinds.Order ? "Thử tính cho một hóa đơn" : p.Kind == PromotionKinds.Product ? "Thử tính giá sau giảm" : "Thử tính cho giỏ của khách";
+        calcBox.PlaceholderText = p.Kind == PromotionKinds.Order ? "Tiền hàng, ví dụ 25.000.000" : p.Kind == PromotionKinds.Product ? "Giá bán một sản phẩm" : "Tiền hàng thuộc phạm vi, ví dụ 25.000.000";
+        calcBox.AccessibleName = p.Kind == PromotionKinds.Order ? "Tiền hàng của hóa đơn (đồng)" : p.Kind == PromotionKinds.Product ? "Giá bán một sản phẩm (đồng)" : "Tiền hàng thuộc phạm vi trong giỏ (đồng)";
         versionButton.Enabled = !outdated && p.Current is not null && !saving;
         versionButton.AccessibleDescription = outdated ? "API bản cũ chưa trả nội dung bản hiện hành." : $"Lập bản {p.Current?.No + 1} cho mã {p.Code}";
         UpdateTrial();
@@ -526,13 +642,13 @@ internal sealed class PromotionsView : WorkspacePage
     {
         if (Selected is not { Current: { } v } p) { calcResult.Text = ""; return; }
         var typed = calcBox.Text.Trim();
-        if (typed.Length == 0) { calcResult.Text = $"Nhập tổng tiền các món thuộc phạm vi ({Scope(v).ToLower(CultureInfo.GetCultureInfo("vi-VN"))}) để biết khách được giảm bao nhiêu."; calcResult.ForeColor = Ui.Muted; calcResult.Font = Kit.Small; Rearrange(); return; }
+        if (typed.Length == 0) { calcResult.Text = p.Kind == PromotionKinds.Order ? "Nhập tiền hàng để biết hóa đơn được giảm bao nhiêu." : p.Kind == PromotionKinds.Product ? "Nhập giá bán để biết giá sau giảm." : $"Nhập tổng tiền các món thuộc phạm vi ({Scope(v).ToLower(CultureInfo.GetCultureInfo("vi-VN"))}) để biết khách được giảm bao nhiêu."; calcResult.ForeColor = Ui.Muted; calcResult.Font = Kit.Small; Rearrange(); return; }
         if (Digits(typed) is not { } amount) { calcResult.Text = "Nhập số tiền, ví dụ 25.000.000."; calcResult.ForeColor = Ui.Danger; calcResult.Font = Kit.Small; Rearrange(); return; }
         var (discount, problem) = Discount(v, amount);
         var usable = StateOf(p, DateTimeOffset.UtcNow) == State.Usable;
         calcResult.Text = problem is not null ? problem
-            : $"Giảm {Money(discount)}, khách trả {Money(amount - discount)} cho phần hàng này." + (v.Type == "percentage" && v.Cap is { } cap && discount == cap && (long)((BigInteger)amount * v.Value / 100) > cap ? " Đã chạm trần giảm." : "")
-              + (usable ? "" : " Mã chưa dùng được lúc này, con số chỉ để tham khảo.");
+            : (p.Kind == PromotionKinds.Product ? $"Giảm {Money(discount)}, giá bán còn {Money(amount - discount)}." : $"Giảm {Money(discount)}, khách trả {Money(amount - discount)} cho phần hàng này.") + (v.Type == "percentage" && v.Steps.LastOrDefault(s => s.Min <= amount) is { Cap: { } cap } step && discount == cap && (long)((BigInteger)amount * step.Value / 100) > cap ? " Đã chạm trần giảm." : "")
+              + (usable ? "" : p.Automatic ? " Chương trình không chạy lúc này, con số chỉ để tham khảo." : " Mã chưa dùng được lúc này, con số chỉ để tham khảo.");
         calcResult.ForeColor = problem is not null ? Ui.Warning : usable ? Ui.Success : Ui.Muted; calcResult.Font = problem is not null ? Kit.Small : Kit.Strong;
         Rearrange();
     }
@@ -546,9 +662,9 @@ internal sealed class PromotionsView : WorkspacePage
         foreach (var c in new Control[] { changes, warnings, gate, cancelButton, saveButton }) c.Visible = on;
         if (!on) editNotice.Show("", Tone.Info);
         foreach (var f in fields.Values) f.Caption.Visible = f.Surface.Visible = f.Hint.Visible = on;
-        includePicker.Visible = excludePicker.Visible = on;
+        includePicker.Visible = excludePicker.Visible = tierEditor.Visible = on;
         copyButton.Visible = !on; versionButton.Visible = owner && !on;
-        createButton.Enabled = !on && !outdated; tabs.Enabled = search.Enabled = list.Enabled = !on;
+        createButton.Enabled = !on && !outdated; kinds.Enabled = tabs.Enabled = search.Enabled = list.Enabled = !on;
     }
 
     private async Task OpenAsync(Promo? of)
@@ -564,7 +680,10 @@ internal sealed class PromotionsView : WorkspacePage
         draft = new Draft { Of = of, Base = of?.Current };
         var v = of?.Current; var now = DateTime.UtcNow.Add(Vn);
         filling = true;
-        codeBox.Text = of?.Code ?? ""; codeBox.ReadOnly = of is not null; nameBox.Text = of?.Name ?? "";
+        var kind = of?.Kind ?? (kindFilter == "all" ? PromotionKinds.Voucher : kindFilter);
+        Choose(kindCombo, kind); Choose(audienceCombo, of?.NewOnly == true ? "new" : "all"); suggested = of is null ? PromotionKinds.SuggestCode(kind, promos.Select(p => p.Code).ToHashSet(), now) : "";
+        tierEditor.Load(v is { Kind: PromotionKinds.Order } ? v.Steps.Select(s => new TierEditor.Row(Kit.N(s.Min), v.Type == "percentage" ? s.Value.ToString(Inv) : Kit.N(s.Value), s.Cap is { } most ? Kit.N(most) : "")) : []);
+        codeBox.Text = of?.Code ?? suggested; codeBox.ReadOnly = of is not null; nameBox.Text = of?.Name ?? "";
         Choose(typeCombo, v?.Type ?? "fixed");
         valueBox.Text = v is null ? "" : v.Type == "percentage" ? v.Value.ToString(Inv) : Kit.N(v.Value);
         capBox.Text = v?.Cap is { } cap ? Kit.N(cap) : "";
@@ -581,21 +700,34 @@ internal sealed class PromotionsView : WorkspacePage
         filling = false;
         SetEditing(true);
         if (narrow) showDetail = true;
-        codeLabel.Text = of?.Code ?? "Mã mới"; stateTag.Set(of is null ? "Đang tạo" : $"Đang lập bản {v!.No + 1}", Tone.Accent);
-        metaLine.Text = of is null ? "Chưa ghi gì cho tới khi bấm Lưu." : $"Từ bản {v!.No}. Chưa ghi gì cho tới khi bấm Lưu.";
+        codeLabel.Text = of?.Code ?? "Khuyến mãi mới"; stateTag.Set(of is null ? "Đang tạo" : $"Đang lập bản {v!.No + 1}", Tone.Accent);
+        metaLine.Text = of is null ? "Chưa ghi gì cho tới khi bấm Tạo." : $"Từ bản {v!.No}. Chưa ghi gì cho tới khi bấm Lưu.";
         Typed(); detailScroll.ToTop();
-        (of is null ? codeBox : of.Name.Length == 0 ? nameBox : (Control)valueBox).Focus();
-        Status.ForeColor = Ui.Muted; Status.Text = of is null ? "Đang tạo mã mới. Chưa ghi gì cho tới khi bấm Lưu." : $"Đang lập bản {v!.No + 1} cho {of.Code}. Chưa ghi gì cho tới khi bấm Lưu.";
+        if (of is { Kind: PromotionKinds.Order, Name.Length: > 0 }) tierEditor.FocusFirst(); else (of is null ? kindCombo : of.Name.Length == 0 ? nameBox : (Control)valueBox).Focus();
+        Status.ForeColor = Ui.Muted; Status.Text = of is null ? "Đang tạo khuyến mãi mới. Chưa ghi gì cho tới khi bấm Tạo." : $"Đang lập bản {v!.No + 1} cho {of.Code}. Chưa ghi gì cho tới khi bấm Lưu.";
     }
     private static void Choose(ComboBox combo, string value) { for (var i = 0; i < combo.Items.Count; i++) if ((combo.Items[i] as Choice)?.Value == value) { combo.SelectedIndex = i; return; } if (combo.Items.Count > 0) combo.SelectedIndex = 0; }
 
-    internal Entry Current() => new(codeBox.Text, nameBox.Text, Ui.Selected(typeCombo), valueBox.Text, capBox.Text, minBox.Text, startPicker.Value, endPicker.Value, maxBox.Text, perBox.Text,
+    /// <summary>A new promotion changes kind: an automatic one gets a code of its own, unless the owner typed one.</summary>
+    private void KindChosen()
+    {
+        var next = PromotionKinds.SuggestCode(Ui.Selected(kindCombo), promos.Select(p => p.Code).ToHashSet(), DateTime.UtcNow.Add(Vn));
+        if (codeBox.Text.Trim().Length == 0 || codeBox.Text == suggested) { filling = true; codeBox.Text = next; filling = false; }
+        suggested = next; Typed();
+    }
+
+    internal Entry Current()
+    {
+        var kind = draft?.Of?.Kind ?? Ui.Selected(kindCombo); var steps = tierEditor.Rows; var order = kind == PromotionKinds.Order && steps.Count > 0;
+        return FromFields(order ? steps[0] : new(minBox.Text, valueBox.Text, capBox.Text)) with { Kind = kind, Higher = order ? steps.Skip(1).ToList() : [], NewOnly = Ui.Selected(audienceCombo) == "new" };
+    }
+    private Entry FromFields(TierEditor.Row first) => new(codeBox.Text, nameBox.Text, Ui.Selected(typeCombo), first.Value, first.Cap, first.Min, startPicker.Value, endPicker.Value, maxBox.Text, perBox.Text,
         Ui.Selected(scopeCombo), includePicker.Items.Concat(excludePicker.Items).ToList(), reasonBox.Text);
     private bool Dirty()
     {
         if (draft is null) return false;
         var e = Current();
-        if (draft.Of is not { } of) return e.Code.Trim().Length > 0 || e.Name.Trim().Length > 0 || e.Value.Trim().Length > 0 || e.Reason.Trim().Length > 0 || e.Targets.Count > 0;
+        if (draft.Of is not { } of) return e.Code.Trim().Length > 0 && e.Code != suggested || e.Name.Trim().Length > 0 || e.Steps.Any(t => t.Value.Trim().Length > 0) || e.Reason.Trim().Length > 0 || e.Targets.Count > 0;
         return Diff(draft.Base!, Preview(e, draft.Base, 0)).Count > 0 || LimitChanges(e, of).Count > 0 || e.Reason.Trim().Length > 0;
     }
 
@@ -608,31 +740,45 @@ internal sealed class PromotionsView : WorkspacePage
         var preview = Preview(e, d.Base, (d.Base?.No ?? 0) + 1);
         var previewState = Vietnam(e.Ends) <= now ? State.Expired : Vietnam(e.Starts) > now ? State.Upcoming : State.Usable;
         face.Set(isNew ? (Normalize(e.Code).Length > 0 ? Normalize(e.Code) : "MÃ MỚI") : d.Of!.Code, preview, previewState);
-        if (isNew) codeLabel.Text = Normalize(e.Code).Length > 0 ? Normalize(e.Code) : "Mã mới";
+        if (isNew) codeLabel.Text = Normalize(e.Code).Length > 0 ? Normalize(e.Code) : "Khuyến mãi mới";
         ShowName(e.Name.Trim(), "Chưa đặt tên chương trình");
-        var list = isNew ? (problems.ContainsKey("value") ? [] : Summary(preview)) : Diff(d.Base!, preview).Concat(LimitChanges(e, d.Of!)).ToList();
-        changes.Text = isNew ? (list.Count > 0 ? "Mã mới: " + string.Join("\n", list) : "Nhập mức giảm để xem trước.") : list.Count > 0 ? string.Join("\n", list) : $"Chưa đổi gì so với bản {d.Base!.No}.";
+        var list = isNew ? (problems.ContainsKey("value") || problems.ContainsKey("tiers") ? [] : Summary(preview)) : Diff(d.Base!, preview).Concat(LimitChanges(e, d.Of!)).ToList();
+        changes.Text = isNew ? (list.Count > 0 ? PromotionKinds.Name(e.Kind) + ": " + string.Join("\n", list) : "Nhập mức giảm để xem trước.") : list.Count > 0 ? string.Join("\n", list) : $"Chưa đổi gì so với bản {d.Base!.No}.";
         changes.ForeColor = list.Count > 0 ? Ui.Primary : Ui.Muted;
         var warns = Warnings(e, d.Of, now); warnings.Text = string.Join("\n", warns); warnings.Visible = warns.Count > 0;
         var percent = e.Type == "percentage";
         fields["value"].Caption.Text = percent ? "Mức giảm · %" : "Mức giảm · ₫";
         valueBox.AccessibleName = percent ? "Mức giảm (phần trăm)" : "Mức giảm (đồng)";
-        fields["code"].Caption.Visible = fields["code"].Surface.Visible = fields["code"].Hint.Visible = isNew;
-        fields["cap"].Caption.Visible = fields["cap"].Surface.Visible = fields["cap"].Hint.Visible = percent;
-        includePicker.Visible = e.Scope == "pick"; excludePicker.Visible = true;
+        bool auto = PromotionKinds.Automatic(e.Kind), order = e.Kind == PromotionKinds.Order, product = e.Kind == PromotionKinds.Product;
+        if (product) fields["value"].Caption.Text = percent ? "Giảm mỗi sản phẩm · %" : "Giảm mỗi sản phẩm · ₫";
+        fields["code"].Caption.Text = auto ? "Mã nội bộ" : "Mã ưu đãi"; fields["maxUses"].Caption.Text = auto ? "Số đơn được giảm" : "Lượt cả mã"; fields["perCustomer"].Caption.Text = order ? "Số đơn mỗi khách" : "Lượt mỗi khách";
+        fields["cap"].Caption.Text = product ? "Giảm tối đa mỗi sản phẩm · ₫" : "Trần giảm · ₫";
+        shownFields.Clear();
+        foreach (var (key, f) in fields)
+        {
+            var on = key switch { "kind" or "code" => isNew, "value" => !order, "cap" => percent && !order, "min" or "audience" or "scope" => !auto, "perCustomer" => !product, _ => true };
+            if (on) shownFields.Add(key);
+            f.Caption.Visible = f.Surface.Visible = f.Hint.Visible = on;
+        }
+        var stepWrong = e.Steps.Any(t => t.Value.Trim().Length > 0) ? problems.GetValueOrDefault("tiers") : null;
+        tierEditor.Visible = order; tierEditor.SetPercent(percent); tierEditor.Enabled = !saving;
+        tierEditor.SetHint(stepWrong ?? "Tính trên tiền hàng, không gồm Care và phí giao. Hóa đơn đạt nhiều mức thì lấy mức cao nhất.", stepWrong is not null);
+        includePicker.Visible = Picks(e); excludePicker.Visible = !order;
         includePicker.Enabled = excludePicker.Enabled = !saving;
         includePicker.SetProblem(problems.GetValueOrDefault("scope") ?? "");
         var hints = new Dictionary<string, string>
         {
-            ["code"] = "Khách gõ mã này khi đặt hàng. Không phân biệt hoa thường.",
-            ["name"] = "Tên để nhân viên và chủ cửa hàng nhận ra chương trình. Tối đa 120 ký tự.",
-            ["type"] = percent ? "Phần trăm trên hàng thuộc phạm vi." : "Trừ thẳng số tiền vào hàng thuộc phạm vi.",
-            ["value"] = percent ? "Từ 1 đến 100%." : "Không vượt quá tiền hàng thuộc phạm vi.",
+            ["kind"] = PromotionKinds.Explain(e.Kind),
+            ["code"] = auto ? "Chỉ để cửa hàng tra cứu và xem báo cáo. Khách không cần nhập." : "Khách chọn mã này khi đặt hàng. Không phân biệt hoa thường.",
+            ["name"] = auto ? "Khách thấy tên này trên web và trong đơn hàng. Tối đa 120 ký tự." : "Tên khách thấy bên cạnh mã. Tối đa 120 ký tự.",
+            ["type"] = order ? "Dùng chung cho mọi mức bên dưới." : product ? percent ? "Phần trăm trên giá bán." : "Trừ thẳng vào giá bán." : percent ? "Phần trăm trên hàng thuộc phạm vi." : "Trừ thẳng số tiền vào hàng thuộc phạm vi.",
+            ["value"] = percent ? "Từ 1 đến 100%." : product ? "Không vượt quá giá bán." : "Không vượt quá tiền hàng thuộc phạm vi.",
+            ["audience"] = e.NewOnly ? "Khách chưa có đơn nào. Đơn đã hủy hoặc hết hạn không tính." : "Ai cũng dùng được.",
             ["cap"] = "Để trống: không giới hạn số tiền giảm.",
             ["min"] = "Tính trên hàng thuộc phạm vi. Để trống: không cần.",
             ["starts"] = "Giờ Việt Nam.",
             ["ends"] = Vietnam(e.Ends) > Vietnam(e.Starts) ? $"Kéo dài {Span(Vietnam(e.Ends) - Vietnam(e.Starts))}." : "",
-            ["maxUses"] = d.Of is { } of ? $"Tính cho cả mã, gồm {Kit.N(of.Used)} lượt đã dùng qua các bản. 0: không giới hạn." : "0: không giới hạn.",
+            ["maxUses"] = d.Of is { } of ? $"Tính cho cả {(auto ? "chương trình" : "mã")}, gồm {Kit.N(of.Used)} lượt đã dùng qua các bản. 0: không giới hạn." : "0: không giới hạn.",
             ["perCustomer"] = "Mỗi tài khoản khách. 0: không giới hạn.",
             ["scope"] = e.Scope == "pick" ? "Chỉ hàng trong danh sách Được giảm mới tính mức giảm." : "Mọi hàng đều được giảm, trừ các mục ở phần Trừ ra.",
             ["reason"] = "Ghi vào lịch sử bản, cùng tên bạn."
@@ -648,12 +794,12 @@ internal sealed class PromotionsView : WorkspacePage
         var unchanged = !isNew && list.Count == 0;
         var first = FieldOrder.FirstOrDefault(problems.ContainsKey);
         gate.Text = saving ? "" : unchanged ? "Chưa đổi gì để lưu." : first is not null ? problems[first] : "";
-        saveButton.Text = saveButton.AccessibleName = isNew ? "Tạo mã" : $"Lưu bản {d.Base!.No + 1}";
+        saveButton.Text = saveButton.AccessibleName = isNew ? auto ? "Tạo khuyến mãi" : "Tạo mã" : $"Lưu bản {d.Base!.No + 1}";
         saveButton.Enabled = !saving && problems.Count == 0 && !unchanged; cancelButton.Enabled = !saving;
         Rearrange();
     }
 
-    private static readonly string[] FieldOrder = ["code", "name", "value", "cap", "min", "ends", "maxUses", "perCustomer", "scope", "reason"];
+    private static readonly string[] FieldOrder = ["code", "name", "value", "tiers", "cap", "min", "ends", "maxUses", "perCustomer", "scope", "reason"];
 
     internal void Cancel()
     {
@@ -691,13 +837,14 @@ internal sealed class PromotionsView : WorkspacePage
         if (!done || IsDisposed) return;
         var number = result.ValueKind == JsonValueKind.Object ? Kit.Int(result, "version") : 0; var id = Ui.Text(result, "promotionId");
         draft = null; SetEditing(false);
-        if (id.Length > 0) { selectedId = id; filling = true; search.Box.Clear(); tab = "all"; tabs.Select("all", false); filling = false; }
+        if (id.Length > 0) { selectedId = id; filling = true; search.Box.Clear(); tab = "all"; tabs.Select("all", false); if (kindFilter != "all") { kindFilter = e.Kind; kinds.Select(e.Kind, false); } filling = false; }
         await RefreshAsync();
         if (IsDisposed) return;
         var code = Normalize(e.Code); var start = Vietnam(e.Starts);
         Status.ForeColor = Ui.Success;
-        Status.Text = (d.Of is null ? $"Đã tạo mã {code}." : $"Đã lưu bản {number} cho {code}.")
-            + (start > DateTimeOffset.UtcNow ? $" Mã dùng được từ {When(start)}." : d.Of is null ? " Khách dùng được ngay." : " Khách dùng được ngay theo nội dung mới; đơn đã đặt giữ mức giảm lúc đặt.")
+        Status.Text = (d.Of is null ? $"Đã tạo {(PromotionKinds.Automatic(e.Kind) ? "khuyến mãi" : "mã")} {code}." : $"Đã lưu bản {number} cho {code}.")
+            + (PromotionKinds.Automatic(e.Kind) ? start > DateTimeOffset.UtcNow ? $" Tự giảm từ {When(start)}." : " Web tự giảm ngay từ bây giờ; đơn đã đặt giữ mức giảm lúc đặt."
+                : start > DateTimeOffset.UtcNow ? $" Mã dùng được từ {When(start)}." : d.Of is null ? " Khách dùng được ngay." : " Khách dùng được ngay theo nội dung mới; đơn đã đặt giữ mức giảm lúc đặt.")
             + (number > expected && d.Of is not null ? $" Trong lúc bạn sửa, phiên khác đã lập bản {number - 1}; bản của bạn là bản {number} và đang áp dụng." : "");
         Ui.Pulse(face); if (Selected is not null) versionButton.Focus();
     }
@@ -716,6 +863,9 @@ internal sealed class PromotionsView : WorkspacePage
         var any = !empty.Visible;
         var detail = any && (!narrow || showDetail || draft is not null);
         var rail = any && (!narrow || !detail);
+        // The three kinds head the page; the states of the chosen kind are the finer choice.
+        kinds.Visible = rail;
+        if (rail) { kinds.SetBounds(body.Left, body.Top, Math.Min(body.Width, kinds.PreferredWidth), this.S(36)); body = Rectangle.FromLTRB(body.Left, body.Top + this.S(46), body.Right, body.Bottom); }
         // The filter row sits beside the title while it fits; on a smaller page it takes its own row above the list.
         tabsBelow = this.Logical(Width) < 1180;
         tabs.Visible = !tabsBelow || rail;
@@ -754,7 +904,7 @@ internal sealed class PromotionsView : WorkspacePage
         var none = Selected is null && draft is null;
         foreach (var c in new Control[] { codeLabel, nameLabel, stateTag, metaLine, face, historyCaption, history }) c.Visible = !none;
         if (none) copyButton.Visible = versionButton.Visible = verdict.Visible = gatesCaption.Visible = gates.Visible = calcCaption.Visible = calcSurface.Visible = calcResult.Visible = false;
-        else if (draft is null) { copyButton.Visible = verdict.Visible = gatesCaption.Visible = gates.Visible = true; versionButton.Visible = actor.Role == "owner"; }
+        else if (draft is null) { copyButton.Visible = Selected is { Automatic: false }; verdict.Visible = gatesCaption.Visible = gates.Visible = true; versionButton.Visible = actor.Role == "owner"; }
         detailEmpty.Visible = none;
         if (none) { detailEmpty.SetBounds(pad, this.S(80), w, this.S(60)); return this.S(200); }
         if (backButton.Visible || narrow && draft is null) { var b = Kit.Fit(backButton); backButton.SetBounds(pad, y, b.Width, b.Height); y += b.Height + this.S(10); }
@@ -801,18 +951,19 @@ internal sealed class PromotionsView : WorkspacePage
         y += this.S(10);
         var two = this.Logical(w) >= 540; var colW = two ? (w - this.S(16)) / 2 : w;
         var rows = new List<string[]>();
-        rows.Add(fields["code"].Surface.Visible ? ["code", "name"] : ["name"]);
-        rows.Add(["type", "value"]);
-        rows.Add(fields["cap"].Surface.Visible ? ["cap", "min"] : ["min"]);
-        rows.Add(["starts", "ends"]); rows.Add(["maxUses", "perCustomer"]);
-        rows.Add(["scope"]);
+        foreach (var pair in new string[][] { ["kind"], ["code", "name"], ["type", "value"], ["tiers"], ["cap", "min"], ["starts", "ends"], ["maxUses", "perCustomer"], ["audience", "scope"] })
+        {
+            var shown = pair.Where(k => k == "tiers" ? tierEditor.Visible : shownFields.Contains(k)).ToArray();
+            if (shown.Length > 0) rows.Add(shown);
+        }
         foreach (var row in rows.SelectMany(r => two ? [r] : r.Select(k => new[] { k })))
         {
+            if (row[0] == "tiers") { var th = tierEditor.Measure(w); tierEditor.SetBounds(pad, y, w, th); tierEditor.PerformLayout(); y += th + this.S(14); continue; }
             var height = 0;
             for (var i = 0; i < row.Length; i++)
             {
                 var (caption, surface, hint, _) = fields[row[i]]; var x = pad + i * (colW + this.S(16));
-                var fw = Math.Min(colW, this.S(row[i] is "name" or "scope" ? 420 : 300));
+                var fw = Math.Min(colW, this.S(row[i] is "name" or "scope" or "kind" ? 420 : 300));
                 caption.SetBounds(x, y, colW, this.S(22)); surface.SetBounds(x, y + this.S(22), fw, this.S(42));
                 var hh = Tall(hint.Text, Kit.Small, colW); hint.SetBounds(x, y + this.S(68), colW, hh); height = Math.Max(height, this.S(68) + hh);
             }
@@ -844,7 +995,7 @@ internal sealed class PromotionsView : WorkspacePage
     {
         if (!CanLeave()) return false;
         if (draft is null || !Dirty()) return true;
-        return MessageBox.Show(FindForm(), (draft.Of is null ? "Mã mới" : "Bản mới của " + draft.Of.Code) + " đang soạn chưa lưu.\n\nThoát và bỏ phần đang soạn?", "Ưu đãi chưa lưu", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        return MessageBox.Show(FindForm(), (draft.Of is null ? "Khuyến mãi mới" : "Bản mới của " + draft.Of.Code) + " đang soạn chưa lưu.\n\nThoát và bỏ phần đang soạn?", "Ưu đãi chưa lưu", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
     }
 }
 
@@ -896,7 +1047,7 @@ internal sealed class CouponList : Control
     internal CouponList()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
-        TabStop = true; BackColor = Ui.Paper; AccessibleRole = AccessibleRole.List; AccessibleName = "Danh sách mã ưu đãi";
+        TabStop = true; BackColor = Ui.Paper; AccessibleRole = AccessibleRole.List; AccessibleName = "Danh sách khuyến mãi";
     }
     private int Row => this.S(112); private int Gap => this.S(10);
     internal int Measure() => items.Count == 0 ? 0 : items.Count * (Row + Gap);
@@ -921,7 +1072,7 @@ internal sealed class CouponList : Control
     {
         if (Selected is not { } p) { AccessibleDescription = "Không có mã"; return; }
         var s = PromotionsView.StateOf(p, now); var v = p.Current;
-        AccessibleDescription = $"{p.Code}{(p.Name.Length > 0 ? ", " + p.Name : "")}, {PromotionsView.Label(s)}" + (v is null ? "" : $", {PromotionsView.Headline(v)}, {PromotionsView.Scope(v)}") + $". Mục {selected + 1} trên {items.Count}. Enter để mở.";
+        AccessibleDescription = $"{p.Code}{(p.Name.Length > 0 ? ", " + p.Name : "")}, {PromotionsView.Label(s)}" + (v is null ? "" : $", {PromotionKinds.Name(p.Kind)}, {PromotionsView.Headline(v)}, {PromotionsView.Scope(v)}") + $". Mục {selected + 1} trên {items.Count}. Enter để mở.";
     }
     protected override bool IsInputKey(Keys keyData) => keyData is Keys.Up or Keys.Down or Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown || base.IsInputKey(keyData);
     protected override void OnKeyDown(KeyEventArgs e)
@@ -954,11 +1105,11 @@ internal sealed class CouponList : Control
             if (v is null) Kit.Draw(g, "—", Kit.Section, stub, Ui.Muted, TextFormatFlags.HorizontalCenter);
             else
             {
-                Kit.Draw(g, "Giảm", Kit.Small, new Rectangle(stub.Left, top + this.S(10), stub.Width, this.S(20)), Ui.Muted, TextFormatFlags.HorizontalCenter);
+                Kit.Draw(g, PromotionsView.Lead(v), Kit.Small, new Rectangle(stub.Left, top + this.S(10), stub.Width, this.S(20)), Ui.Muted, TextFormatFlags.HorizontalCenter);
                 var amount = PromotionsView.Amount(v);
                 using var big = TicketShape.Fit(g, amount, stub.Width, v.Type == "percentage" ? 20f : 14f, 9f);
                 Kit.Draw(g, amount, big, new Rectangle(stub.Left, top + this.S(30), stub.Width, this.S(32)), state == PromotionsView.State.Usable ? Ui.Primary : Ui.Ink, TextFormatFlags.HorizontalCenter);
-                var under = v.Type == "percentage" ? v.Cap is { } cap ? "tối đa " + Short(cap) : "không trần" : v.MinPurchase > 0 ? "từ " + Short(v.MinPurchase) : "";
+                var under = v.Kind == PromotionKinds.Product ? "mỗi sản phẩm" : v.Type == "percentage" ? v.Top.Cap is { } cap ? "tối đa " + Short(cap) : "không trần" : v.MinPurchase > 0 ? "từ " + Short(v.MinPurchase) : "";
                 if (under.Length > 0) Kit.Draw(g, under, Kit.Small, new Rectangle(stub.Left, top + this.S(62), stub.Width, this.S(20)), Ui.Muted, TextFormatFlags.HorizontalCenter);
             }
             // Body: code and state, scope, then when and how many uses are left.
@@ -968,7 +1119,7 @@ internal sealed class CouponList : Control
             Kit.Pill(g, this, pill, PromotionsView.ToneOf(state), r.Right - this.S(12), r.Top + this.S(22), true);
             Kit.Draw(g, p.Code, PromotionsView.CodeFont, new Rectangle(x, r.Top + this.S(10), Math.Max(10, w - pillW - this.S(8)), this.S(24)), Ui.Ink);
             Kit.Draw(g, p.Name.Length > 0 ? p.Name : "Chưa đặt tên", Kit.Strong, new Rectangle(x, r.Top + this.S(36), w, this.S(22)), p.Name.Length > 0 ? Ui.Ink : Ui.Muted);
-            Kit.Draw(g, v is null ? "Cần API mới để xem nội dung" : PromotionsView.Scope(v), Kit.Small, new Rectangle(x, r.Top + this.S(60), w, this.S(20)), Ui.Ink);
+            Kit.Draw(g, v is null ? "Cần API mới để xem nội dung" : PromotionKinds.Name(p.Kind) + " · " + PromotionsView.Scope(v), Kit.Small, new Rectangle(x, r.Top + this.S(60), w, this.S(20)), Ui.Ink);
             Kit.Draw(g, Line(p, state, v), Kit.Small, new Rectangle(x, r.Top + this.S(82), w, this.S(20)), Ui.Muted);
         }
     }
@@ -1007,22 +1158,31 @@ internal sealed class VoucherFace : Control
         TicketShape.Paint(g, this, r, cut, Ui.Paper, PromotionsView.StubColor(state), Ui.Line, 1f);
         var stub = new Rectangle(this.S(14), 0, stubW - this.S(28), Height);
         if (version is not { } v) { Kit.Draw(g, "Chưa có nội dung", Kit.Body, stub, Ui.Muted, TextFormatFlags.HorizontalCenter); return; }
-        Kit.Draw(g, "Giảm", Kit.Body, new Rectangle(stub.Left, this.S(14), stub.Width, this.S(22)), Ui.Muted, TextFormatFlags.HorizontalCenter);
-        var amount = v.Value <= 0 ? "—" : PromotionsView.Amount(v);
+        Kit.Draw(g, PromotionsView.Lead(v), Kit.Body, new Rectangle(stub.Left, this.S(14), stub.Width, this.S(22)), Ui.Muted, TextFormatFlags.HorizontalCenter);
+        var amount = v.Top.Value <= 0 ? "—" : PromotionsView.Amount(v);
         using (var big = TicketShape.Fit(g, amount, stub.Width, v.Type == "percentage" ? 30f : 21f, 11f))
             Kit.Draw(g, amount, big, new Rectangle(stub.Left, this.S(38), stub.Width, this.S(50)), state == PromotionsView.State.Usable ? Ui.Primary : Ui.Ink, TextFormatFlags.HorizontalCenter);
-        var cap = PromotionsView.CapText(v);
+        var cap = v.Kind == PromotionKinds.Product && v.Type == "fixed" ? "mỗi sản phẩm" : PromotionsView.CapText(v);
         if (cap.Length > 0) Kit.Draw(g, cap, Kit.Small, new Rectangle(stub.Left, this.S(90), stub.Width, this.S(22)), Ui.Muted, TextFormatFlags.HorizontalCenter);
         var x = cut + this.S(22); var w = Width - x - this.S(18); var label = this.S(Width < this.S(520) ? 70 : 92);
         var room = Math.Max(10, w - label);
         string Fit(string full, string brief) => TextRenderer.MeasureText(g, full, Kit.Strong, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width <= room ? full : brief;
-        var rows = new List<(string Caption, string Value)> { ("Áp cho", PromotionsView.ScopeIn(v)) };
-        if (PromotionsView.ScopeOut(v) is { Length: > 0 } left) rows.Add(("Trừ ra", left));
-        rows.AddRange(new (string Caption, string Value)[]
+        var rows = new List<(string Caption, string Value)>();
+        if (v.Kind == PromotionKinds.Order)
         {
-            ("Điều kiện", Fit(char.ToUpper(PromotionsView.MinText(v)[0]) + PromotionsView.MinText(v)[1..], v.MinPurchase > 0 ? "Từ " + PromotionsView.Money(v.MinPurchase) + " hàng" : "Không tối thiểu")),
-            ("Thời hạn", Fit($"{PromotionsView.When(v.Starts)} → {PromotionsView.When(v.Ends)}", $"{PromotionsView.Date(v.Starts)} → {PromotionsView.Date(v.Ends)}"))
-        });
+            // Up to three steps fit; with more, the last row gives the highest one.
+            var steps = v.Steps; var shown = steps.Count > 3 ? 2 : steps.Count;
+            string Line(PromotionsView.Step s) => Fit(PromotionsView.Sentence(PromotionsView.StepText(v, s)), PromotionsView.Sentence(PromotionsView.StepText(v, s with { Cap = null })));
+            for (var i = 0; i < shown; i++) rows.Add(($"Mức {i + 1}", Line(steps[i])));
+            if (shown < steps.Count) rows.Add(($"Đến mức {steps.Count}", Line(steps[^1])));
+        }
+        else
+        {
+            rows.Add(("Áp cho", PromotionsView.ScopeIn(v)));
+            if (PromotionsView.ScopeOut(v) is { Length: > 0 } left) rows.Add(("Trừ ra", left));
+            rows.Add(("Điều kiện", Fit(PromotionsView.Sentence(PromotionsView.MinText(v)), v.MinPurchase > 0 ? "Từ " + PromotionsView.Money(v.MinPurchase) + " hàng" : v.Kind == PromotionKinds.Product ? "Tự giảm giá" : "Không tối thiểu")));
+        }
+        rows.Add(("Thời hạn", Fit($"{PromotionsView.When(v.Starts)} → {PromotionsView.When(v.Ends)}", $"{PromotionsView.Date(v.Starts)} → {PromotionsView.Date(v.Ends)}")));
         var y = (Height - rows.Count * this.S(30)) / 2;
         foreach (var (caption, value) in rows)
         {

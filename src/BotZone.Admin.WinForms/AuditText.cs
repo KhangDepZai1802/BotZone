@@ -64,7 +64,7 @@ internal static class AuditText
     }
     internal static string Action(string action) => action switch
     {
-        "place_order" or "checkout" => "Khách đặt đơn", "confirm_order" => "Xác nhận đơn", "cancel_order" => "Hủy đơn", "shipment_event" => "Cập nhật giao hàng",
+        "place_order" or "checkout" => "Khách đặt đơn", "place_order_for_customer" => "Đặt đơn giúp khách", "create_customer" => "Thêm khách hàng", "confirm_order" => "Xác nhận đơn", "cancel_order" => "Hủy đơn", "shipment_event" => "Cập nhật giao hàng",
         "handoff" => "Bàn giao đơn, phát hành hóa đơn", "inspect_failed_shipment" => "Kiểm hàng giao không thành", "finalize_failed_delivery" => "Chốt đơn giao không thành",
         "create_invoice_draft" => "Lập hóa đơn nháp", "start_payment" => "Bắt đầu thanh toán", "record_payment" => "Ghi nhận thanh toán", "execute_refund" => "Hoàn tiền",
         "request_return" => "Khách yêu cầu trả hàng", "approve_return_intake" => "Duyệt nhận hàng trả", "receive_return" => "Kho nhận hàng trả", "inspect_return" => "Kiểm hàng trả",
@@ -76,7 +76,7 @@ internal static class AuditText
         "create_purchase" => "Lập phiếu nhập", "approve_purchase" => "Duyệt phiếu nhập", "receive_goods" => "Nhận hàng nhập", "request_stock_adjustment" => "Đề nghị điều chỉnh tồn",
         "approve_stock_adjustment" => "Quyết định điều chỉnh tồn", "save_supplier" => "Lưu nhà cung cấp",
         "create_product" => "Tạo sản phẩm", "update_product_status" => "Đổi trạng thái sản phẩm", "create_variant" => "Tạo phiên bản bán", "update_variant" => "Sửa phiên bản bán",
-        "save_category" => "Lưu nhóm sản phẩm", "set_compatibility" => "Đặt phụ kiện tương thích", "import_product_specifications" => "Nhập thông số sản phẩm", "create_promotion" => "Lập bản ưu đãi",
+        "save_category" => "Lưu nhóm sản phẩm", "set_compatibility" => "Đặt phụ kiện tương thích", "import_product_specifications" => "Nhập thông số sản phẩm", "create_promotion" => "Lập bản khuyến mãi",
         "save_landing" => "Lưu nháp trang chủ", "publish_landing" => "Xuất bản trang chủ", "restore_landing" => "Khôi phục trang chủ", "preview_landing" => "Mở link xem trước trang chủ",
         "revoke_landing_preview" => "Thu hồi link xem trước", "upload_media" => "Tải lên ảnh, tệp", "update_translation" => "Sửa nội dung sản phẩm",
         "update_settings" or "save_settings" => "Đổi cài đặt cửa hàng", "update_staff" => "Đổi quyền nhân viên",
@@ -90,6 +90,7 @@ internal static class AuditText
     internal static SubjectInfo? Subject(string kind) => kind switch
     {
         "order" => new("Đơn", "orders", "Mở đơn"),
+        "customer" => new("Khách hàng", "customers", "Mở khách hàng"),
         "payment" => new("Thanh toán đơn", "payments", "Mở thanh toán"),
         "refund" => new("Hoàn tiền", "refunds", "Mở hoàn tiền"),
         "return" => new("Trả hàng đơn", "returns", "Mở hồ sơ trả hàng"),
@@ -97,7 +98,7 @@ internal static class AuditText
         "trade_in" => new("Thu cũ", "trade_ins", "Mở hồ sơ thu cũ"),
         "purchase" => new("Phiếu nhập", "purchases", "Mở phiếu nhập"),
         "stock_adjustment" => new("Điều chỉnh tồn", "stock_adjustments", "Mở đề nghị điều chỉnh"),
-        "promotion" => new("Mã ưu đãi", "promotions", "Mở mã ưu đãi"),
+        "promotion" => new("Khuyến mãi", "promotions", "Mở khuyến mãi"),
         "setting" => new("Cài đặt", "settings", "Mở cài đặt cửa hàng"),
         "staff" => new("Nhân viên", "staff", "Mở nhân viên"),
         "product" => new("Sản phẩm", "catalogue", "Mở sản phẩm"),

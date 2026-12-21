@@ -8,15 +8,13 @@ import {
   ArrowRight,
   Check,
   Download,
-  Minus,
-  Plus,
   RefreshCw,
   ShieldCheck,
   ShoppingBag,
   Trash2,
   Truck,
 } from "lucide-react";
-import type { Address, Locale, PaymentMethod, Quote } from "@/lib/contracts";
+import type { Address, CartItem, Locale, PaymentMethod, Quote, Variant } from "@/lib/contracts";
 import { api, command, useResource, useStore } from "./client";
 import {
   Badge,
@@ -31,9 +29,11 @@ import {
   Textarea,
 } from "./ui";
 import { date, moneyValue, row, rows, str, type Row } from "./records";
+import { sellingPrice } from "./product-labels";
+import { QuantityInput } from "./quantity-input";
 import { EvidenceUploader } from "./evidence-uploader";
 import { checkoutDraftKey, checkoutLoginHref, checkoutRequestKey, emptyAddress, pendingCheckout, readCheckoutDraft, savedAddress } from "./checkout-state";
-import { BenefitSwitches, DraftInvoice, LineVoucher, OrderPayment, PaymentMethods, QuoteBreakdown, VoucherPicker, methodName } from "./checkout-parts";
+import { BenefitSwitches, DraftInvoice, LineVoucher, OrderDiscountHint, OrderPayment, OrderPromotions, PaymentMethods, QuoteBreakdown, VoucherPicker, methodName } from "./checkout-parts";
 
 function paymentLabel(value: string, locale: Locale) {
   const labels: Record<string, [string, string]> = {
@@ -247,8 +247,10 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
   const names = new Map(s.cart.map(item => [item.variantId, find(item.variantId)?.p.name ?? ""]));
   const estimated = s.cart.reduce((total, item) => {
     const info = find(item.variantId);
-    return info ? total + (BigInt(info.v.priceVnd) + (item.care ? BigInt(info.v.careFeeVnd ?? "0") : 0n)) * BigInt(item.quantity) : total;
+    return info ? total + (BigInt(sellingPrice(info.v)) + (item.care ? BigInt(info.v.careFeeVnd ?? "0") : 0n)) * BigInt(item.quantity) : total;
   }, 0n).toString();
+  const lineTotal = (price: string, v: Variant, item: CartItem) =>
+    s.money(((BigInt(price) + (item.care ? BigInt(v.careFeeVnd ?? "0") : 0n)) * BigInt(item.quantity)).toString());
   const completeEstimate = s.cart.every(item => !!find(item.variantId));
   function chooseVoucher(code: string) {
     setVoucherNotice("");
@@ -405,6 +407,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                           ? Object.values(info.v.optionLabels ?? info.v.options).join(" · ")
                           : item.variantId}
                       </p>
+                      {info?.v.salePriceVnd && info.v.saleName && <p className="sale-name">{info.v.saleName}</p>}
                       <LineVoucher quote={quote} variantId={item.variantId} />
                       {info?.v.careFeeVnd && <label className={commerceStyles.careChoice}>
                         <input type="checkbox" checked={item.care} disabled={busy} onChange={e => {
@@ -414,25 +417,12 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                         }} />BotZone Care · +{s.money(info.v.careFeeVnd)}{s.tr(" / sản phẩm", " / item")}
                       </label>}
                       {(!info || !info.v.active || s.cart.filter(x => x.variantId === item.variantId).reduce((n, x) => n + x.quantity, 0) > info.v.available) && <p className={commerceStyles.stockError}>{s.tr("Sản phẩm đã hết hàng hoặc không đủ số lượng. Vui lòng giảm số lượng hoặc xóa khỏi giỏ.", "This item is out of stock or not enough is left. Lower the quantity or remove it.")}</p>}
-                      <div className="quantity">
-                        <button
-                          aria-label={s.tr("Giảm số lượng", "Decrease quantity")}
-                          disabled={item.quantity <= 1 || busy}
-                          onClick={() => s.setCart(s.cart.map((x, i) => i === index ? { ...x, quantity: x.quantity - 1 } : x))}
-                        >
-                          <Minus size={12} />
-                        </button>
-                        <span>{item.quantity}</span>
-                        <button
-                          aria-label={s.tr("Tăng số lượng", "Increase quantity")}
-                          disabled={
-                            busy || !info?.v.active || s.cart.filter(x => x.variantId === item.variantId).reduce((n, x) => n + x.quantity, 0) >= (info?.v.available ?? 0)
-                          }
-                          onClick={() => s.setCart(s.cart.map((x, i) => i === index ? { ...x, quantity: x.quantity + 1 } : x))}
-                        >
-                          <Plus size={12} />
-                        </button>
-                      </div>
+                      <QuantityInput
+                        value={item.quantity} name={info?.p.name ?? item.variantId} disabled={busy}
+                        // The same item with and without Care shares one stock.
+                        available={info?.v.active ? info.v.available - s.cart.filter((x, i) => i !== index && x.variantId === item.variantId).reduce((n, x) => n + x.quantity, 0) : 0}
+                        onChange={quantity => s.setCart(s.cart.map((x, i) => i === index ? { ...x, quantity } : x))}
+                      />
                       <Button
                         size="icon"
                         variant="ghost"
@@ -444,9 +434,8 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
                       </Button>
                     </div>
                     <div className="cart-price">
-                      {info
-                        ? s.money(((BigInt(info.v.priceVnd) + (item.care ? BigInt(info.v.careFeeVnd ?? "0") : 0n)) * BigInt(item.quantity)).toString())
-                        : "—"}
+                      {info ? lineTotal(sellingPrice(info.v), info.v, item) : "—"}
+                      {info?.v.salePriceVnd && <s className="list-price">{lineTotal(info.v.priceVnd, info.v, item)}</s>}
                     </div>
                   </div>
                 );
@@ -516,7 +505,7 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
             <h2>{s.tr("Tóm tắt đơn hàng", "Order summary")}</h2>
             <p className="help-text" role="status">{quoting ? s.tr("Đang cập nhật giá…", "Updating prices…") : quote ? s.tr("Đã cập nhật giá, khuyến mãi và phí giao hàng", "Prices, discounts and delivery updated") : s.tr("Tạm tính", "Estimate")}</p>
             {quote ? (
-              <QuoteBreakdown quote={quote} />
+              <><QuoteBreakdown quote={quote} /><OrderDiscountHint quote={quote} /></>
             ) : (
               <><div className="summary-line summary-total"><span>{s.tr("Tạm tính", "Subtotal")}</span><strong>{completeEstimate ? s.money(estimated) : "—"}</strong></div><p className="help-text">
                 {s.actor ? s.tr("Đã gồm gói BotZone Care (nếu có). Khuyến mãi và phí giao hàng hiển thị sau khi tính giá.", "Includes BotZone Care if chosen. Discounts and delivery show once prices are calculated.") : s.tr(
@@ -618,6 +607,7 @@ type OrderData = {
   invoice: Row | null;
   events?: Row[];
   refunds?: Row[];
+  promotions?: Row[];
 };
 export function OrderDetail({ id }: { id: string }) {
   const s = useStore(),
@@ -743,6 +733,7 @@ export function OrderDetail({ id }: { id: string }) {
                   <div className="panel">
                     <h3>{s.tr("Trong đơn hàng của bạn", "In your order")}</h3>
                     <LineItems items={d.items} />
+                    <OrderPromotions promotions={d.promotions ?? []} />
                   </div>
                   <div className="panel">
                     <h3>{s.tr("Hành trình giao hàng", "Delivery journey")}</h3>

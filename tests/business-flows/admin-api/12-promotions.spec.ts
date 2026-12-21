@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '../fixtures/test';
 import { expectRejected, staff, type Actor } from '../fixtures/api';
-import { newCustomer, newPromotion, quote, placeOrder, adminRows, type Customer } from '../fixtures/data';
+import { newCustomer, newPromotion, freshCatalogue, quote, placeOrder, adminRows, type Customer } from '../fixtures/data';
 import { expectMatrix, commandProbe, getProbe } from '../fixtures/admin';
 import { sellable } from '../fixtures/aftersales';
 import { tag } from '../fixtures/goods';
@@ -213,5 +213,88 @@ test.describe('12 Ưu đãi', () => {
     expect(targets.map((x: any) => [x.kind, x.excluded])).toEqual([['product', false], ['product', false], ['variant', true]]);
     expect((await quote(c, [{ variantId: a.variantId, quantity: 1 }], { promotionCode: promo.code })).discountVnd).toBe('50000');
     await expectRejected(quote(c, [{ variantId: b.variantId, quantity: 1 }], { promotionCode: promo.code }), 409, 'PROMO_INVALID');
+  });
+
+  // ── Three kinds (D156). An order promotion reaches every customer, so these start at 900 million: no other spec sells that much. ──
+  const line = (v: { variantId: string }, quantity = 1, care = false) => [{ variantId: v.variantId, quantity, care }];
+  const kinds = (q: any) => q.promotions.map((x: any) => [x.kind, x.code, x.discountVnd]);
+
+  test('[ADM-12-A-016] theo sản phẩm: catalogue trả giá đã giảm; mỗi chiếc giảm một mức; hai chương trình thì lấy mức giảm nhiều hơn; mã nội bộ không dùng làm voucher', async () => {
+    const p = await sellable({ label: 'Theo SP 12', priceVnd: '1000000' }), other = await sellable({ label: 'Ngoài SP 12', priceVnd: '1000000' });
+    const ten = await newPromotion({ kind: 'product', name: 'Giảm 10%', discountType: 'percentage', value: '10', maxDiscountVnd: '80000', targets: [{ productId: p.productId }] });
+    const q = await quote(c, [...line(p, 2), ...line(other)]);
+    expect(kinds(q)).toEqual([['product', ten.code, '160000']]);
+    const by = (id: string) => q.items.find((i: any) => i.variantId === id);
+    expect([by(p.variantId).saleVnd, by(p.variantId).voucherVnd, by(other.variantId).saleVnd]).toEqual(['160000', '0', '0']);
+    const best = await newPromotion({ kind: 'product', name: 'Giảm thẳng', value: '150000', targets: [{ variantId: p.variantId }] });
+    expect(kinds(await quote(c, line(p, 2)))).toEqual([['product', best.code, '300000']]);
+    const shown = (await freshCatalogue('en')).products.flatMap((x: any) => x.variants).find((v: any) => v.id === p.variantId);
+    expect(shown).toMatchObject({ priceVnd: '1000000', salePriceVnd: '850000', saleName: 'Giảm thẳng' });
+    await expectRejected(quote(c, line(p), { promotionCode: best.code }), 409, 'PROMO_INVALID');
+  });
+
+  test('[ADM-12-A-017] theo hóa đơn: đúng mức cao nhất đạt được, Care không tính vào mức, báo còn thiếu bao nhiêu để lên mức sau', async () => {
+    const p = await sellable({ label: 'Theo HĐ 12', priceVnd: '300000000', careFeeVnd: '500000', months: 12, quantity: 5 });
+    const promo = await newPromotion({ kind: 'order', name: 'Mua nhiều giảm sâu', value: '1000000', minPurchaseVnd: '900000000', tiers: [{ minPurchaseVnd: '1200000000', value: '5000000' }] });
+    const two = await quote(c, line(p, 2, true));
+    expect([two.promotions, two.nextOrderDiscount.shortfallVnd, two.nextOrderDiscount.discountVnd]).toEqual([[], '300000000', '1000000']);
+    const three = await quote(c, line(p, 3));
+    expect([kinds(three), three.nextOrderDiscount.shortfallVnd]).toEqual([[['order', promo.code, '1000000']], '300000000']);
+    const four = await quote(c, line(p, 4));
+    expect([kinds(four), four.nextOrderDiscount, four.totalVnd]).toEqual([[['order', promo.code, '5000000']], null, '1195000000']);
+  });
+
+  test('[ADM-12-A-018] đủ ba loại trong một đơn: sản phẩm → hóa đơn → voucher; giữ một lượt mỗi chương trình, hủy đơn trả đủ; nhân viên đọc được từng khoản', async ({ as }) => {
+    const o = await as('owner'), d = await as('order');
+    const p = await sellable({ label: 'Ba loại 12', priceVnd: '320000000', quantity: 3 });
+    const product = await newPromotion({ kind: 'product', name: 'Giá tốt', value: '20000000', targets: [{ productId: p.productId }] });
+    // Below the other order promotion's first step, so only this one can apply: 3 × 300 million = 900 million.
+    const order = await newPromotion({ kind: 'order', name: 'Hóa đơn lớn', discountType: 'percentage', value: '10', maxDiscountVnd: '60000000', minPurchaseVnd: '900000000' });
+    const voucher = await newPromotion({ value: '10', discountType: 'percentage', maxDiscountVnd: null, targets: [{ productId: p.productId }] });
+    const placed = await placeOrder(c, line(p, 3), { promotionCode: voucher.code });
+    expect(kinds(placed.quote)).toEqual([['product', product.code, '60000000'], ['order', order.code, '60000000'], ['voucher', voucher.code, '90000000']]);
+    expect([placed.quote.discountVnd, placed.quote.totalVnd]).toEqual(['210000000', '750000000']);
+    const detail = await d.get('/api/orders/' + placed.orderId);
+    expect(detail.promotions.map((x: any) => [x.kind, x.code, String(x.amount_vnd)])).toEqual(kinds(placed.quote));
+    expect(detail.items.filter((i: any) => i.line_type === 'product').map((i: any) => String(i.voucher_discount_vnd))).toEqual(['210000000']);
+    for (const x of [product, order, voucher]) expect(await promoRow(o, x.code)).toMatchObject({ held_count: 1, used_count: 0 });
+    await d.command('cancel_order', { orderId: placed.orderId });
+    for (const x of [product, order, voucher]) expect(await promoRow(o, x.code)).toMatchObject({ held_count: 0, used_count: 0 });
+  });
+
+  test('[ADM-12-A-019] dữ liệu sai theo loại bị 400; một mã không đổi loại (409)', async ({ as }) => {
+    const o = await as('owner');
+    const p = await sellable({ label: 'Sai loại 12' });
+    const base = (more: Record<string, unknown>) => ({ code: code(), name: 'Chương trình thử', discountType: 'fixed', value: '50000', minPurchaseVnd: '0', maxDiscountVnd: null, ...window(), allProducts: true, targets: [], maxUses: 0, maxUsesPerCustomer: 0, active: true, ...more });
+    const picked = { allProducts: false, targets: [{ productId: p.productId }] };
+    const tier = (minPurchaseVnd: string, value: string) => ({ minPurchaseVnd, value, maxDiscountVnd: null });
+    const bad = [
+      base({ kind: 'combo' }),
+      base({ kind: 'product' }), // must pick goods
+      base({ kind: 'product', ...picked, minPurchaseVnd: '100000' }),
+      base({ kind: 'product', ...picked, maxUsesPerCustomer: 1 }),
+      base({ kind: 'product', ...picked, name: '' }), // customers see the name instead of a code
+      base({ kind: 'order' }), // no bill size
+      base({ kind: 'order', minPurchaseVnd: '900000000', ...picked }),
+      base({ kind: 'order', minPurchaseVnd: '900000000', tiers: [tier('900000000', '60000')] }),
+      base({ kind: 'order', minPurchaseVnd: '900000000', tiers: [tier('950000000', '50000')] }),
+      base({ kind: 'order', minPurchaseVnd: '900000000', newCustomersOnly: true }),
+      base({ kind: 'voucher', tiers: [tier('900000000', '60000')] }),
+    ];
+    for (const input of bad) await expectRejected(o.command('create_promotion', input), 400, 'VALIDATION_ERROR');
+    const saved = await newPromotion({ kind: 'product', name: 'Giữ loại', value: '10000', targets: [{ productId: p.productId }] });
+    await expectRejected(o.command('create_promotion', base({ code: saved.code, kind: 'voucher' })), 409, 'STATE_CONFLICT');
+    // A new version that does not name the kind keeps it.
+    expect(await o.command('create_promotion', { ...base({ code: saved.code, ...picked }), name: '' })).toMatchObject({ version: 2, kind: 'product' });
+  });
+
+  test('[ADM-12-A-020] chương trình sản phẩm giới hạn 1 đơn: đơn đầu giữ lượt thì giá trở lại như cũ cho người sau', async ({ orders }) => {
+    const p = await sellable({ label: 'Một lượt 12', priceVnd: '1000000' });
+    await newPromotion({ kind: 'product', name: 'Một đơn duy nhất', value: '100000', maxUses: 1, targets: [{ productId: p.productId }] });
+    const first = await placeOrder(c, line(p, 2)); orders.push(first.orderId);
+    expect(first.quote.discountVnd).toBe('200000');
+    expect((await quote(c, line(p))).discountVnd).toBe('0');
+    const shown = (await freshCatalogue('en')).products.flatMap((x: any) => x.variants).find((v: any) => v.id === p.variantId);
+    expect(shown.salePriceVnd).toBeUndefined();
   });
 });

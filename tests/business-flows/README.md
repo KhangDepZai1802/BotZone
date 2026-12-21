@@ -61,6 +61,8 @@ Mode `--flows-goods` (đợt 3, `FlowGoodsChecks.cs`) cũng ghi dữ liệu và 
 
 Mode `--flows-aftersales` (đợt 4, `FlowAfterSalesChecks.cs`) cũng ghi dữ liệu và gộp vào cùng `ux-flows.json`. Nó tạo qua API một khách mới, hai sản phẩm nháp riêng mở bản EN (phụ kiện 3 cái; máy có serial 3 cái kèm Care), hai đơn đã giao, một yêu cầu trả hàng, một yêu cầu thu cũ P13-DEMO và một hồ sơ Care (dời kỳ Care về hôm qua bằng `docker compose exec db psql`, cùng câu lệnh với `fixtures/clock.ts`). Sau đó O, D, K thao tác trên trang thật: tạo mã ưu đãi; tiếp nhận, nhận, kiểm, lập chứng từ trả hàng; hoàn tiền; nhận, kiểm định, báo giá, chốt thu cũ; tiếp nhận, kiểm, kết luận, duyệt đổi, xuất máy thay, đóng hồ sơ Care. Chạy như trên với `--flows-aftersales`.
 
+Mode `--flows-stafforder` (D156, D157, `FlowStaffOrderChecks.cs`) cũng ghi dữ liệu và gộp vào cùng `ux-flows.json`. Nó tạo một khuyến mãi theo hóa đơn và một khuyến mãi theo sản phẩm, rồi đặt đơn giúp một khách mới và một khách đã có. Reset clone trước khi chạy lại Playwright.
+
 Ảnh từng bước nằm trong `test-results/business-flows/ux/flow-*.png`. Kết quả từng check của harness nằm trong `result.json` cùng thư mục.
 
 ## Cấu trúc

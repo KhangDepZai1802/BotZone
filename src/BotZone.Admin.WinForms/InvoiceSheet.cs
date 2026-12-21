@@ -255,7 +255,7 @@ internal sealed class InvoiceSheet : Control
             if (item.Serials.Count > 0) y += Text("Số máy / IMEI: " + string.Join(", ", item.Serials), Kit.Small, detail with { Y = y }, Ui.Muted);
             var voucher = InvoiceText.L(item.VoucherDiscountVnd); var points = InvoiceText.L(item.PointsDiscountVnd);
             var paidByCredit = credit.TryGetValue(item.OrderItemId.ToString(), out var c) ? c : 0;
-            var money = string.Join(" · ", new[] { voucher > 0 ? "giảm mã " + InvoiceText.Minus(voucher) : "", points > 0 ? "giảm điểm " + InvoiceText.Minus(points) : "", paidByCredit > 0 ? "trả bằng số dư " + InvoiceText.Money(paidByCredit) : "" }.Where(s => s.Length > 0));
+            var money = string.Join(" · ", new[] { voucher > 0 ? "khuyến mãi " + InvoiceText.Minus(voucher) : "", points > 0 ? "giảm điểm " + InvoiceText.Minus(points) : "", paidByCredit > 0 ? "trả bằng số dư " + InvoiceText.Money(paidByCredit) : "" }.Where(s => s.Length > 0));
             if (money.Length > 0) y += Text(char.ToUpper(money[0], CultureInfo.GetCultureInfo("vi-VN")) + money[1..], Kit.Small, detail with { Y = y }, Ui.Success);
             if (noted.TryGetValue(item.Id.ToString(), out var n) && n.Quantity > 0)
                 y += Text($"Đã lập chứng từ giảm cho {Kit.N(Math.Min(n.Quantity, item.Quantity))}/{Kit.N(item.Quantity)} · {string.Join(", ", n.Codes)}", Kit.Small, detail with { Y = y }, Ui.Warning);
@@ -269,7 +269,7 @@ internal sealed class InvoiceSheet : Control
         // Totals, right-aligned under the amounts: before discount, the discount and its codes, the invoice, what credit notes took off.
         var totalsTop = y;
         var boxWidth = Math.Min(width, this.S(380)); var boxLeft = right - boxWidth;
-        var codes = d.Promotions.Select(p => Ui.Text(p, "code_normalized")).Where(x => x.Length > 0).Distinct().ToList();
+        var codes = d.Promotions.Select(p => Ui.Text(p, "kind") is "order" or "product" ? Ui.Text(p, "name", "code_normalized") : "mã " + Ui.Text(p, "code_normalized")).Where(x => x is not ("" or "mã ")).Distinct().ToList();
         var discount = InvoiceText.L(inv.DiscountTotalVnd); var notes = InvoiceText.L(inv.CreditNoteTotalVnd);
         void Total(string label, string amount, Font font, Color color, int gapAfter = 6)
         {
@@ -279,7 +279,7 @@ internal sealed class InvoiceSheet : Control
             y += Math.Max(h, this.S(22)) + this.S(gapAfter);
         }
         Total("Trước giảm", Ui.Money(inv.SubtotalVnd), Kit.Body, Ui.Ink);
-        if (discount > 0) Total("Giảm giá" + (codes.Count > 0 ? " · mã " + string.Join(", ", codes) : ""), InvoiceText.Minus(discount), Kit.Body, Ui.Success);
+        if (discount > 0) Total("Giảm giá" + (codes.Count > 0 ? " · " + string.Join(", ", codes) : ""), InvoiceText.Minus(discount), Kit.Body, Ui.Success);
         Total("Tổng hóa đơn", Ui.Money(inv.GrandTotalVnd), Big, Ui.Ink, notes > 0 ? 6 : 2);
         if (notes > 0)
         {

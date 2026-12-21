@@ -20,7 +20,7 @@ public sealed partial class CommandService
   "receive_goods" or "request_stock_adjustment" or "receive_return" or "inspect_return" or "receive_trade_in" or "inspect_trade_in"=>["warehouse_staff"],
   // The owner runs a whole order alone when no other staff is on shift: hand over, and inspect a failed parcel (D144).
   "handoff" or "inspect_failed_shipment" or "create_purchase" or "save_supplier"=>["owner","warehouse_staff"],
-  "confirm_order" or "create_invoice_draft" or "shipment_event" or "quote_trade_in"=>["owner","order_staff"],
+  "confirm_order" or "place_order_for_customer" or "create_customer" or "create_invoice_draft" or "shipment_event" or "quote_trade_in"=>["owner","order_staff"],
   "start_payment" or "record_payment" or "cancel_order"=>["customer","owner","order_staff"],
   "approve_return_intake" or "resolve_return"=>["order_staff"],
   "return_trade_in"=>["warehouse_staff"],

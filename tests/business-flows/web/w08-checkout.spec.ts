@@ -122,7 +122,7 @@ test.describe('W08 Checkout', () => {
     await seedBrowserCart(page, [{ variantId: v.id, quantity: 1 }]);
     await goto(page, '/vi/checkout');
     await fillAddress(page);
-    const save = page.getByRole('checkbox', { name: 'Lưu địa chỉ giao hàng vào hồ sơ khách hàng' });
+    const save = page.getByRole('checkbox', { name: 'Lưu địa chỉ này cho lần mua sau' });
     await save.check();
     await review(page);
     orders.push(await confirmOrder(page));
@@ -135,7 +135,7 @@ test.describe('W08 Checkout', () => {
     await page.getByRole('combobox', { name: 'Địa chỉ đã lưu' }).click();
     await page.getByRole('option', { name: 'Nhập địa chỉ khác' }).click();
     await fillAddress(page, { ...ADDRESS, addressLine: '456 Không Lưu Địa Chỉ' });
-    await page.getByRole('checkbox', { name: 'Lưu địa chỉ giao hàng vào hồ sơ khách hàng' }).uncheck();
+    await page.getByRole('checkbox', { name: 'Lưu địa chỉ này cho lần mua sau' }).uncheck();
     await review(page);
     orders.push(await confirmOrder(page));
     const after = await customer.actor.get('/api/account');

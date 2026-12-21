@@ -40,6 +40,7 @@ internal static class Program
     internal static bool FlowsSalesOnly;
     internal static bool FlowsGoodsOnly;
     internal static bool FlowsAfterSalesOnly;
+    internal static bool FlowsStaffOrderOnly;
     internal static bool OverviewDialogsOnly;
     [DllImport("kernel32.dll")] private static extern uint SetErrorMode(uint mode);
     [STAThread] private static void Main(string[] args)
@@ -75,6 +76,7 @@ internal static class Program
             FlowsSalesOnly=args.Contains("--flows-sales");
             FlowsGoodsOnly=args.Contains("--flows-goods");
             FlowsAfterSalesOnly=args.Contains("--flows-aftersales");
+            FlowsStaffOrderOnly=args.Contains("--flows-stafforder");
             using var harness=new Harness();Application.Run(harness);
         }
         catch(Exception ex){Fatal("initialization",ex);}
@@ -150,6 +152,7 @@ internal sealed partial class Harness:Form
             if(Program.FlowsSalesOnly){await FlowSalesChecks(api,main);await api.LogoutAsync();return;}
             if(Program.FlowsGoodsOnly){await FlowGoodsChecks(api,main);await api.LogoutAsync();return;}
             if(Program.FlowsAfterSalesOnly){await FlowAfterSalesChecks(api,main);await api.LogoutAsync();return;}
+            if(Program.FlowsStaffOrderOnly){await FlowStaffOrderChecks(api,main);await api.LogoutAsync();return;}
             if(Program.LotSelectionOnly){await InventorySelectionChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.OrderQueueOnly){await OrderQueueChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}
             if(Program.StockCountsOnly){await StockCountChecks(api,main);await api.LogoutAsync();Check("no-business-write-requests",requests.Entries.All(item=>item.IsAllowed));return;}

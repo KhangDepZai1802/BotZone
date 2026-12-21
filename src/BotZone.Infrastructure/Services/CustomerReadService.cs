@@ -12,7 +12,7 @@ public sealed class CustomerReadService(SqlStore sql)
         Access.Ensure(userId.Length is >= 1 and <= 200, "VALIDATION_ERROR", "Mã khách hàng không hợp lệ.", 400);
         await using var tx = await sql.Db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, sql.Token);
         await sql.Exec("SET TRANSACTION READ ONLY");
-        var customer = await sql.One("SELECT c.user_id id,c.display_name,c.phone,u.email,u.email_verified FROM customer_profiles c JOIN \"user\" u ON u.id=c.user_id WHERE c.user_id=$1", userId);
+        var customer = await sql.One("SELECT c.user_id id,c.display_name,c.phone,"+CustomerAccounts.Email("u.email")+" email,u.email_verified FROM customer_profiles c JOIN \"user\" u ON u.id=c.user_id WHERE c.user_id=$1", userId);
         var balances = await sql.One("""
             SELECT COALESCE(sc.balance_vnd,0)::text credit_vnd,COALESCE(la.balance_points,0) balance_points,COALESCE(la.net_spend_vnd,0)::text net_spend_vnd,
               CASE WHEN COALESCE(la.net_spend_vnd,0)>=100000000 THEN 'Platinum' WHEN COALESCE(la.net_spend_vnd,0)>=50000000 THEN 'Gold' WHEN COALESCE(la.net_spend_vnd,0)>=20000000 THEN 'Silver' ELSE 'Member' END tier,

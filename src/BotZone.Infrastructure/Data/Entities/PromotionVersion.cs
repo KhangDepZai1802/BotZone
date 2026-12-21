@@ -32,4 +32,6 @@ public partial class PromotionVersion
     public virtual ICollection<PromotionRedemption> PromotionRedemptions { get; set; } = new List<PromotionRedemption>();
 
     public virtual ICollection<PromotionTarget> PromotionTargets { get; set; } = new List<PromotionTarget>();
+
+    public virtual ICollection<PromotionTier> PromotionTiers { get; set; } = new List<PromotionTier>();
 }

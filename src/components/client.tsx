@@ -377,7 +377,7 @@ export function StoreProvider({
       if (currency === "VND")
         return (
           new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-US").format(n) +
-          " ₫"
+          "\u00a0₫"
         );
       const rate = BigInt(catalogue.data?.exchangeRateVnd ?? "25000");
       const cents = (n * 100n + rate / 2n) / rate;

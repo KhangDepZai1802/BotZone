@@ -116,7 +116,7 @@ internal sealed class CustomerTimeline(string name) : LedgerList<CustomerEvent>(
 internal sealed class CustomerHead : Control
 {
     private string name = "", tier = "", contact = "", address = "", ladderLeft = "", ladderRight = "", figures = "";
-    private bool verified; private float progress; private Tone tone;
+    private bool noEmail, verified; private float progress; private Tone tone;
     internal CustomerHead(string name)
     {
         Name = name; BackColor = Ui.Surface; TabStop = false; AccessibleRole = AccessibleRole.Grouping;
@@ -139,6 +139,7 @@ internal sealed class CustomerHead : Control
     {
         name = Ui.Text(customer, "display_name", "displayName", "name"); tier = Ui.Text(balances, "tier"); tone = CustomerText.TierTone(tier);
         verified = Ui.Text(customer, "email_verified", "emailVerified") is "True" or "true";
+        noEmail = Ui.Text(customer, "email").Length == 0;
         contact = string.Join("  ·  ", new[] { Ui.Text(customer, "phone"), Ui.Text(customer, "email") }.Where(x => x.Length > 0));
         var main = addresses.FirstOrDefault(a => Ui.Text(a, "is_default") is "True" or "true");
         if (main.ValueKind != JsonValueKind.Object && addresses.Count > 0) main = addresses[0];
@@ -152,7 +153,7 @@ internal sealed class CustomerHead : Control
         figures = $"Số dư {CustomerText.Money(L("credit_vnd"))} · {CustomerText.Points(L("balance_points"))} · tích điểm {multiplier}";
         ladderRight = next.Length == 0 ? "Hạng cao nhất" : $"còn {CustomerText.Money(at - spend)} để lên {next}";
         progress = next.Length == 0 ? 1f : Math.Clamp((float)(spend - floor) / Math.Max(1, at - floor), 0f, 1f);
-        AccessibleName = name; AccessibleDescription = string.Join(". ", new[] { contact, verified ? "Email đã xác minh" : "Email chưa xác minh", address, Ladder });
+        AccessibleName = name; AccessibleDescription = string.Join(". ", new[] { contact, noEmail ? "Chưa có email" : verified ? "Email đã xác minh" : "Email chưa xác minh", address, Ladder });
         Invalidate();
     }
     internal int Measure() => this.S(Compact ? 100 : 140);
@@ -173,7 +174,7 @@ internal sealed class CustomerHead : Control
         Kit.Pill(g, this, CustomerText.Tier(tier), tone, left + nameWidth + this.S(10), this.S(28));
         var cw = Math.Min(TextRenderer.MeasureText(g, contact, Kit.Body, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width, Math.Max(0, right - left - this.S(150)));
         Kit.Draw(g, contact, Kit.Body, new Rectangle(left, this.S(44), cw, this.S(24)), Ui.Ink);
-        Kit.Draw(g, verified ? "✓ Email đã xác minh" : "Email chưa xác minh", Kit.Small, new Rectangle(left + cw + this.S(10), this.S(45), Math.Max(0, right - left - cw - this.S(10)), this.S(22)), verified ? Ui.Success : Ui.Warning);
+        Kit.Draw(g, noEmail ? "· chưa có email" : verified ? "✓ Email đã xác minh" : "Email chưa xác minh", Kit.Small, new Rectangle(left + cw + this.S(10), this.S(45), Math.Max(0, right - left - cw - this.S(10)), this.S(22)), noEmail ? Ui.Muted : verified ? Ui.Success : Ui.Warning);
         Kit.Draw(g, address, Kit.Small, new Rectangle(left, this.S(68), right - left, this.S(22)), Ui.Muted);
         // The tier ladder: where the customer stands between this tier's floor and the next.
         right = Width - pad; var y = this.S(100);
@@ -201,11 +202,11 @@ internal sealed class CustomerHead : Control
         var nameWidth = Math.Min(tw, Math.Max(0, right - left - pillWidth - this.S(10)));
         Kit.Draw(g, name, title, new Rectangle(left, this.S(6), nameWidth, this.S(28)), Ui.Ink);
         Kit.Pill(g, this, CustomerText.Tier(tier), tone, left + nameWidth + this.S(10), this.S(20));
-        var mark = verified ? "✓" : "· email chưa xác minh";
+        var mark = noEmail ? "· chưa có email" : verified ? "✓" : "· email chưa xác minh";
         var mw = TextRenderer.MeasureText(g, mark, Kit.Small, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
         var cw = Math.Min(TextRenderer.MeasureText(g, contact, Kit.Small, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width, Math.Max(0, right - left - mw - this.S(8)));
         Kit.Draw(g, contact, Kit.Small, new Rectangle(left, this.S(34), cw, this.S(20)), Ui.Ink);
-        Kit.Draw(g, mark, Kit.Small, new Rectangle(left + cw + this.S(6), this.S(34), mw, this.S(20)), verified ? Ui.Success : Ui.Warning);
+        Kit.Draw(g, mark, Kit.Small, new Rectangle(left + cw + this.S(6), this.S(34), mw, this.S(20)), noEmail ? Ui.Muted : verified ? Ui.Success : Ui.Warning);
         right = Width - pad; var y = this.S(64);
         var rw = TextRenderer.MeasureText(g, ladderRight, Kit.Small, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
         Kit.Draw(g, CarryFigures ? figures : ladderLeft, CarryFigures ? Kit.SmallStrong : Kit.Small, new Rectangle(pad, y, Math.Max(0, right - pad - rw - this.S(12)), this.S(20)), Ui.Ink);
@@ -240,7 +241,9 @@ internal sealed class CustomersView : WorkspacePage
     private readonly EmptyPanel timelineEmpty = new("customerTimelineEmpty");
     private readonly EmptyPanel profileEmpty = new("customerProfileEmpty");
     private readonly Label footNote = Kit.Text("", Kit.Small, Ui.Muted);
-    private readonly Button open;
+    private readonly Button open, order;
+    /// <summary>Set by the main window: starts an order for the customer shown (D157).</summary>
+    internal Func<string, Task>? CreateOrder;
     private readonly System.Windows.Forms.Timer typing = new() { Interval = 350 }, picking = new() { Interval = 180 };
     private List<CustomerRow> rows = [];
     private List<CustomerEvent> events = [];
@@ -273,7 +276,8 @@ internal sealed class CustomersView : WorkspacePage
         timeline.Picked += _ => Describe();
         timeline.Opened += async e => await OpenAsync(e);
         open = Ui.Button("Mở", async (_, _) => { if (timeline.Current is { } e) await OpenAsync(e); }, true); open.Name = "customerOpen";
-        profile.Controls.AddRange([back, head, tiles, timelineTitle, groups, timeline, timelineEmpty, footNote, open, profileEmpty]);
+        order = Ui.Button("Đặt hàng cho khách", async (_, _) => { if (CreateOrder is { } go && shownId.Length > 0) await go(shownId); }); order.Name = "customerCreateOrder";
+        profile.Controls.AddRange([back, head, tiles, timelineTitle, groups, timeline, timelineEmpty, footNote, order, open, profileEmpty]);
         profile.Layout += (_, _) => ArrangeProfile();
         profileEmpty.Set("Chọn một khách", "Hồ sơ, số dư, điểm và dòng thời gian của khách hiện ở đây.");
         Controls.AddRange([listCard, profile]);
@@ -476,6 +480,7 @@ internal sealed class CustomersView : WorkspacePage
     private void ShowProfile(bool on)
     {
         foreach (var c in new Control[] { head, tiles, timelineTitle, groups, timeline, footNote, open }) c.Visible = on;
+        order.Visible = on && CreateOrder is not null;
         if (on) { timelineEmpty.Visible = timeline.Items.Count == 0; timeline.Visible = !timelineEmpty.Visible; } else timelineEmpty.Visible = false;
         profileEmpty.Visible = !on;
         if (on) Describe();
@@ -550,7 +555,9 @@ internal sealed class CustomersView : WorkspacePage
         var size2 = open.Visible ? Kit.Fit(open) : Size.Empty;
         var footTop = inner.Bottom - foot;
         open.SetBounds(inner.Right - this.S(14) - size2.Width, footTop + (foot - size2.Height) / 2, size2.Width, size2.Height);
-        footNote.SetBounds(inner.Left + this.S(18), footTop, Math.Max(0, inner.Width - this.S(36) - (size2.Width > 0 ? size2.Width + this.S(12) : 0)), foot);
+        var taken = size2.Width > 0 ? size2.Width + this.S(12) : 0;
+        if (order.Visible) { var s = Kit.Fit(order); order.SetBounds(inner.Right - this.S(14) - taken - s.Width, footTop + (foot - s.Height) / 2, s.Width, s.Height); taken += s.Width + this.S(12); }
+        footNote.SetBounds(inner.Left + this.S(18), footTop, Math.Max(0, inner.Width - this.S(36) - taken), foot);
         footNote.TextAlign = ContentAlignment.MiddleLeft;
         timeline.SetBounds(inner.Left, y, inner.Width, Math.Max(0, footTop - y));
         timelineEmpty.Bounds = timeline.Bounds;

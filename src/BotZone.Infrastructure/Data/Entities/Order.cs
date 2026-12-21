@@ -13,6 +13,9 @@ public partial class Order
 
     public string? ResponsibleStaffId { get; set; }
 
+    /// <summary>The employee who placed the order for the customer; null when the customer ordered on the web.</summary>
+    public string? PlacedByStaffId { get; set; }
+
     public string OrderStatus { get; set; } = null!;
 
     public string PaymentMethod { get; set; } = null!;
@@ -54,6 +57,8 @@ public partial class Order
     public virtual ICollection<Refund> Refunds { get; set; } = new List<Refund>();
 
     public virtual StaffProfile? ResponsibleStaff { get; set; }
+
+    public virtual StaffProfile? PlacedByStaff { get; set; }
 
     public virtual ICollection<ReturnRequest> ReturnRequests { get; set; } = new List<ReturnRequest>();
 

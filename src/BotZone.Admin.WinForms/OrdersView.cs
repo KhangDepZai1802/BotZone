@@ -23,6 +23,7 @@ internal sealed class OrdersView : WorkspacePage
     private readonly FixedHost searchHost;
     private readonly OrderPreview preview;
     private readonly Button confirm, open, handoff;
+    private readonly Button? create;
     private readonly System.Windows.Forms.Timer typing = new() { Interval = 350 };
     private List<JsonElement> recent = [], stateRows = [], found = [];
     private Dictionary<string, int?> counts = [];
@@ -54,6 +55,7 @@ internal sealed class OrdersView : WorkspacePage
         search.Box.AccessibleDescription = $"Từ {SearchFrom} ký tự, tra trong toàn bộ đơn bạn được xem";
         searchHost = AddAction(new FixedHost(search, 330, 38, share: .3f) { Name = "orderSearchHost" });
         AddAction(QuietRefresh(async (_, _) => await RefreshAsync()));
+        if (approver) { create = Ui.Button("Tạo đơn mới", async (_, _) => await CreateAsync(), true); create.Name = "createOrder"; create.AccessibleDescription = "Đặt hàng giúp khách tại quầy hoặc qua điện thoại"; AddAction(create); }
         states.Set(Items());
         states.Changed += async key => await SelectStateAsync(key);
         // The warehouse opens on its own work: the orders waiting for handoff (D61).
@@ -478,10 +480,45 @@ internal sealed class OrdersView : WorkspacePage
         form.Show(); Ui.Pulse(form);
         return Task.CompletedTask;
     }
+    /// <summary>The form open to place an order for a customer, if any.</summary>
+    internal OrderCreateForm? ActiveCreate { get; private set; }
+    /// <summary>From the customer file: the create form with that customer already chosen.</summary>
+    internal Task CreateForAsync(string customerId) => CreateAsync(customerId);
+    private async Task CreateAsync(string? customerId = null)
+    {
+        if (create is null || !create.Enabled || confirming || ActiveCreate is not null || ActiveDetail is not null) return;
+        List<JsonElement> customers, products; var cut = false;
+        using (Ui.Busy(create, "Đang mở…"))
+        {
+            try
+            {
+                var people = Kit.AllRows(Api, "customers", "", 10, CancellationToken.None, t => cut = t);
+                var goods = Kit.AllRows(Api, "products", "", 10, CancellationToken.None);
+                await Task.WhenAll(people, goods);
+                customers = await people; products = await goods;
+                // A customer beyond the first 1,000 is read by name of their id.
+                if (customerId is not null && customers.All(x => Ui.Text(x, "id") != customerId))
+                    customers.Add((await Api.GetAsync<JsonElement>("api/admin/customers/" + Uri.EscapeDataString(customerId))).GetProperty("customer"));
+            }
+            catch (Exception ex) { if (!IsDisposed) { Status.ForeColor = Ui.Danger; Status.Text = "Chưa mở được biểu mẫu tạo đơn: " + Ui.Error(ex); } return; }
+        }
+        if (IsDisposed) return;
+        using var form = new OrderCreateForm(Api, customers, cut, products, customerId);
+        ActiveCreate = form;
+        DialogResult result;
+        try { result = await form.ShowDialogAsync(FindForm() ?? (IWin32Window)this); }
+        finally { ActiveCreate = null; }
+        if (IsDisposed || result is not (DialogResult.OK or DialogResult.Abort)) return;
+        // Closed while the reply was lost: the order may be there, so the list is read again and says so.
+        sent = result == DialogResult.OK ? $"Đã tạo đơn {form.Code} cho {form.CustomerName}." : "Chưa rõ đơn vừa gửi đã được tạo chưa. Xem nhóm Chờ xác nhận trước khi tạo lại.";
+        sentWarning = result != DialogResult.OK;
+        if (result == DialogResult.OK) { await OpenOrder(form.OrderId); return; }
+        state = "pending"; states.Select(state); await RefreshAsync();
+    }
     /// <summary>The collect-and-approve question open over the list, if any.</summary>
     internal Form? ActiveDialog { get; private set; }
-    internal override bool CanLeave() => !confirming && ActiveDialog is null && ActiveDetail?.ActiveCommand is null && ActiveDetail?.ActiveDialog is null;
-    internal override bool HasPendingWrite => confirming;
+    internal override bool CanLeave() => !confirming && ActiveCreate is null && ActiveDialog is null && ActiveDetail?.ActiveCommand is null && ActiveDetail?.ActiveDialog is null;
+    internal override bool HasPendingWrite => confirming || ActiveCreate is { Busy: true };
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (keyData == (Keys.Control | Keys.F) && ActiveDetail is null) { search.Box.Focus(); search.Box.SelectAll(); return true; }
