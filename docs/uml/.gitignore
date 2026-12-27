@@ -1,0 +1,3 @@
+# The PDF is built from source/ (see README.md); names for its cover stay on this computer
+*.pdf
+source/authors.local.json
